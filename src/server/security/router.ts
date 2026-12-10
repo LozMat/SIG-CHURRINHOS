@@ -1,0 +1,167 @@
+import { Router, type RequestHandler } from 'express'
+import { z } from 'zod'
+import { csvRow } from '../csv'
+import { HttpError, today } from '../http'
+import { getSecurityView, identitySchema, emailSchema, listAuditEvents, listSessions, runSecurityAction, securityActionPermission, securityActionSchema } from './admin'
+import { writeAudit } from './audit'
+import { getRequestIp, sessionCookie, type PrismaSecurityService } from './auth'
+
+const password = z.string().min(1).max(128)
+const credentials = z.object({ identifier: z.string().trim().toLowerCase().min(1).max(150), password })
+const newPassword = z.object({ password, passwordConfirmation: password })
+const token = z.string().regex(/^[A-Za-z0-9_-]{43}$/)
+const mailAddress = z.object({ email: emailSchema })
+const currentPassword = z.object({ currentPassword: password })
+const pageSchema = z.object({ page: z.coerce.number().int().min(1).max(10_000).default(1), size: z.coerce.number().int().min(1).max(250).default(100) })
+const auditFilters = z.object({
+  userId: z.coerce.number().int().nonnegative().optional(),
+  module: z.string().trim().min(1).max(50).optional(),
+  action: z.string().trim().min(1).max(100).optional(),
+  entity: z.string().trim().min(1).max(80).optional(),
+  entityId: z.coerce.number().int().positive().optional(),
+  result: z.enum(['OK', 'RECHAZADO', 'ERROR']).optional(),
+  from: z.iso.datetime({ offset: true }).optional(),
+  until: z.iso.datetime({ offset: true }).optional(),
+})
+
+function auditWhere(query: z.infer<typeof auditFilters>) {
+  const from = query.from ? new Date(query.from) : undefined
+  const until = query.until ? new Date(query.until) : undefined
+  if (from && until && from >= until) throw new HttpError(400, 'La fecha inicial debe ser anterior a la final.')
+  return {
+    idUsuario: query.userId === undefined ? undefined : query.userId === 0 ? null : BigInt(query.userId),
+    modulo: query.module, accion: query.action, resultado: query.result,
+    entidadAfectada: query.entity, idEntidadAfectada: query.entityId === undefined ? undefined : BigInt(query.entityId),
+    fechaHora: { gte: from, lt: until },
+  }
+}
+
+export function createSecurityRouter(service: PrismaSecurityService, appUrl: string) {
+  const router = Router()
+  const cookie = { httpOnly: true, sameSite: 'strict', secure: new URL(appUrl).protocol === 'https:', path: '/' } as const
+  const loginLimit = rateLimit(30, 15 * 60_000)
+  const emailLimit = rateLimit(12, 15 * 60_000)
+  const passwordLimit = rateLimit(20, 15 * 60_000)
+
+  router.post('/auth/login', loginLimit, async (req, res) => {
+    const input = credentials.parse(req.body)
+    const { user, token: sessionToken, expiresAt } = await service.login(input.identifier, input.password, getRequestIp(req))
+    res.cookie(sessionCookie, sessionToken, { ...cookie, expires: expiresAt }).json({ user })
+  })
+  router.get('/auth/session', async (req, res) => {
+    res.json({ user: (await service.getActor(req))?.user ?? null })
+  })
+  router.post('/auth/logout', async (req, res) => {
+    await service.logout(req)
+    res.clearCookie(sessionCookie, cookie).status(204).end()
+  })
+  router.post('/auth/register', emailLimit, async (req, res) => {
+    const input = identitySchema.extend(newPassword.shape).parse(req.body)
+    await service.register(input, getRequestIp(req))
+    res.status(201).json({ message: 'Te enviamos un enlace para verificar tu correo.' })
+  })
+  router.post('/auth/resend-verification', emailLimit, async (req, res) => {
+    await service.requestEmail(mailAddress.parse(req.body).email, 'VERIFICAR_EMAIL', getRequestIp(req))
+    res.json({ message: 'Si hay una cuenta pendiente, recibirás un correo de verificación.' })
+  })
+  router.post('/auth/verify-email', emailLimit, async (req, res) => {
+    await service.verifyEmail(z.object({ token }).parse(req.body).token, getRequestIp(req))
+    res.json({ message: 'Correo verificado. Ya podés iniciar sesión.' })
+  })
+  router.post('/auth/forgot-password', emailLimit, async (req, res) => {
+    await service.requestEmail(mailAddress.parse(req.body).email, 'RESTABLECER_PASSWORD', getRequestIp(req))
+    res.json({ message: 'Si existe una cuenta para ese correo, recibirás un enlace.' })
+  })
+  router.post('/auth/reset-password', passwordLimit, async (req, res) => {
+    const input = newPassword.extend({ token }).parse(req.body)
+    await service.resetPassword(input.token, input, getRequestIp(req))
+    res.clearCookie(sessionCookie, cookie).json({ message: 'Contraseña actualizada. Volvé a iniciar sesión.' })
+  })
+  router.post('/auth/check-password', passwordLimit, async (req, res) => {
+    const actor = await service.requireActor(req)
+    await service.checkPassword(actor, currentPassword.parse(req.body).currentPassword)
+    res.json({ valid: true })
+  })
+  router.post('/auth/change-password', passwordLimit, async (req, res) => {
+    const actor = await service.requireActor(req)
+    const input = newPassword.extend(currentPassword.shape).parse(req.body)
+    await service.changePassword(actor, input.currentPassword, input)
+    res.clearCookie(sessionCookie, cookie).json({ message: 'Contraseña actualizada. Volvé a iniciar sesión.' })
+  })
+
+  router.get('/security', async (req, res) => {
+    const actor = await service.requireActor(req, 'SEG_USUARIOS_VER', 'SEG_USUARIOS_GESTIONAR', 'SEG_ROLES_GESTIONAR', 'SEG_AUDITORIA_VER')
+    res.json(await getSecurityView(service, actor))
+  })
+  router.post('/security/actions', async (req, res) => {
+    const input = securityActionSchema.parse(req.body)
+    const actor = await service.requireActor(req)
+    try {
+      await runSecurityAction(service, actor, input)
+    } catch (error) {
+      if (error instanceof HttpError && error.status < 500) {
+        await writeAudit(service.db, {
+          actorId: actor.id, module: 'SEGURIDAD', action: `RECHAZAR_${input.action.toUpperCase()}`, entity: 'Seguridad',
+          detail: `${securityActionPermission[input.action]} · ${error.message}`, result: 'RECHAZADO', ip: actor.ip,
+        })
+      }
+      throw error
+    }
+    res.status(204).end()
+  })
+  router.get('/security/sessions', async (req, res) => {
+    await service.requireActor(req, 'SEG_USUARIOS_GESTIONAR', 'SEG_AUDITORIA_VER')
+    const { page, size } = pageSchema.parse(req.query)
+    const sessions = await listSessions(service, (page - 1) * size, size)
+    res.json({ page, size, sessions })
+  })
+  router.get('/security/audit', async (req, res) => {
+    await service.requireActor(req, 'SEG_AUDITORIA_VER')
+    const query = pageSchema.extend(auditFilters.shape).parse(req.query)
+    const { page, size } = query
+    const auditEvents = await listAuditEvents(service, (page - 1) * size, size, auditWhere(query))
+    res.json({ page, size, auditEvents })
+  })
+  router.get('/security/audit/export', async (req, res) => {
+    await service.requireActor(req, 'SEG_AUDITORIA_VER')
+    const filters = auditFilters.parse(req.query)
+    const events = await listAuditEvents(service, 0, null, auditWhere(filters))
+    const lines = [
+      csvRow(['Exportado', new Date().toISOString()]),
+      csvRow(['Filtros', JSON.stringify(filters)]),
+      csvRow(['Fecha', 'Usuario', 'Módulo', 'Acción', 'Entidad', 'Registro afectado', 'Resultado', 'Detalle', 'IP']),
+      ...events.map((event) => csvRow([
+        event.occurredAt.toISOString(), event.userUsername, event.module, event.action, event.affectedEntity,
+        event.affectedEntityId, event.result, event.detail, event.ipAddress,
+      ])),
+    ]
+    res.attachment(`auditoria-${today()}.csv`).type('text/csv').send('\uFEFF' + lines.join('\r\n'))
+  })
+  return router
+}
+
+// Limita los intentos de contraseña y las solicitudes públicas de correo por IP.
+function rateLimit(max: number, windowMs: number): RequestHandler {
+  const attempts = new Map<string, { count: number; expiresAt: number }>()
+  let purgeAt = 0
+  return (req, res, next) => {
+    const now = Date.now()
+    if (now >= purgeAt) {
+      for (const [key, entry] of attempts) if (now >= entry.expiresAt) attempts.delete(key)
+      purgeAt = now + windowMs
+    }
+    const ip = getRequestIp(req)
+    const entry = attempts.get(ip)
+    if (entry && now < entry.expiresAt) {
+      if (entry.count >= max) {
+        res.set('Retry-After', String(Math.ceil((entry.expiresAt - now) / 1_000)))
+        throw new HttpError(429, 'Demasiados intentos. Esperá unos minutos y volvé a probar.')
+      }
+      entry.count += 1
+    } else {
+      if (attempts.size >= 10_000 && !entry) throw new HttpError(429, 'Demasiados intentos. Volvé a probar en unos minutos.')
+      attempts.set(ip, { count: 1, expiresAt: now + windowMs })
+    }
+    next()
+  }
+}

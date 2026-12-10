@@ -1,0 +1,165 @@
+import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react'
+import { securityApi, type AuditIdentity, type AuditQuery, type SecurityAuditEvent } from '../../application/securityApi'
+import { formatDate } from '../../lib/format'
+import Badge from '../ui/Badge'
+import { AccountField, FormNotice, accountButton, secondaryButton } from './AccountFields'
+
+interface AccessLogProps {
+  suggestions: SecurityAuditEvent[]
+  users: AuditIdentity[]
+  revision: number
+}
+
+const pageSize = 50
+
+export default function AccessLog({ suggestions, users, revision }: AccessLogProps) {
+  const filterId = useId()
+  const [filters, setFilters] = useState<AuditQuery>({})
+  const [page, setPage] = useState(1)
+  const [events, setEvents] = useState<SecurityAuditEvent[]>([])
+  const [error, setError] = useState('')
+  const [hasMore, setHasMore] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const userNames = new Map(users.map((user) => [user.id, user.name]))
+
+  useEffect(() => {
+    const request = new AbortController()
+    setLoading(true)
+    setError('')
+    // Comprueba si hay más resultados cuando la página está completa.
+    void (async () => {
+      try {
+        const rows = await securityApi.audit(filters, page, pageSize, request.signal)
+        const following = rows.length === pageSize ? await securityApi.audit(filters, page + 1, pageSize, request.signal) : []
+        if (request.signal.aborted) return
+        setEvents(rows)
+        setHasMore(following.length > 0)
+      } catch (caught) {
+        if (!request.signal.aborted) {
+          setEvents([])
+          setError(caught instanceof Error ? caught.message : 'No se pudo consultar la auditoría.')
+        }
+      } finally {
+        if (!request.signal.aborted) setLoading(false)
+      }
+    })()
+    return () => request.abort()
+  }, [filters, page, revision])
+
+  function apply(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const data = new FormData(event.currentTarget)
+    const value = (key: string) => String(data.get(key) ?? '').trim() || undefined
+    setPage(1)
+    setFilters({
+      userId: value('userId'), module: value('module'), action: value('action'), result: value('result'),
+      entity: value('entity'), entityId: value('entityId'),
+      from: dateBoundary(value('from'), false), until: dateBoundary(value('until'), true),
+    })
+  }
+
+
+  return (
+    <section className="rounded-lg border border-slate-200 bg-white">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-4 py-3">
+        <h2 className="text-sm font-black uppercase tracking-wide text-slate-900">Registro de auditoría</h2>
+        <a className={secondaryButton} href={securityApi.exportAudit(filters)} download>Exportar CSV</a>
+      </div>
+      <form className="space-y-3 border-b border-slate-200 px-4 py-3" onSubmit={apply}>
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <FilterSelect label="Usuario que realizó la acción" name="userId">
+            <option value="">Todos</option><option value="0">No identificado</option>
+            {users.map((user) => <option key={user.id} value={user.id}>{user.name} (@{user.username})</option>)}
+          </FilterSelect>
+          <FilterSelect label="Módulo" name="module">
+            <option value="">Todos</option>
+            {['SEGURIDAD', 'STOCK', 'PRODUCCION', 'CONTABILIDAD'].map((item) => <option key={item} value={item}>{item}</option>)}
+          </FilterSelect>
+          <AccountField label="Acción" name="action" list={`${filterId}-actions`} maxLength={100} />
+          <datalist id={`${filterId}-actions`}>{unique(suggestions.map((item) => item.action)).map((item) => <option key={item} value={item}>{eventLabel(item)}</option>)}</datalist>
+          <FilterSelect label="Resultado" name="result">
+            <option value="">Todos</option>
+            {['OK', 'RECHAZADO', 'ERROR'].map((item) => <option key={item} value={item}>{item}</option>)}
+          </FilterSelect>
+          <AccountField label="Entidad afectada" name="entity" list={`${filterId}-entity`} maxLength={80} />
+          <datalist id={`${filterId}-entity`}>{unique(suggestions.map((item) => item.affectedEntity)).map((item) => <option key={item} value={item} />)}</datalist>
+          <AccountField label="ID del registro afectado" name="entityId" type="number" min={1} step={1} />
+          <AccountField label="Desde" name="from" type="date" />
+          <AccountField label="Hasta" name="until" type="date" />
+        </div>
+        <div className="flex gap-2">
+          <button className={accountButton} type="submit">Aplicar filtros</button>
+          <button className={secondaryButton} onClick={() => { setFilters({}); setPage(1) }} type="reset">Limpiar filtros</button>
+        </div>
+      </form>
+      <div className="space-y-2 px-4 py-2">
+        <FormNotice message={error} error />
+        {loading && <p className="text-xs text-slate-500" role="status">Cargando registros…</p>}
+      </div>
+      <div className="overflow-auto">
+        <table className="w-full min-w-[1000px] text-sm">
+          <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
+            <tr>{['Fecha', 'Usuario', 'Módulo', 'Acción', 'Entidad afectada', 'Resultado', 'Detalle', 'IP'].map((item) => <th key={item} className="px-4 py-3">{item}</th>)}</tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {events.map((event) => (
+              <tr className="hover:bg-slate-50" key={event.id}>
+                <td className="whitespace-nowrap px-4 py-3 text-slate-600">{formatDate(event.occurredAt)}</td>
+                <td className="px-4 py-3 font-semibold text-slate-900">{actorName(event, userNames)}</td>
+                <td className="px-4 py-3 text-slate-600">{event.module}</td>
+                <td className="px-4 py-3 text-slate-600">{eventLabel(event.action)}</td>
+                <td className="px-4 py-3 text-slate-600">
+                  {event.affectedEntity === 'Usuario' && event.affectedEntityId !== null ? userNames.get(event.affectedEntityId) ?? `Usuario #${event.affectedEntityId}` : event.affectedEntity}
+                  {event.affectedEntity !== 'Usuario' && event.affectedEntityId !== null && ` #${event.affectedEntityId}`}
+                </td>
+                <td className="px-4 py-3"><Badge tone={event.result === 'OK' ? 'success' : event.result === 'RECHAZADO' ? 'warning' : 'danger'}>{event.result}</Badge></td>
+                <td className="px-4 py-3 text-slate-600">{event.detail}</td>
+                <td className="px-4 py-3 text-slate-500">{event.ipAddress}</td>
+              </tr>
+            ))}
+            {!loading && !error && events.length === 0 && <tr><td className="px-4 py-6 text-center text-slate-500" colSpan={8}>No hay eventos para los filtros aplicados.</td></tr>}
+          </tbody>
+        </table>
+      </div>
+      <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 px-4 py-3">
+        <span className="text-sm text-slate-600">Página {page}</span>
+        <div className="flex gap-2">
+          <button className={secondaryButton} disabled={page === 1 || loading} onClick={() => setPage((current) => current - 1)} type="button">Anterior</button>
+          <button className={secondaryButton} disabled={!hasMore || loading} onClick={() => setPage((current) => current + 1)} type="button">Siguiente</button>
+        </div>
+      </footer>
+    </section>
+  )
+}
+
+function FilterSelect({ children, label, name }: { children: ReactNode; label: string; name: string }) {
+  const id = useId()
+  return (
+    <div className="text-sm font-semibold text-slate-700">
+      <label htmlFor={id}>{label}</label>
+      <select id={id} name={name} className="mt-1.5 w-full rounded-md border border-slate-300 px-3 py-2 text-sm font-normal">{children}</select>
+    </div>
+  )
+}
+
+function actorName(event: SecurityAuditEvent, userNames: Map<number, string>) {
+  return event.userName ?? (event.userId ? userNames.get(event.userId) ?? `Usuario #${event.userId}` : 'No identificado')
+}
+
+function eventLabel(action: string) {
+  if (action === 'LOGIN') return 'Inicio de sesión'
+  if (action === 'LOGOUT') return 'Cierre de sesión'
+  return action.replace(/_/g, ' ').toLocaleLowerCase('es-AR').replace(/^./, (initial) => initial.toUpperCase())
+}
+
+function dateBoundary(date: string | undefined, end: boolean) {
+  if (!date) return undefined
+  // El rango usa el calendario argentino y un límite superior exclusivo.
+  const boundary = new Date(`${date}T00:00:00-03:00`)
+  if (end) boundary.setUTCDate(boundary.getUTCDate() + 1)
+  return boundary.toISOString()
+}
+
+function unique<T>(items: T[]) {
+  return [...new Set(items)].sort()
+}

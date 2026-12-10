@@ -1,0 +1,57 @@
+import 'dotenv/config'
+import express from 'express'
+import { resolve } from 'node:path'
+import { existsSync } from 'node:fs'
+import { createAccountingRouter } from './accounting/routes'
+import { apiError, HttpError } from './http'
+import { createPrisma } from './prisma'
+import { PrismaSecurityService } from './security/auth'
+import { createAccountMailer } from './security/mail'
+import { createSecurityRouter } from './security/router'
+import { createStockRouter } from './stock/routes'
+
+const serveFrontend = process.argv.includes('--serve')
+const webPort = Number(process.env.PORT ?? 8443)
+const serverPort = serveFrontend ? webPort : Number(process.env.API_PORT ?? 3001)
+const host = process.env.API_HOST ?? (serveFrontend ? '0.0.0.0' : '127.0.0.1')
+const appUrl = process.env.APP_URL ?? `http://localhost:${webPort}`
+const db = createPrisma()
+const mailer = createAccountMailer({ appUrl, smtpUrl: process.env.SMTP_URL, from: process.env.MAIL_FROM })
+const security = new PrismaSecurityService(db, mailer)
+const app = express()
+
+app.disable('x-powered-by')
+app.use((_req, res, next) => {
+  res.set({ 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY' })
+  next()
+})
+app.use('/api', express.json({ limit: '128kb' }), (req, res, next) => {
+  res.set('Cache-Control', 'no-store')
+  const origin = req.get('origin')
+  const write = !['GET', 'HEAD', 'OPTIONS'].includes(req.method)
+  if (write && origin && origin !== new URL(appUrl).origin && origin !== `${req.protocol}://${req.get('host')}`) {
+    throw new HttpError(403, 'Origen de solicitud no autorizado.')
+  }
+  next()
+})
+app.get('/api/health', async (_req, res) => {
+  await db.$queryRaw`SELECT 1`
+  res.json({ status: 'ok' })
+})
+app.use('/api', createSecurityRouter(security, appUrl))
+app.use('/api/stock', createStockRouter(db, security))
+app.use('/api/accounting', createAccountingRouter(db, security))
+app.use('/api', (_req, res) => res.status(404).json({ message: 'La ruta solicitada no existe.' }))
+
+if (serveFrontend) {
+  const directory = resolve('dist')
+  if (!existsSync(resolve(directory, 'index.html'))) throw new Error('Generá dist con npm run build antes de iniciar el servidor.')
+  app.use(express.static(directory))
+  app.get('/{*path}', (_req, res) => res.sendFile(resolve(directory, 'index.html')))
+}
+app.use(apiError)
+
+const server = app.listen(serverPort, host, () => console.log(`SIG-Churrinhos en http://${host}:${serverPort}`))
+for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+  process.on(signal, () => server.close(() => { void db.$disconnect() }))
+}

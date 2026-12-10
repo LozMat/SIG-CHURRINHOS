@@ -1,0 +1,58 @@
+# SIG-Churrinhos
+
+Sistema de gestión de stock, producción por lote y contabilidad para el emprendimiento de churrinhos. Incluye seguridad, administración de usuarios, auditoría y un panel de gestión. El alcance de ambas entregas y las pruebas contra los diagramas están en [docs/verification.md](docs/verification.md).
+
+## Ejecutar en desarrollo
+
+Requiere Node.js 22.12 o superior, npm, PostgreSQL y un servicio SMTP para verificar y recuperar cuentas. La configuración de ejemplo inicia PostgreSQL y captura los correos en Mailpit.
+
+```bash
+cp .env.example .env
+docker compose up -d
+npm ci
+npm run db:migrate
+npm run db:seed:demo
+npm run dev
+```
+
+En Windows, copiá `.env.example` a `.env` con `Copy-Item .env.example .env`. Se puede usar una instancia propia de PostgreSQL configurando `DATABASE_URL` y un servidor SMTP configurando `SMTP_URL` y `MAIL_FROM`.
+
+- Aplicación en [localhost:8443](http://localhost:8443).
+- Bandeja de verificación y recuperación en [localhost:58025](http://localhost:58025).
+- PostgreSQL en `localhost:55432` y API interna en `localhost:3001`.
+
+Para elegir otro puerto web, usá `PORT=5173 npm run dev`. En PowerShell, asigná `$env:PORT=5173` antes de ejecutar el comando. Si publicás la aplicación, configurá `APP_URL` con su URL HTTPS para los enlaces de correo y la cookie segura.
+
+## Datos de demostración
+
+`npm run db:seed:demo` carga usuarios, roles, permisos, catálogo, stock inicial, recetas, un lote finalizado, operaciones contables y un balance. La carga se puede repetir. Todas estas cuentas locales usan **`SigDemo!2026`**.
+
+| Usuario | Rol |
+| --- | --- |
+| `admin` | Administrador |
+| `stock` | Responsable de Stock |
+| `produccion` | Responsable de Producción |
+| `auditor` | Auditor |
+| `contable` | Contable |
+| `vendedor` | Vendedor |
+
+Para inicializar una base de trabajo, fijá `SEED_ADMIN_EMAIL` y `SEED_ADMIN_PASSWORD` con una contraseña propia, ejecutá `npm run db:migrate` y después `npm run db:seed`. Esta modalidad carga la cuenta inicial, permisos, roles, categorías y unidades. Las cuentas nuevas verifican el correo y esperan asignación de permisos por un administrador.
+
+## Criterios operativos
+
+- El inventario cambia por movimientos trazables. Las anulaciones conservan el original y registran su compensación.
+- Los lotes y productos terminados se gestionan en kg con hasta tres decimales, siguiendo la operación del PMV. Las materias primas usan su unidad base.
+- La contabilidad de gestión usa ARS y criterio de caja. La compra o venta confirmada actualiza el inventario. Los balances reconocen pagos y cobros efectivos, incluyendo los parciales. El costo interno de envío se registra como egreso al confirmar.
+- El límite de descuento sobre productos es 5% para Vendedor y 15% con el permiso general de gestión contable. El permiso especial de autorización habilita hasta 100%.
+- Los balances mensuales guardan versiones y movimientos de origen. El balance general toma la última versión generada de cada mes de la consulta.
+
+## Compilar y verificar
+
+```bash
+npm run typecheck
+npm test
+npm run build
+npm start
+```
+
+`npm start` sirve el frontend compilado y la API en el mismo puerto. El entorno conserva la configuración de PostgreSQL y SMTP de `.env`. La documentación de capas, patrones y persistencia está en [docs/architecture.md](docs/architecture.md).

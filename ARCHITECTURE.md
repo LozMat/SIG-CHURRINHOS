@@ -1,0 +1,101 @@
+# Arquitectura de SIG-Churrinhos
+
+Revisión del 10 de diciembre de 2026 sobre el árbol disponible. El manifiesto identifica la aplicación como `sig-churrinhos-pmv` versión `2.0.0`. Los recorridos y reglas descritos se comprobaron por inspección. La sección de verificación registra lo ejecutado en esta revisión y los antecedentes. [package.json](package.json)
+
+## Estructura y ejecución
+
+La aplicación es un monolito modular en TypeScript y ESM. En desarrollo, Vite sirve la SPA y envía `/api` a Express en el puerto local 3001. Tras compilar el frontend, `npm start` ejecuta Express con `tsx` y sirve la API y `dist` desde el mismo origen en el puerto 8443 por defecto. PostgreSQL y SMTP son servicios separados. Compose proporciona PostgreSQL 17 y Mailpit para desarrollo. `GET /api/health` comprueba conectividad con la base. [package.json](package.json) · [vite.config.ts](vite.config.ts) · [Entrada del servidor](src/server/index.ts) · [compose.yaml](compose.yaml)
+
+```mermaid
+flowchart LR
+    Browser["Navegador · React"] -->|"/api · JSON, CSV y sesión"| Api["Monolito Express"]
+    Api --> Security["Seguridad y auditoría"]
+    Api --> Stock["Stock y Producción"]
+    Api --> Accounting["Contabilidad"]
+    Accounting --> StockRepo["Repositorio de stock"]
+    Stock --> StockRepo
+    Security --> Pg[("PostgreSQL · Prisma")]
+    StockRepo --> Pg
+    Stock --> Pg
+    Accounting --> Pg
+    Security --> Mail["SMTP"]
+```
+
+| Capa o área | Responsabilidad y ubicación |
+| --- | --- |
+| Presentación | React organiza las pantallas por módulo. `App.tsx` restaura la sesión, filtra navegación por permisos y concentra la recarga de sesión y stock. La navegación por módulos usa estado React. [App.tsx](src/App.tsx) · [Componentes](src/components) · [Catálogo de módulos](src/config/modules.ts) |
+| Adaptadores HTTP | `securityApi.ts`, `stockApi.ts` y `accountingApi.ts` definen contratos del cliente y usan `fetch` mediante `lib/api.ts`. Contabilidad usa un hook de consulta con cancelación. [Adaptadores](src/application) · [Cliente HTTP](src/lib/api.ts) · [useAccountingQuery.ts](src/components/contabilidad/useAccountingQuery.ts) |
+| Aplicación del servidor | Express monta Seguridad bajo `/api`, Stock y Producción bajo `/api/stock` y Contabilidad bajo `/api/accounting`. Las rutas validan con Zod, solicitan autorización, coordinan servicios y serializan respuestas. Parte de la lógica de aplicación vive directamente en los routers. [Entrada del servidor](src/server/index.ts) · [Seguridad](src/server/security/router.ts) · [Stock](src/server/stock/routes.ts) · [Contabilidad](src/server/accounting/routes.ts) |
+| Dominio | Clases y reglas de permisos, recetas, lotes, movimientos y cálculos contables. El dominio se comparte entre el servidor y partes de la SPA. [src/domain](src/domain) |
+| Infraestructura | Prisma con `@prisma/adapter-pg`, repositorio de existencias, auditoría, correo con Nodemailer y adaptadores CSV. El esquema y la migración SQL definen el almacenamiento efectivo. [Prisma](src/server/prisma.ts) · [Stock](src/server/stock/repository.ts) · [Auditoría](src/server/security/audit.ts) · [Correo](src/server/security/mail.ts) · [Migraciones](prisma/migrations) |
+| PMV en memoria | `services.ts`, `database.ts` y `persistence.ts` sostienen los servicios y pruebas iniciales. La aplicación activa usa HTTP, algunos contratos aún se importan como tipos desde `services.ts` y los seeds de PostgreSQL usan `createSeedDatabase` para datos iniciales. `reset-default.mjs` pertenece al flujo anterior y elimina artefactos locales. [Servicios del PMV](src/application/services.ts) · [Persistencia del PMV](src/application/persistence.ts) · [Seed de datos](src/data/seed.ts) · [Seed PostgreSQL](prisma/seed.ts) · [Seed de Seguridad](src/server/security/seed.ts) · [Reset](scripts/reset-default.mjs) |
+
+### Tecnologías
+
+| Área | Dependencias y herramientas |
+| --- | --- |
+| Frontend | React y React DOM 19, Vite 8 con plugin React, Tailwind CSS 4 y CSS de la aplicación. |
+| Servidor | Node.js, Express 5, Zod 4, dotenv, Nodemailer y utilidades criptográficas de Node.js. |
+| Persistencia y precisión | PostgreSQL 17 en Compose, Prisma 7, `@prisma/adapter-pg`, `pg` y `decimal.js`. |
+| Desarrollo y verificación | npm con lockfile, TypeScript 5 en modo estricto, `tsx`, Concurrently, Vitest 5 y Oxfmt. `postinstall` genera el cliente Prisma. |
+
+Versiones declaradas y configuración en [package.json](package.json), [package-lock.json](package-lock.json), [tsconfig.json](tsconfig.json) y [compose.yaml](compose.yaml).
+
+## Recorridos y reglas transversales
+
+### Seguridad
+
+La API implementa alta e invitación, verificación, recuperación y cambio de contraseña, login y logout, bloqueo temporal, sesiones con expiración y revocación, y administración de usuarios, roles, permisos, política y auditoría. Las contraseñas usan scrypt con sal. Los tokens se guardan por hash. La sesión viaja en una cookie HttpOnly y SameSite con Secure según la URL configurada. El servidor recompone los permisos efectivos a partir de roles activos, roles hijos y permisos directos. [Autenticación](src/server/security/auth.ts) · [Credenciales](src/server/security/credentials.ts) · [Roles y usuarios](src/server/security/model.ts) · [Administración](src/server/security/admin.ts) · [Rutas](src/server/security/router.ts)
+
+### Stock y Producción
+
+El catálogo diferencia materias primas y productos terminados. `postStock` registra un movimiento con origen, autor, cantidad y saldos antes y después, y actualiza la existencia dentro de la transacción del llamador. Las cantidades de movimiento admiten hasta tres decimales según la unidad. La carga inicial y las anulaciones tienen validaciones de unicidad y las correcciones conservan sus vínculos. Las planillas mensuales de Churrinhos y materias primas se calculan en el cliente a partir de los movimientos de artículos en kg. [Rutas de Stock](src/server/stock/routes.ts) · [Repositorio](src/server/stock/repository.ts) · [Planilla](src/application/stockApi.ts) · [Migración inicial](prisma/migrations/20261129000100_initial/migration.sql)
+
+Cada lote conserva la versión de receta usada. La validación calcula insumos y confirma o rechaza. El inicio vuelve a comprobar disponibilidad. El cierre aplica consumo real, separa la merma de insumos del consumo útil, registra la merma de producto en el lote e ingresa el producto apto. Las existencias se modifican al cerrar. El ajuste y la anulación conservan los movimientos originales. [Dominio de Stock](src/domain/stock.ts) · [Servicios de Producción](src/server/stock/production.ts)
+
+### Contabilidad
+
+`OperacionContable` representa compras, ventas, ingresos y egresos. Compras y ventas confirman el efecto inventariable con el repositorio de stock. El libro de caja reconoce cobros y pagos efectivos, incluidos parciales. El envío cobrado forma parte del total comercial y su costo interno genera un egreso separado. El descuento se aplica sobre productos con un límite según permisos. La anulación genera compensaciones y, para una venta, permite indicar si hubo devolución de producto. [Operaciones](src/server/accounting/operations.ts) · [Dominio contable](src/domain/accounting.ts) · [Esquema Prisma](prisma/schema.prisma)
+
+Los balances mensuales guardan totales y referencias a movimientos de origen por versión. Si se incorporan movimientos del mismo mes, la última versión figura como desactualizada. El balance general agrega las últimas versiones generadas de los meses del intervalo y el patrimonio inicial. El panel combina datos de stock y producción con un resumen contable autorizado por el servidor. [Reportes](src/server/accounting/reports.ts) · [Dashboard](src/components/Dashboard.tsx)
+
+### Límites y patrones
+
+- **Composite y State.** `RoleComposite` compone permisos y `ProductionBatch` comprueba transiciones del lote. [Seguridad](src/domain/security.ts) · [Stock](src/domain/stock.ts)
+- **Fábrica de movimientos y Strategy.** `StockMovementFactory` centraliza la construcción de tipos de movimiento y `Discount` delega el cálculo fijo o porcentual. [Stock](src/domain/stock.ts) · [Contabilidad](src/domain/accounting.ts)
+- **Application Service, Repository y Unit of Work.** Los servicios coordinan flujos y `postStock` centraliza la escritura de existencias. `transact` usa aislamiento serializable y reintenta conflictos de Prisma `P2034`. Las mutaciones exitosas de stock y contabilidad registran auditoría en la misma transacción. [Prisma](src/server/prisma.ts) · [Rutas de Stock](src/server/stock/routes.ts) · [Rutas contables](src/server/accounting/routes.ts)
+- **Persistencia y contratos.** PostgreSQL conserva claves, restricciones, referencias y decimales de precisión explícita. La migración añade un trigger que protege la bitácora de cambios y borrados. La fecha contable es civil y el día operativo se calcula en la zona de Córdoba. En varios DTO se convierten `Decimal` y `BigInt` a `number`. [Esquema](prisma/schema.prisma) · [Migración inicial](prisma/migrations/20261129000100_initial/migration.sql) · [Fechas y errores HTTP](src/server/http.ts) · [DTO de Stock](src/server/stock/routes.ts) · [DTO contables](src/server/accounting/operations.ts)
+
+## Estado funcional
+
+El código contiene recorridos de ambas entregas de G02. La primera comprende Seguridad, Stock y Producción. La segunda incorpora Contabilidad integrada con Stock. El panel y la vista de Arquitectura complementan esos módulos. La tabla separa las capacidades encontradas de los pendientes observados por inspección. [G02 del PDF local, p. 9](src/imports/SIG_Churrinhos.pdf#page=9)
+
+| Módulo | Evidencia en el árbol | Pendiente o alcance parcial |
+| --- | --- | --- |
+| Seguridad | Sesión persistente, correo, administración, política, consulta de sesiones y CSV de auditoría. [Servidor](src/server/security) · [Pantallas](src/components/seguridad) | Reproducir aceptación con PostgreSQL y SMTP. Acordar recuperación operativa ante un fallo de correo posterior a confirmar cambios de cuenta. |
+| Stock | Catálogo, mínimos, carga inicial, movimientos, historial, ajustes, anulaciones y planillas en kg. [Servidor](src/server/stock) · [Pantallas](src/components/stock) | CU-STK-03/04 prevén conversión a unidad base. CU-STK-10 incluye filtro por usuario, detalle de origen/compensaciones y metadatos de exportación. El historial actual ofrece filtros por texto, tipo y fecha, origen en cada fila y CSV de filas filtradas. |
+| Producción | Recetas versionadas, edición de borradores, validación, inicio, mermas, cierre, ajustes y anulación. [Servidor](src/server/stock/production.ts) · [Pantallas](src/components/produccion) | Un perfil con solo `PRD_LOTES_VER` puede entrar al módulo y recibir lotes por API, pero la vista no muestra la pestaña de lotes. El PDF plantea unidades enteras y una tolerancia de consumo. El flujo implementado usa kg decimales y pide motivo ante cualquier diferencia. |
+| Contabilidad | Compras, ventas, caja, cobros y pagos parciales, recurrencias de egreso, descuentos, envío, anulaciones y balances. [Servidor](src/server/accounting) · [Pantallas](src/components/contabilidad) | Hay un caso reproducido de redondeo distinto entre formulario y dominio. La recurrencia muestra vencimientos y requiere confirmación manual. Categorías, unidades y medios de pago se cargan por seed o se definen como enumeraciones, con gestión por interfaz pendiente de definición de alcance. |
+| Panel y soporte | Resúmenes por permisos, alertas, historial reciente, tendencia contable y pantalla de arquitectura. [Dashboard](src/components/Dashboard.tsx) · [ArchitectureView](src/components/ArchitectureView.tsx) | La pantalla de Arquitectura y el registro histórico citan páginas que exceden la edición del PDF de este árbol. |
+
+### Deuda y riesgos inferidos
+
+- Las consultas de stock cargan historiales completos y algunas colecciones que luego descartan por permisos. Operaciones y movimientos contables también se consultan sin paginar. El volumen puede elevar latencia, memoria y tamaño de respuesta. El cumplimiento del objetivo de menos de dos segundos requiere medición en el ambiente objetivo. [Rutas de Stock](src/server/stock/routes.ts) · [Rutas contables](src/server/accounting/routes.ts) · [Reportes](src/server/accounting/reports.ts) · [RNF del PDF, p. 19](src/imports/SIG_Churrinhos.pdf#page=19)
+- Los routers contienen reglas, consultas y mapeos. Los adaptadores importan algunos tipos del PMV y el seed todavía construye su base en memoria. Simplificar esos límites de forma incremental reduciría el costo de mantener dos recorridos. [Adaptadores](src/application) · [Rutas de Stock](src/server/stock/routes.ts) · [Seed](prisma/seed.ts)
+- La serialización de escrituras protege invariantes de base. Los reenvíos HTTP, los fallos parciales de correo y las fechas retroactivas necesitan criterios operativos propios para que el usuario pueda recuperar o conciliar una operación. [Transacciones](src/server/prisma.ts) · [Autenticación](src/server/security/auth.ts) · [Operaciones](src/server/accounting/operations.ts) · [Repositorio](src/server/stock/repository.ts)
+
+El backlog detalla evidencia, alcance y criterios de cierre. El registro de arquitectura recoge las decisiones vigentes y las que requieren ratificación. [TODO.md](TODO.md) · [DECISIONS.md](DECISIONS.md)
+
+## Evidencia de verificación
+
+| Evidencia | Resultado y límite |
+| --- | --- |
+| `npm run typecheck` | Pasó con Node.js 22.23.1 y npm 10.9.8. |
+| `npm test` | Pasaron 23 pruebas en dos suites. Veinte cubren servicios del PMV en memoria, incluida navegación y permisos. Tres cubren reglas del dominio contable. [Servicios](src/application/services.test.ts) · [Contabilidad](src/domain/accounting.test.ts) |
+| `npm run build -- --outDir /tmp/sig-churrinhos-architecture-build-20261210` | Vite compiló el cliente en un directorio temporal. |
+| `./node_modules/.bin/prisma validate` | El esquema fue validado. La comprobación no aplica migraciones ni ejecuta consultas de negocio. |
+| Comprobaciones acotadas con datos sintéticos | Se reprodujeron la pantalla de lotes sin pestañas con permiso de lectura, un desfase de un centavo en el formulario, una donación anulada que sigue en la columna de regalos y el redondeo previo al techo de un insumo indivisible. [T02–T05](TODO.md#línea-base-y-defectos-reproducidos) |
+| Aceptación HTTP y navegador | [docs/verification.md](docs/verification.md) reporta aceptación previa con PostgreSQL, Mailpit y navegador. La revisión actual no volvió a ejecutar esos recorridos. En el árbol disponible hay dos suites Vitest y no se encontraron suites HTTP, de navegador ni configuración de CI. |
+| Historial de versiones | El directorio `.git` visible estaba vacío y Git no pudo leer el repositorio. La versión declarada y el estado descrito corresponden a los archivos disponibles. |
+
+La copia local del PDF tiene 57 páginas. G02 está en la p. 9, N05 en las pp. 53–54 y el plan mínimo en la p. 55. Las referencias a las pp. 72–74 de la documentación histórica no coinciden con esta copia. Para trazar requisitos, usá el identificador del caso de uso y la edición del PDF. [PDF local](src/imports/SIG_Churrinhos.pdf) · [Verificación histórica](docs/verification.md)

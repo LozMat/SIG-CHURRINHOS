@@ -1,0 +1,279 @@
+import type { Prisma, PrismaClient, TipoTokenUsuario, Usuario } from '@prisma/client'
+import type { Request } from 'express'
+import type { SecurityPolicy } from '../../application/securityPolicy'
+import type { PermissionCode } from '../../domain/security'
+import { HttpError } from '../http'
+import { transact } from '../prisma'
+import { writeAudit } from './audit'
+import { DEFAULT_DATABASE_SECURITY_POLICY, containsLettersAndNumbers, generateToken, hashPassword, hashToken, verifyPassword } from './credentials'
+import type { AccountMailer } from './mail'
+import { loadRoles, toDomainUser, toPublicUser, userRelations, type PublicUser } from './model'
+
+export const sessionCookie = 'sig_session'
+const invalidCredentials = () => new HttpError(401, 'Usuario o contraseña inválidos.', 'CREDENCIALES_INVALIDAS')
+const invalidToken = () => new HttpError(400, 'El enlace venció o ya fue utilizado. Solicitá un enlace nuevo.', 'TOKEN_INVALIDO')
+const permissionModules: Record<string, string> = { SEG: 'SEGURIDAD', CON: 'CONTABILIDAD', PRD: 'PRODUCCION', STK: 'STOCK' }
+type Identity = { name: string; email: string; username: string }
+type PasswordInput = { password: string; passwordConfirmation: string }
+
+export type Actor = { id: bigint; user: PublicUser; sessionId: bigint; ip: string }
+
+export function getRequestIp(req: Request) {
+  return (req.ip ?? req.socket.remoteAddress ?? 'desconocida').replace(/^::ffff:/, '').slice(0, 45)
+}
+
+export async function readSecurityPolicy(db: Pick<PrismaClient, 'politicaSeguridad'>): Promise<SecurityPolicy> {
+  const policy = await db.politicaSeguridad.findUnique({ where: { id: 1 } })
+  return policy ? {
+    minPasswordLength: policy.longitudMinima,
+    maxFailedAttempts: policy.intentosPermitidos,
+    lockMinutes: policy.minutosBloqueo,
+    sessionHours: policy.horasSesion,
+  } : { ...DEFAULT_DATABASE_SECURITY_POLICY }
+}
+
+function validatePassword(input: PasswordInput, policy: SecurityPolicy) {
+  if (input.password.length < policy.minPasswordLength) {
+    throw new HttpError(400, `La contraseña debe tener al menos ${policy.minPasswordLength} caracteres.`, 'PASSWORD_CORTA')
+  }
+  if (!containsLettersAndNumbers(input.password)) {
+    throw new HttpError(400, 'La contraseña debe combinar letras y números.', 'PASSWORD_DEBIL')
+  }
+  if (input.password !== input.passwordConfirmation) {
+    throw new HttpError(400, 'Las contraseñas no coinciden.', 'PASSWORD_DISTINTAS')
+  }
+}
+
+export async function closeUserSessions(tx: Prisma.TransactionClient, idUsuario: bigint, now: Date) {
+  await tx.sesion.updateMany({ where: { idUsuario, activa: true }, data: { activa: false, fechaCierre: now } })
+}
+
+function sessionToken(req: Request) {
+  const raw = req.headers.cookie?.split(';').map((cookie) => cookie.trim()).find((cookie) => cookie.startsWith(`${sessionCookie}=`))
+  const token = raw?.slice(sessionCookie.length + 1)
+  return token && /^[A-Za-z0-9_-]{43}$/.test(token) ? token : null
+}
+
+export class PrismaSecurityService {
+  constructor(public readonly db: PrismaClient, private readonly mailer: AccountMailer) {}
+
+  async getActor(req: Request): Promise<Actor | null> {
+    const token = sessionToken(req)
+    if (!token) return null
+    const now = new Date()
+    const session = await this.db.sesion.findUnique({ where: { tokenHash: hashToken(token) }, include: { usuario: { include: userRelations } } })
+    if (!session?.activa || session.fechaExpiracion <= now || !session.usuario.emailVerificadoEn) return null
+    const { roles } = await loadRoles(this.db)
+    const user = toDomainUser(session.usuario, roles)
+    if (!user.isActive(now)) return null
+    return { id: session.idUsuario, user: toPublicUser(session.usuario, user), sessionId: session.idSesion, ip: getRequestIp(req) }
+  }
+
+  async requireActor(req: Request, ...codes: PermissionCode[]): Promise<Actor> {
+    const actor = await this.getActor(req)
+    if (!actor) throw new HttpError(401, 'Iniciá sesión para continuar.', 'SESION_REQUERIDA')
+    if (codes.length && !codes.some((code) => actor.user.effectivePermissions.includes(code))) {
+      await writeAudit(this.db, {
+        actorId: actor.id, module: permissionModules[codes[0].slice(0, 3)] ?? 'SEGURIDAD', action: 'AUTORIZACION_DENEGADA',
+        entity: 'Permiso', detail: `${req.method} ${req.originalUrl.split('?')[0]} · ${codes.join(', ')}`, result: 'RECHAZADO', ip: actor.ip,
+      })
+      throw new HttpError(403, 'No tenés permiso para realizar esta operación.', 'PERMISO_DENEGADO')
+    }
+    return actor
+  }
+
+  async login(identifier: string, password: string, ip: string) {
+    const candidate = await this.db.usuario.findFirst({ where: { OR: [{ email: identifier }, { nombreUsuario: identifier }] } })
+    const passwordMatches = await verifyPassword(password, candidate?.passwordHash)
+    const now = new Date()
+    const rawToken = generateToken()
+    // La transacción conserva el evento y el contador incluso cuando se rechaza la autenticación.
+    const outcome = await transact(this.db, async (tx) => {
+      const policy = await readSecurityPolicy(tx)
+      const row = candidate && await tx.usuario.findUnique({ where: { idUsuario: candidate.idUsuario }, include: userRelations })
+      const audit = (result: 'OK' | 'RECHAZADO', detail: string, idSession?: bigint) => writeAudit(tx, {
+        actorId: row?.idUsuario, module: 'SEGURIDAD', action: 'LOGIN', entity: idSession ? 'Sesion' : 'Usuario',
+        entityId: idSession ?? row?.idUsuario, result, detail, ip,
+      })
+      if (!row || row.passwordHash !== candidate?.passwordHash || (row.email !== identifier && row.nombreUsuario !== identifier)) {
+        await audit('RECHAZADO', 'Credenciales inválidas.')
+        return { error: invalidCredentials() }
+      }
+      const { roles } = await loadRoles(tx)
+      const user = toDomainUser(row, roles)
+      if (!user.isActive(now)) {
+        await audit('RECHAZADO', 'Cuenta bloqueada o inactiva.')
+        return { error: passwordMatches ? new HttpError(403, 'La cuenta no está habilitada.', 'USUARIO_NO_HABILITADO') : invalidCredentials() }
+      }
+      if (!passwordMatches) {
+        user.registerFailedAttempt(now, policy.maxFailedAttempts, policy.lockMinutes)
+        await tx.usuario.update({ where: { idUsuario: row.idUsuario }, data: userRuntime(user) })
+        await audit('RECHAZADO', user.status === 'BLOQUEADO' ? 'Cuenta bloqueada por intentos fallidos.' : 'Credenciales inválidas.')
+        return { error: invalidCredentials() }
+      }
+      if (!row.emailVerificadoEn) {
+        await audit('RECHAZADO', 'Correo pendiente de verificación.')
+        return { error: new HttpError(403, 'Verificá tu correo antes de iniciar sesión.', 'EMAIL_NO_VERIFICADO') }
+      }
+
+      user.registerSuccessfulLogin(now)
+      const expiresAt = new Date(now.getTime() + policy.sessionHours * 3_600_000)
+      const updated = await tx.usuario.update({ where: { idUsuario: row.idUsuario }, data: userRuntime(user), include: userRelations })
+      const session = await tx.sesion.create({ data: { idUsuario: row.idUsuario, tokenHash: hashToken(rawToken), fechaExpiracion: expiresAt, ipOrigen: ip } })
+      await audit('OK', 'Inicio de sesión exitoso.', session.idSesion)
+      return { user: toPublicUser(updated, user), expiresAt }
+    })
+    if (outcome.error) throw outcome.error
+    return { user: outcome.user, token: rawToken, expiresAt: outcome.expiresAt }
+  }
+
+  async logout(req: Request) {
+    const token = sessionToken(req)
+    if (!token) return
+    await transact(this.db, async (tx) => {
+      const row = await tx.sesion.findUnique({ where: { tokenHash: hashToken(token) } })
+      if (!row?.activa) return
+      await tx.sesion.update({ where: { idSesion: row.idSesion }, data: { activa: false, fechaCierre: new Date() } })
+      await writeAudit(tx, { actorId: row.idUsuario, module: 'SEGURIDAD', action: 'LOGOUT', entity: 'Sesion', entityId: row.idSesion, ip: getRequestIp(req), detail: 'Cierre de sesión.' })
+    })
+  }
+
+  async register(input: Identity & PasswordInput, ip: string) {
+    validatePassword(input, await readSecurityPolicy(this.db))
+    await this.createAccount(input, await hashPassword(input.password), 'VERIFICAR_EMAIL', ip)
+  }
+
+  async invite(input: Identity, actor: Actor) {
+    await this.createAccount(input, await hashPassword(generateToken()), 'RESTABLECER_PASSWORD', actor.ip, actor.id)
+  }
+
+  private async createAccount(input: Identity, passwordHash: string, kind: TipoTokenUsuario, ip: string, actorId?: bigint) {
+    const token = generateToken()
+    const user = await transact(this.db, async (tx) => {
+      await ensureUniqueIdentity(tx, input)
+      const row = await tx.usuario.create({ data: { nombre: input.name, email: input.email, nombreUsuario: input.username, passwordHash, estado: 'ACTIVO' } })
+      await createEmailToken(tx, row.idUsuario, kind, token)
+      await writeAudit(tx, {
+        actorId: actorId ?? row.idUsuario, module: 'SEGURIDAD', action: actorId ? 'INVITAR_USUARIO' : 'REGISTRAR_USUARIO',
+        entity: 'Usuario', entityId: row.idUsuario, detail: `${row.nombreUsuario}. Correo pendiente de verificación.`, ip,
+      })
+      return row
+    })
+    await this.sendToken(user, kind, token, ip)
+  }
+
+  async requestEmail(email: string, kind: TipoTokenUsuario, ip: string) {
+    const token = generateToken()
+    const user = await transact(this.db, async (tx) => {
+      const row = await tx.usuario.findUnique({ where: { email } })
+      if (!row || row.estado === 'INACTIVO' || (kind === 'VERIFICAR_EMAIL' && row.emailVerificadoEn)) return null
+      const recent = await tx.tokenUsuario.findFirst({
+        where: { idUsuario: row.idUsuario, tipo: kind, creadoEn: { gt: new Date(Date.now() - 60_000) } },
+      })
+      if (recent) return null
+      await createEmailToken(tx, row.idUsuario, kind, token)
+      await writeAudit(tx, {
+        module: 'SEGURIDAD', action: kind === 'VERIFICAR_EMAIL' ? 'SOLICITAR_VERIFICACION' : 'SOLICITAR_RESTABLECIMIENTO',
+        entity: 'Usuario', entityId: row.idUsuario, ip,
+      })
+      return row
+    })
+    if (user) await this.sendToken(user, kind, token, ip, false)
+  }
+
+  async sendToken(user: Usuario, kind: TipoTokenUsuario, token: string, ip: string, reportError = true) {
+    try {
+      await this.mailer(user.email, kind, token)
+    } catch (error) {
+      await this.db.$transaction([
+        this.db.tokenUsuario.deleteMany({ where: { tokenHash: hashToken(token), usadoEn: null } }),
+        writeAudit(this.db, {
+          actorId: user.idUsuario, module: 'SEGURIDAD', action: 'ENVIAR_CORREO', entity: 'Usuario',
+          entityId: user.idUsuario, result: 'ERROR', detail: `Falló el envío del correo de ${kind}.`, ip,
+        }),
+      ])
+      console.error('No se pudo entregar correo de cuenta.', error instanceof Error ? error.name : 'Error')
+      if (reportError) throw new HttpError(503, 'El correo no pudo enviarse. Podés volver a solicitarlo.', 'CORREO_NO_ENVIADO')
+    }
+  }
+
+  async verifyEmail(token: string, ip: string) {
+    await transact(this.db, async (tx) => {
+      const record = await consumeEmailToken(tx, token, 'VERIFICAR_EMAIL')
+      await tx.usuario.update({ where: { idUsuario: record.idUsuario }, data: { emailVerificadoEn: new Date() } })
+      await writeAudit(tx, { actorId: record.idUsuario, module: 'SEGURIDAD', action: 'VERIFICAR_EMAIL', entity: 'Usuario', entityId: record.idUsuario, ip })
+    })
+  }
+
+  async resetPassword(token: string, input: PasswordInput, ip: string) {
+    validatePassword(input, await readSecurityPolicy(this.db))
+    const passwordHash = await hashPassword(input.password)
+    const now = new Date()
+    await transact(this.db, async (tx) => {
+      const record = await consumeEmailToken(tx, token, 'RESTABLECER_PASSWORD')
+      await tx.usuario.update({ where: { idUsuario: record.idUsuario }, data: {
+        passwordHash, emailVerificadoEn: record.usuario.emailVerificadoEn ?? now, estado: 'ACTIVO', intentosFallidos: 0, bloqueadoHasta: null,
+      } })
+      await tx.tokenUsuario.updateMany({ where: { idUsuario: record.idUsuario, usadoEn: null }, data: { usadoEn: now } })
+      await closeUserSessions(tx, record.idUsuario, now)
+      await writeAudit(tx, { actorId: record.idUsuario, module: 'SEGURIDAD', action: 'RESTABLECER_PASSWORD', entity: 'Usuario', entityId: record.idUsuario, ip })
+    })
+  }
+
+  async checkPassword(actor: Actor, password: string) {
+    const row = await this.db.usuario.findUniqueOrThrow({ where: { idUsuario: actor.id } })
+    if (!await verifyPassword(password, row.passwordHash)) {
+      await writeAudit(this.db, {
+        actorId: actor.id, module: 'SEGURIDAD', action: 'COMPROBAR_PASSWORD', entity: 'Usuario', entityId: actor.id,
+        result: 'RECHAZADO', detail: 'La contraseña actual no coincide.', ip: actor.ip,
+      })
+      throw new HttpError(403, 'La contraseña actual no coincide.', 'PASSWORD_INVALIDA')
+    }
+    return row
+  }
+
+  async changePassword(actor: Actor, currentPassword: string, input: PasswordInput) {
+    const user = await this.checkPassword(actor, currentPassword)
+    validatePassword(input, await readSecurityPolicy(this.db))
+    const passwordHash = await hashPassword(input.password)
+    const now = new Date()
+    await transact(this.db, async (tx) => {
+      const updated = await tx.usuario.updateMany({ where: { idUsuario: actor.id, passwordHash: user.passwordHash }, data: { passwordHash } })
+      if (!updated.count) throw new HttpError(409, 'Las credenciales cambiaron. Volvé a iniciar sesión.')
+      await tx.tokenUsuario.updateMany({ where: { idUsuario: actor.id, usadoEn: null }, data: { usadoEn: now } })
+      await closeUserSessions(tx, actor.id, now)
+      await writeAudit(tx, { actorId: actor.id, module: 'SEGURIDAD', action: 'CAMBIAR_PASSWORD', entity: 'Usuario', entityId: actor.id, ip: actor.ip })
+    })
+  }
+}
+
+function userRuntime(user: ReturnType<typeof toDomainUser>) {
+  return { estado: user.status, intentosFallidos: user.failedAttempts, bloqueadoHasta: user.lockedUntil, ultimoAcceso: user.lastAccessAt }
+}
+
+export async function createEmailToken(tx: Prisma.TransactionClient, idUsuario: bigint, tipo: TipoTokenUsuario, token = generateToken()) {
+  const hours = tipo === 'VERIFICAR_EMAIL' ? 24 : 0.5
+  await tx.tokenUsuario.create({ data: { idUsuario, tipo, tokenHash: hashToken(token), expiraEn: new Date(Date.now() + hours * 3_600_000) } })
+  return token
+}
+
+export async function ensureUniqueIdentity(tx: Prisma.TransactionClient, identity: Identity, excludedId?: bigint) {
+  const { email, username } = identity
+  const existing = await tx.usuario.findMany({
+    where: { idUsuario: { not: excludedId }, OR: [{ email }, { nombreUsuario: username }] },
+    select: { email: true, nombreUsuario: true },
+  })
+  if (existing.some((user) => user.email === email)) throw new HttpError(409, 'Ya existe una cuenta con ese correo.', 'EMAIL_DUPLICADO')
+  if (existing.some((user) => user.nombreUsuario === username)) throw new HttpError(409, 'El nombre de usuario ya está en uso.', 'USUARIO_DUPLICADO')
+}
+
+async function consumeEmailToken(tx: Prisma.TransactionClient, token: string, type: TipoTokenUsuario) {
+  const now = new Date()
+  const record = await tx.tokenUsuario.findUnique({ where: { tokenHash: hashToken(token) }, include: { usuario: true } })
+  if (!record || record.tipo !== type || record.usadoEn || record.expiraEn <= now || record.usuario.estado === 'INACTIVO') throw invalidToken()
+  // Marcar el enlace y los anteriores en la misma transacción evita aceptar reintentos simultáneos.
+  const result = await tx.tokenUsuario.updateMany({ where: { idToken: record.idToken, usadoEn: null }, data: { usadoEn: now } })
+  if (!result.count) throw invalidToken()
+  await tx.tokenUsuario.updateMany({ where: { idUsuario: record.idUsuario, tipo: type, usadoEn: null }, data: { usadoEn: now } })
+  return record
+}

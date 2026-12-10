@@ -1,0 +1,60 @@
+import { useState } from 'react'
+import { stockApi, type StockSnapshot } from '../../application/stockApi'
+import type { User } from '../../domain/security'
+import { Tabs } from '../stock/StockControls'
+import ProductionBatches from './ProductionBatches'
+import RecipeCatalog from './RecipeCatalog'
+
+type View = 'lotes' | 'recetas'
+
+interface ProduccionModuleProps {
+  currentUser: User
+  snapshot: StockSnapshot
+  onDataChange: () => void
+}
+
+export default function ProduccionModule({ currentUser, snapshot, onDataChange }: ProduccionModuleProps) {
+  const mayManageBatches = currentUser.hasPermission('PRD_LOTES_GESTIONAR')
+  const mayManageRecipes = currentUser.hasPermission('PRD_RECETAS_GESTIONAR')
+  const mayAdjust = currentUser.hasPermission('STK_AJUSTES_REGISTRAR')
+  const mayTrace = currentUser.hasPermission('STK_TRAZABILIDAD_VER')
+  const maySeeBatches = mayManageBatches || mayAdjust || mayTrace
+  const [view, setView] = useState<View>(maySeeBatches ? 'lotes' : 'recetas')
+  const tabs: { id: View; label: string }[] = []
+  if (maySeeBatches) tabs.push({ id: 'lotes', label: 'Lotes' })
+  if (mayManageRecipes || mayManageBatches) tabs.push({ id: 'recetas', label: 'Recetas' })
+  const active = tabs.some((tab) => tab.id === view) ? view : tabs[0]?.id
+
+  return (
+    <div className="grid gap-5">
+      <h1 className="text-2xl font-black text-slate-950">Producción</h1>
+      <Tabs active={active ?? 'lotes'} onSelect={setView} options={tabs} />
+      {active === 'lotes' && <ProductionBatches
+        adjust={stockApi.adjustBatch}
+        batches={snapshot.batches}
+        cancel={stockApi.cancelBatch}
+        create={stockApi.createBatch}
+        editable={mayManageBatches}
+        finish={stockApi.finishBatch}
+        inventory={snapshot.inventory}
+        mayAdjust={mayAdjust}
+        movements={snapshot.movements}
+        onDataChange={onDataChange}
+        preview={stockApi.preview}
+        recipes={snapshot.recipes}
+        reportWaste={stockApi.reportWaste}
+        start={stockApi.startBatch}
+        update={stockApi.updateBatch}
+        validate={stockApi.validateBatch}
+      />}
+      {active === 'recetas' && <RecipeCatalog
+        editable={mayManageRecipes}
+        inventory={snapshot.inventory}
+        onDataChange={onDataChange}
+        onSave={stockApi.createRecipe}
+        recipes={snapshot.recipes}
+        units={snapshot.units}
+      />}
+    </div>
+  )
+}
