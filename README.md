@@ -4,18 +4,21 @@ Sistema de gestión de stock, producción por lote y contabilidad para el empren
 
 ## Ejecutar en desarrollo
 
-Requiere Node.js 22.12 o superior, npm, PostgreSQL y un servicio SMTP para verificar y recuperar cuentas. La configuración de ejemplo inicia PostgreSQL y captura los correos en Mailpit.
+Requiere Node.js 22.12 o superior y npm. Para iniciar PostgreSQL y Mailpit localmente, usá Docker con Compose o Podman, que viene incluido en Bazzite.
+
+Si todavía no tenés `.env`, crealo con `cp .env.example .env` o, en PowerShell, con `Copy-Item .env.example .env`. Ejecutá cada paso después de que termine correctamente el anterior.
 
 ```bash
-cp .env.example .env
-docker compose up -d
+npm run dev:services
 npm ci
 npm run db:migrate
 npm run db:seed:demo
 npm run dev
 ```
 
-En Windows, copiá `.env.example` a `.env` con `Copy-Item .env.example .env`. Se puede usar una instancia propia de PostgreSQL configurando `DATABASE_URL` y un servidor SMTP configurando `SMTP_URL` y `MAIL_FROM`.
+`npm run dev:services` usa Docker Compose si está disponible y, en su ausencia, usa Podman directamente. Espera a que PostgreSQL acepte conexiones por TCP. Con Podman, reutiliza los contenedores `sig-churrinhos-postgres` y `sig-churrinhos-mailpit` y el volumen `sig-churrinhos-data`. Si la migración devuelve `P1001` o el seed devuelve `ECONNREFUSED`, verificá primero este paso y la dirección `DATABASE_URL` de `.env`.
+
+Si ya tenés una instancia de PostgreSQL y un servidor SMTP, podés empezar en `npm ci`. Configurá `DATABASE_URL`, `SMTP_URL` y `MAIL_FROM` en `.env` y ejecutá la carga demo sobre una base de demostración.
 
 - Aplicación en [localhost:8443](http://localhost:8443).
 - Bandeja de verificación y recuperación en [localhost:58025](http://localhost:58025).

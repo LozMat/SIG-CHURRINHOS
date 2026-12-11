@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "concurrently -k -n API,VITE \"npm:dev:api\" \"npm:dev:web\"",
+    "dev:services": "node scripts/dev-services.mjs",
     "build": "vite build",
     "preview": "vite preview",
     "format": "oxfmt",

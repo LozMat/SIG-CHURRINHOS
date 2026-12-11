@@ -4,7 +4,7 @@ Revisión del 10 de diciembre de 2026 sobre el árbol disponible. El manifiesto 
 
 ## Estructura y ejecución
 
-La aplicación es un monolito modular en TypeScript y ESM. En desarrollo, Vite sirve la SPA y envía `/api` a Express en el puerto local 3001. Tras compilar el frontend, `npm start` ejecuta Express con `tsx` y sirve la API y `dist` desde el mismo origen en el puerto 8443 por defecto. PostgreSQL y SMTP son servicios separados. Compose proporciona PostgreSQL 17 y Mailpit para desarrollo. `GET /api/health` comprueba conectividad con la base. [package.json](package.json) · [vite.config.ts](vite.config.ts) · [Entrada del servidor](src/server/index.ts) · [compose.yaml](compose.yaml)
+La aplicación es un monolito modular en TypeScript y ESM. En desarrollo, Vite sirve la SPA y envía `/api` a Express en el puerto local 3001. Tras compilar el frontend, `npm start` ejecuta Express con `tsx` y sirve la API y `dist` desde el mismo origen en el puerto 8443 por defecto. PostgreSQL y SMTP son servicios separados. `npm run dev:services` inicia PostgreSQL 17 y Mailpit con Docker Compose o Podman y espera la disponibilidad de PostgreSQL. `GET /api/health` comprueba conectividad con la base. [package.json](package.json) · [vite.config.ts](vite.config.ts) · [Entrada del servidor](src/server/index.ts) · [compose.yaml](compose.yaml) · [Arranque de servicios](scripts/dev-services.mjs)
 
 ```mermaid
 flowchart LR
