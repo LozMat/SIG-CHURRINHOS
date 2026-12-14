@@ -1,6 +1,6 @@
 # Verificación de los entregables SIG Churrinhos
 
-La numeración corresponde a las páginas de `SIG_Churrinhos.pdf`. Se cotejaron el alcance G02, los casos de uso N01–N03, los diagramas de dominio, clases y secuencia, el flujo CORE y el plan mínimo de pruebas de la página 74.
+Registro histórico de verificación de los entregables. Las ejecuciones indicadas corresponden a revisiones anteriores. La edición de 57 páginas del repositorio ubica G02 en la p. 9, N00 en la p. 19, N01 en la p. 26, N02 en la p. 33, N03 en la p. 43 y el plan mínimo en la p. 55. Para la preparación y las pruebas actuales consultá la guía vigente. [PDF del repositorio](../src/imports/SIG_Churrinhos.pdf) · [Guía de pruebas](../testing.md) · [Defensa](defensa.md)
 
 ## Pendientes del primer entregable detectados en el PMV
 
@@ -12,14 +12,14 @@ La numeración corresponde a las páginas de `SIG_Churrinhos.pdf`. Se cotejaron 
 | RF-STK-03/07/08 | Recetas precargadas, cálculo de insumos y finalización de lotes en un paso | Versionado de recetas, transición explícita de lotes, persistencia de consumos reales y mermas, cierre atómico e historial |
 | RF-STK-09/10 | Fábrica de movimientos y saldos de ejemplo | Compensaciones enlazadas al origen, anulación cuando el saldo lo permite y consulta del recorrido por artículo o lote |
 
-## Contraste con los diagramas
+## Contraste histórico por módulo
 
 | Referencia | Comprobación en el sistema |
 | --- | --- |
-| Seguridad, pp. 21, 24, 28 y 40 | `Usuario`, `Rol`, `Permiso`, `Sesion` y `EventoAuditoria` se persisten en PostgreSQL. La secuencia de login comprueba credenciales, habilitación y bloqueo antes de emitir una sesión. La autorización recompone los roles como Composite y el auditor consulta sesiones y cambios. |
-| Stock y producción, pp. 23, 26–27, 29, 32–33 y 48 | El catálogo diferencia materia prima y producto. El lote conserva la versión de receta utilizada y aplica transiciones de planificación, validación, ejecución, merma, finalización y corrección. El cierre persiste consumos reales, ingreso de producto, saldos y auditoría en una transacción. Los ajustes y anulaciones crean movimientos con referencia al original. |
-| Contabilidad, pp. 22, 25 y 61 | Todos los tipos de operación tienen un identificador, autor y estado. Los detalles, envíos, descuentos y movimientos conservan su vínculo con la operación. Compras y ventas invocan el repositorio de stock en la misma transacción. El balance general compone balances mensuales guardados y patrimonio inicial. |
-| Arquitectura y persistencia, pp. 72–74 | React presenta formularios y consultas. Los servicios de aplicación en `src/server` validan permisos y coordinan transacciones. Las clases del dominio implementan Composite, State y la fábrica de movimientos. El repositorio de stock y Prisma convierten entidades y valores decimales al modelo relacional. |
+| Seguridad, N01 | `Usuario`, `Rol`, `Permiso`, `Sesion` y `EventoAuditoria` se persisten en PostgreSQL. La secuencia de login comprueba credenciales, habilitación y bloqueo antes de emitir una sesión. La autorización recompone los roles como Composite y el auditor consulta sesiones y cambios. |
+| Stock y Producción, N00 y N02 | El catálogo diferencia materia prima y producto. El lote conserva la versión de receta utilizada y aplica transiciones de planificación, validación, ejecución, merma, finalización y corrección. El cierre persiste consumos reales, ingreso de producto, saldos y auditoría en una transacción. Los ajustes y anulaciones crean movimientos con referencia al original. |
+| Contabilidad, N03 | Todos los tipos de operación tienen un identificador, autor y estado. Los detalles, envíos, descuentos y movimientos conservan su vínculo con la operación. Compras y ventas invocan el repositorio de stock en la misma transacción. El balance general compone balances mensuales guardados y patrimonio inicial. |
+| Arquitectura y persistencia, N05 y N06 | React presenta formularios y consultas. Los servicios de aplicación en `src/server` validan permisos y coordinan transacciones. Las clases del dominio implementan Composite, State y la fábrica de movimientos. El repositorio de stock y Prisma convierten entidades y valores decimales al modelo relacional. |
 
 ## Cobertura funcional de Contabilidad
 
@@ -38,7 +38,7 @@ El dashboard reúne existencias y alertas de productos e insumos, producción y 
 
 ## Pruebas de aceptación
 
-| Plan del PDF, p. 74 | Resultado esperado | Comprobación |
+| Identificador del plan mínimo, p. 55 en el PDF local | Resultado esperado | Comprobación histórica |
 | --- | --- | --- |
 | PT-SEG-01 a PT-SEG-03 | Credenciales válidas, bloqueo por fallos y rechazo directo de operaciones sin permisos | Prueba HTTP contra PostgreSQL. Se comprobó también la asignación de roles y la autorización de auditoría y sesiones. |
 | PT-STK-01 y PT-STK-02 | Carga inicial coherente y rechazo de salida sin saldo | Prueba HTTP contra PostgreSQL. Se verificaron la unicidad de la carga y la integridad del saldo ante salidas simultáneas. |

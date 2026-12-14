@@ -41,6 +41,29 @@ Para elegir otro puerto web, usá `PORT=5173 npm run dev`. En PowerShell, asign�
 
 Para inicializar una base de trabajo, fijá `SEED_ADMIN_EMAIL` y `SEED_ADMIN_PASSWORD` con una contraseña propia, ejecutá `npm run db:migrate` y después `npm run db:seed`. Esta modalidad carga la cuenta inicial, permisos, roles, categorías y unidades. Las cuentas nuevas verifican el correo y esperan asignación de permisos por un administrador.
 
+Si ya usabas una base de una versión anterior, ejecutá `npm run db:migrate` antes de volver a levantar la aplicación. La actualización recupera la lectura de lotes (`PRD_LOTES_VER`) en las bases que todavía tienen la matriz inicial anterior de Auditor. En **Seguridad → Acceso por usuario**, elegí el usuario y **Consultar stock** para otorgar la lectura del catálogo. La confirmación indica el código y la cuenta que lo recibió.
+
+### Actividad histórica para la defensa
+
+Después de migrar y ejecutar `db:seed:demo`, cargá los tres meses calendario completos anteriores al actual y abrí el panel con **Últimos tres meses completos**.
+
+```bash
+npm run db:seed:showcase
+npm run dev
+```
+
+El comando registra las operaciones con referencias `HIST-` y conserva los datos manuales. Podés ejecutarlo dos veces para verificar la misma carga. [Configuración, semilla y validaciones](docs/showcase.md)
+
+### Reinicializar la base local
+
+Con PostgreSQL en ejecución y la aplicación detenida, indicá la base de desarrollo o pruebas con `DB_RESET_TARGET`. El valor debe coincidir con `host:puerto/base` en `DATABASE_URL`. Para la configuración de `.env.example`, usá el siguiente comando y escribí `localhost:55432/sig_churrinhos` cuando se pida confirmación.
+
+```bash
+NODE_ENV=development DB_RESET_TARGET=localhost:55432/sig_churrinhos npm run db:reset
+```
+
+En PowerShell, asigná `$env:NODE_ENV='development'` y `$env:DB_RESET_TARGET='localhost:55432/sig_churrinhos'`, y ejecutá `npm run db:reset`. El comando elimina las operaciones de la base confirmada y carga los datos iniciales de `db:seed:demo`. Para volver al estado inicial después de la defensa, repetí `db:reset` y ejecutá `npm run dev`. Para sostener los casos contables que requieren meses vacíos, usá una base aparte con el seed inicial. [Pruebas por preparación](testing.md#preparar-el-entorno)
+
 ## Criterios operativos
 
 - El inventario cambia por movimientos trazables. Las anulaciones conservan el original y registran su compensación.
@@ -59,3 +82,5 @@ npm start
 ```
 
 `npm start` sirve el frontend compilado y la API en el mismo puerto. El entorno conserva la configuración de PostgreSQL y SMTP de `.env`. La documentación de capas, patrones y persistencia está en [docs/architecture.md](docs/architecture.md).
+
+Las pruebas con PostgreSQL y Mailpit se habilitan con variables que apuntan a servicios aislados. [Comandos de integración y casos manuales](testing.md#pruebas-automatizadas)

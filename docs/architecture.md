@@ -1,22 +1,24 @@
 # Arquitectura de SIG-Churrinhos
 
-La aplicación sigue las capas del apartado N05 del diploma. React presenta formularios y consultas, Express recibe solicitudes y los servicios coordinan casos de uso, autorización y transacciones. Prisma mapea las relaciones y los decimales a PostgreSQL.
+SIG-Churrinhos es un monolito modular con una SPA React servida desde el mismo origen que la API Express. En desarrollo, Vite reenvía `/api` a Express. El proceso HTTP usa Prisma para PostgreSQL y Nodemailer para SMTP. La separación por capas sigue el diseño lógico de N05 y el código en memoria conserva el entorno del PMV, parte de los datos iniciales y sus pruebas. [Arquitectura del repositorio](../ARCHITECTURE.md) · [Configuración](../package.json) · [N05, p. 53](../src/imports/SIG_Churrinhos.pdf#page=53)
 
 | Capa | Responsabilidad | Ubicación |
 | --- | --- | --- |
-| Presentación | Navegación, formularios, panel y adaptadores HTTP tipados | `src/components`, `src/application/*Api.ts` |
-| Aplicación | Casos de uso de seguridad, producción y contabilidad | `src/server/security`, `src/server/stock`, `src/server/accounting` |
+| Presentación | Navegación, formularios, indicadores con Chart.js y adaptadores HTTP tipados | `src/components`, `src/application/*Api.ts` |
+| Aplicación | Casos de uso, autorización y proyecciones de gestión | `src/server/security`, `src/server/stock`, `src/server/accounting`, `src/server/dashboard` |
 | Dominio | Usuarios, permisos, recetas, movimientos, lotes, descuentos y balances | `src/domain` |
 | Infraestructura | Conexión, repositorio de stock, bitácora y correo | `src/server/prisma.ts`, `src/server/stock/repository.ts`, `src/server/security/audit.ts`, `src/server/security/mail.ts` |
 
-## Patrones aplicados
+## Patrones comprobados en el flujo activo
 
-- **Composite.** `RoleComposite` reúne permisos hoja y roles hijos. El servidor reconstruye el árbol efectivo a partir del usuario, sus roles activos y permisos directos.
-- **Factory Method.** `StockMovementFactory` construye cargas iniciales, movimientos manuales, consumos, ingresos de lote, compras, ventas, mermas, ajustes y anulaciones.
-- **State.** `ProductionBatch` valida transiciones. El cierre registra consumo real, merma incluida, producto apto y saldos, y falla en conjunto si falta inventario.
-- **Facade y Repository.** Los módulos invocan servicios por HTTP. El repositorio de stock concentra las escrituras de existencias y vincula cada movimiento con su origen.
-- **Unit of Work.** Prisma abre una transacción serializable para lotes, compras, ventas, ajustes y compensaciones. La operación, el saldo y el evento exitoso quedan confirmados juntos. El servicio reintenta los conflictos de serialización.
-- **Strategy.** `Discount` aplica un importe fijo o porcentaje sobre el subtotal de productos. Ambos caminos usan el mismo límite efectivo de autorización.
+| Patrón | Problema | Participantes y responsabilidades | Ventaja y ejemplo concreto |
+| --- | --- | --- | --- |
+| Composite | Consultar permisos de un árbol de roles y asignaciones directas con una operación común. | `SecurityNode` define el contrato. `Permission` es la hoja. `RoleComposite` contiene nodos y elimina permisos duplicados por código. `User.accessTree` reúne las fuentes del usuario. `loadRoles` y `toDomainUser` reconstituyen las relaciones persistidas. | La autorización consulta el conjunto efectivo del usuario. Si dos roles otorgan `PRD_LOTES_VER`, revocar uno conserva el permiso aportado por el otro. [Dominio de Seguridad](../src/domain/security.ts) · [Modelo del servidor](../src/server/security/model.ts) |
+| State | Controlar las transiciones permitidas durante el ciclo de un lote. | `ProductionBatch` mantiene el estado y delega la decisión a `ProductionState.canMoveTo`. Cada clase de estado declara sus destinos. `getBatch` reconstruye el objeto y las funciones `validateBatch`, `startBatch`, `finishBatch`, `adjustBatch` y `cancelBatch` ejecutan sus transiciones. | La regla de estados se aplica desde el servidor. Un lote rechazado puede volver a borrador para corregirse. Un lote en producción puede pasar por `CON_MERMA` y después finalizar. [Dominio de Stock](../src/domain/stock.ts) · [Producción](../src/server/stock/production.ts) |
+| Fábrica de movimientos | Construir movimientos con tipos, direcciones y orígenes coherentes. | `StockMovementFactory` ofrece constructores por operación y comparte la construcción de `StockMovement`. `makeMovement` selecciona el constructor en el repositorio. | `createPurchase` fija entrada y origen Compra. `createSale` fija salida y origen Venta. La implementación usa una fábrica especializada con métodos de creación. [Dominio de Stock](../src/domain/stock.ts) · [Repositorio](../src/server/stock/repository.ts) |
+| Strategy | Aplicar distintas fórmulas de descuento al mismo subtotal. | `Discount` define `on`. `FixedDiscount` devuelve un importe fijo. `PercentageDiscount` calcula el porcentaje redondeado. `CommercialTotal` aplica la estrategia y verifica el tope. `trade` selecciona la estrategia de la venta. | La validación de la venta, el subtotal y el cálculo de envío se comparten entre descuentos fijos y porcentuales. [Dominio contable](../src/domain/accounting.ts) · [Operaciones](../src/server/accounting/operations.ts) |
+| Repository | Centralizar la lectura y escritura de existencias con una regla de saldo común. | `getItem` carga el artículo, su unidad y su existencia. `postStock` valida cantidad, saldo y estado y escribe el movimiento junto con la existencia. `StockPosting` identifica operación, lote y compensación cuando aplican. | Compra, venta y cierre de lote usan la misma comprobación de saldo. Una salida que dejaría stock negativo se rechaza y conserva los saldos anteriores. [Repositorio de Stock](../src/server/stock/repository.ts) |
+| Unit of Work | Confirmar varias escrituras como una sola operación de negocio. | `transact` abre una transacción serializable y reintenta conflictos de serialización. Los servicios reciben el mismo `Prisma.TransactionClient`. Los routers coordinan las escrituras y `writeAudit` agrega el evento de éxito dentro de esa transacción. | Una compra confirmada guarda su documento, entradas de stock, pagos efectivos y auditoría en conjunto. Una línea inválida revierte el trabajo previo de esa compra. [Transacciones](../src/server/prisma.ts) · [Rutas contables](../src/server/accounting/routes.ts) · [Auditoría](../src/server/security/audit.ts) |
 
 ## Persistencia
 
@@ -24,6 +26,6 @@ El esquema y la migración en `prisma/` conservan la clave de cada origen, recet
 
 El esquema agrupa compra, venta, ingreso y egreso en `OperacionContable` con su tipo y sus relaciones. Los detalles de compra y venta guardan cantidad y precio histórico. Envío y descuento son dependencias opcionales de venta. Los movimientos económicos registran cobros y pagos efectivos, y las compensaciones conservan la referencia al asiento original.
 
-Cada versión del balance guarda los movimientos que generaron sus totales. Una operación retroactiva marca la última versión del mes como desactualizada hasta que se genere otra. La fórmula del balance general usa el patrimonio inicial más los ingresos menos los egresos de las últimas versiones de los meses seleccionados.
+Cada versión del balance guarda los movimientos que generaron sus totales. La última versión figura como desactualizada si hay movimientos del mes que quedaron fuera de ella. El balance general usa el patrimonio inicial más los ingresos menos los egresos de las últimas versiones seleccionadas. Los indicadores de caja consultan los movimientos del período y calculan el saldo acumulado sin patrimonio inicial. Las donas contables usan importes brutos para mostrar una composición positiva. [Reportes](../src/server/accounting/reports.ts) · [Indicadores](../src/server/dashboard/routes.ts)
 
-La comparación con las páginas y casos de uso del PDF está en [docs/verification.md](verification.md).
+El anexo verificable del repositorio contiene el diagrama de arquitectura en Mermaid y la tabla de tecnologías concretas. La guía de defensa identifica los artefactos pendientes de G14 y las evidencias de cada requisito. [Diagrama y tecnologías](../ARCHITECTURE.md#estructura-y-ejecución) · [Guía de defensa](defensa.md) · [Verificación histórica](verification.md)

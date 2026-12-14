@@ -18,6 +18,29 @@ Abrí la [aplicación](http://localhost:8443) y [Mailpit](http://localhost:58025
 
 Elegí un identificador corto para cada corrida, por ejemplo `QA01`. Reemplazalo al repetir las pruebas para que códigos, referencias y correos sean únicos. Usá perfiles de navegador separados para mantener sesiones simultáneas. Confirmá las fechas según el día operativo de Córdoba.
 
+Prepará bases separadas para los recorridos que modifican datos y la demostración de tres meses.
+
+| Preparación | Casos |
+| --- | --- |
+| Base de prueba con migraciones y `db:seed:demo` | Seguridad, Stock y Producción, más CON-01 a CON-09. Para Contabilidad reservá dos meses completos vacíos. |
+| Base anterior con `db:seed:showcase` en una instancia de demostración dedicada | HIS-01 y PAN-01 a PAN-03. Los períodos históricos ya tienen asientos y balances. |
+| Base exclusiva y descartable para reinicialización, por ejemplo `sig_churrinhos_reset_test` | DB-01 y la prueba automática de reset. |
+
+### Pruebas automatizadas
+
+`npm run typecheck`, `npm test`, `npm run build` y `npm exec -- prisma validate` verifican tipos, casos locales, compilación y esquema. El proyecto tiene un comando de formato y carece de script de lint. En cada base de integración, corré primero la migración y el seed inicial con su `DATABASE_URL`. Usá variables con URLs de prueba, mediante el entorno de la terminal.
+
+```bash
+SIG_TEST_DATABASE_URL='<base de seguridad y dashboard, terminada en _test>' \
+SIG_TEST_SMTP_URL='smtp://127.0.0.1:51025' SIG_TEST_MAILPIT_URL='http://127.0.0.1:58025' \
+npm test -- src/server
+
+SIG_TEST_SHOWCASE_URL='<base histórica aislada>' npm test -- prisma/showcase.integration.test.ts
+SIG_RESET_TEST_DATABASE_URL='<base exclusiva terminada en _reset_test>' npm test -- prisma/reset.test.ts
+```
+
+La suite de auditoría levanta la API y Vite en puertos temporales. Las suites de Seguridad crean cuentas sintéticas y conservan la bitácora en la base de pruebas. El caso de SMTP valida los mensajes en Mailpit si están configuradas ambas variables.
+
 ## Cuentas de demostración
 
 Las seis cuentas de una base demo nueva usan la contraseña **`SigDemo!2026`**. Ingresá con el usuario o su correo. Estas credenciales corresponden al seed de pruebas. [Seed de Seguridad](src/server/security/seed.ts)
@@ -31,7 +54,9 @@ Las seis cuentas de una base demo nueva usan la contraseña **`SigDemo!2026`**. 
 | `contable` | `contable@sig.local` | Contable | Compras, ventas, movimientos de caja y balances. |
 | `vendedor` | `vendedor@sig.local` | Vendedor | Consulta de catálogo y registro de sus ventas, con descuento máximo de 5%. |
 
-## Seguridad
+## Primera devolución · Seguridad, Stock y Producción
+
+### Seguridad
 
 Probá las operaciones que cambian credenciales, permisos o política con una cuenta sintética, por ejemplo `qa01` y `qa01@example.test`. Mailpit debe capturar los mensajes de esa dirección. [Casos de uso de Seguridad, N01](src/imports/SIG_Churrinhos.pdf#page=26)
 
@@ -42,11 +67,22 @@ Probá las operaciones que cambian credenciales, permisos o política con una cu
 | SEG-03 · Bloqueo · PT-SEG-02 | Consultá en **Seguridad → Sesiones y política** el límite vigente. Intentá ingresar a la cuenta de prueba con clave incorrecta hasta alcanzarlo. Probá con la clave correcta durante el bloqueo y luego del tiempo configurado o de un desbloqueo administrativo. | La cuenta se bloquea para ambos intentos durante el período configurado. Después del desbloqueo, la clave correcta vuelve a funcionar. El rechazo y el bloqueo figuran en auditoría. |
 | SEG-04 · Recuperación y cambio de contraseña · CU-SEG-05 | Con la cuenta de prueba abierta en otro perfil de navegador, pedí un enlace desde **Olvidé mi contraseña**. Abrí el mensaje de Mailpit, guardá una clave nueva, repetí el enlace y probá la clave anterior. Luego comprobá y cambiá la clave desde **Mi cuenta**. | El enlace ya usado es rechazado. La clave anterior deja de funcionar y la sesión anterior vence al recargar. El cambio desde Mi cuenta requiere la clave actual y vuelve al login con la clave nueva. |
 | SEG-05 · Roles y permisos · CU-SEG-04, PT-SEG-03 | Como `admin`, creá un rol de prueba en **Roles y permisos** que incluya a Responsable de Stock. Asignalo a la cuenta sintética en **Acceso por usuario**. Refrescá esa sesión. Quitá el rol y repetí la consulta. | Acceso efectivo muestra los permisos heredados. Stock aparece con el rol y desaparece después de retirarlo, si la cuenta no tiene otras asignaciones aplicables. |
-| SEG-06 · Administración de usuarios · CU-SEG-03 | Como `admin`, usá **Usuarios → Invitar usuario** con otra cuenta de prueba. Completá la invitación en Mailpit. Editá su nombre, desactivala con motivo y probá que no pueda entrar. Reactivala y probá **Restablecer contraseña**. | Los cambios y motivos aparecen en auditoría. Durante la desactivación se rechaza el login. El restablecimiento envía un enlace nuevo y revoca la clave y sesiones anteriores. |
+| SEG-06 · Administración de usuarios · CU-SEG-03 | Como `admin`, usá **Usuarios → Invitar usuario** con otra cuenta de prueba. Completá la invitación en Mailpit. Editá su nombre, inactivala con motivo y probá que no pueda entrar. Reactivala y probá **Restablecer contraseña**. | Los cambios y motivos aparecen en auditoría. Durante la inactivación se rechaza el login. El restablecimiento envía un enlace administrativo y revoca la clave y sesiones anteriores. |
 | SEG-07 · Sesiones y política | Anotá la política inicial. En la base de prueba configurá 3 intentos fallidos, 1 minuto de bloqueo y sesiones de 1 hora. Guardá la política, repetí SEG-03 y consultá el vencimiento de una sesión nueva. Revocá esa sesión con **Cerrar sesión** en la vista administrativa y restaurá la política anotada. | La sesión nueva tiene la duración configurada. La sesión revocada figura cerrada y exige login al recargar en el otro perfil. El cambio de política y la revocación quedan auditados. |
 | SEG-08 · Auditoría y control del servidor · CU-SEG-06, PT-SEG-03 | Como `vendedor`, comprobá que Seguridad no figure en el menú y abrí `http://localhost:8443/api/security/audit` en ese mismo perfil. Luego, como `auditor`, filtrá la bitácora por acción o usuario y exportá el CSV. | La consulta directa de vendedor devuelve HTTP 403. Auditor puede consultar sesiones, filtrar y exportar su bitácora, sin acceder a los controles de edición. El CSV corresponde al filtro aplicado. |
 
-## Stock y Producción
+### Regresiones de Seguridad y Producción
+
+| ID y precondiciones | Acciones y resultado esperado | Evidencia |
+| --- | --- | --- |
+| SEG-09 · `admin`, base inicial y cuenta sintética con tres roles y tres permisos directos | 1. En **Acceso por usuario**, quitá el rol del medio y recargá. 2. Volvé a asignar los tres permisos entre pruebas y quitá primero, medio y último en corridas independientes. 3. Asigná dos roles que concedan el mismo permiso, quitá uno y comprobá la herencia. 4. Otorgá ese permiso también de forma directa y retiralo. Cada acción afecta la asignación elegida y el permiso efectivo perdura si queda otra concesión válida. | Antes y después de asignaciones, heredados y efectivos. Acciones de revocación en auditoría. |
+| SEG-09A · `admin`, otra cuenta activa sin roles y una sesión abierta como esa cuenta | 1. Abrí **Seguridad → Acceso por usuario**. En la tarjeta **Permiso directo**, elegí la cuenta y **Consultar stock (`STK_ITEMS_VER`)**. 2. Confirmá **Asignar permiso** y verificá que la confirmación nombre a la cuenta y al permiso. 3. Recargá la vista administrativa y la sesión destinataria. Debe quedar una sola asignación directa y abrirse **Stock → Productos** y **Materias primas**, con escritura rechazada en la API. 4. Quitá la asignación individual y actualizá la sesión destinataria. Stock desaparece si la cuenta carece de otra concesión aplicable. | HTTP 204 de asignación, fila de acceso, lectura 200, escritura 403 y evento `ASIGNAR_PERMISO_DIRECTO`. |
+| SEG-10 · `admin`, cuenta de correo inédita y Mailpit de pruebas | 1. Invitá a la persona y abrí el mensaje **Te invitaron a formar parte de SIG-Churrinhos**. 2. Probá **Aceptar invitación**, configurá la contraseña y repetí el enlace. 3. Desde **Olvidé mi contraseña**, pedí otro correo y usá su enlace. 4. Probá el restablecimiento administrativo y el cambio autenticado por separado. Los enlaces corresponden a su propósito, caducan y se consumen una vez. El cambio autenticado requiere contraseña actual. | Asunto, texto y HTML sin URL con token. Captura de estado del enlace usado y entradas de auditoría. |
+| SEG-11 · `admin` y cuenta de prueba activa en otro navegador | 1. Desplazate hasta la fila y pulsá **Editar**. Verificá los datos precargados y cancelá. 2. Cambiá el nombre, actualizá el navegador y comprobá que se guardó. 3. Inactivá, probá primero sin motivo y luego con motivo. 4. Recargá la sesión anterior, probá login y filtrá **Inactivos** para reactivar. 5. Probá el login de nuevo y el rechazo de la sesión original incluso reactivada la cuenta. | Captura del diálogo y del filtro, motivo en bitácora y estados HTTP del login y de la sesión anterior. |
+| SEG-12 · `vendedor`, `auditor`, `admin` y navegador sin sesión o cookie inválida | 1. Abrí las herramientas de red. 2. Consultá `/api/security/audit` con cada perfil tanto en Vite como en el puerto directo de API. 3. Confirmá 403 y `PERMISO_DENEGADO` para Vendedor, 200 con eventos para Auditor y Administrador, y 401 con `SESION_REQUERIDA` sin sesión. | Estado y JSON de cada solicitud, sin encabezados de sesión. |
+| PRD-01 · `admin`, cuenta activada sin roles y `LOT-DEMO-001` | 1. Entrá con la cuenta sin permisos y cotejá que no vea Producción. 2. Otorgá solo `PRD_LOTES_VER`, actualizá la sesión y buscá `LOT-DEMO-001` por texto y estado. Abrí su detalle. 3. Verificá filtros, consumos y versión de receta. Probá una mutación con esa sesión y confirmá 403. 4. Revocá el permiso. Repetí con el permiso heredado y con ambas concesiones para confirmar que alcanza una sola. | Captura de Lotes y detalle, 403 de escritura y permisos efectivos de cada variante. |
+
+### Stock y Producción
 
 ### Datos de prueba
 
@@ -112,7 +148,7 @@ Cubre CU-STK-03, CU-STK-06 y CU-STK-10.
 
 **Esperado.** La fórmula anterior permanece disponible para consulta y vinculada al lote histórico. Un lote nuevo usa la versión vigente. Auditor puede consultar y exportar sin botones de escritura. Un artículo inactivo conserva su historial y queda fuera de las altas que requieren artículos activos.
 
-## Contabilidad
+## Segunda devolución · Contabilidad, Compras, Ventas, Caja y Balances
 
 Como `admin` o `contable`, usá **Contabilidad → Operaciones**. Elegí un mes pasado completo sin movimientos, llamado **M**, y un mes anterior vacío, llamado **M0**. Registrá las operaciones principales con fecha del primer día de M y medio **Transferencia**. Usá la misma fecha para cobros, pagos y anulación en esta secuencia. Separá los casos de otros meses para conservar los totales esperados. [Casos de Contabilidad, N03](src/imports/SIG_Churrinhos.pdf#page=43)
 
@@ -130,10 +166,18 @@ Prepará dos artículos distintos de los usados en Producción. La materia prima
 | CON-08 · Integridad ante un faltante · PT-CON-02 | Entre CON-02 y CON-07, cuando quedan 3 kg, intentá una venta de contado del mismo producto en dos líneas de 1 y 3 kg. Usá una referencia inédita. | La segunda línea excede el saldo restante. La operación rechazada deja los 3 kg completos y no aparece una venta, asiento o movimiento de stock con esa referencia. |
 | CON-09 · Perfiles contables · CU-CON-05, CU-CON-06 | Como `vendedor`, prepará una venta con subtotal de ARS 100 y probá descuentos de 6% y 5% en el formulario. Salí sin confirmar para preservar el balance del caso. Como `auditor`, consultá operaciones, movimientos y balances. | El límite de vendedor permite 5% y bloquea 6%. Vendedor solo registra ventas y consulta sus operaciones habilitadas. Auditor accede a las consultas sin alta, pago, anulación o generación de balances. |
 
-## Panel, diferencias conocidas y registro de resultados
+## Carga histórica, paneles y reinicialización
 
-- **Panel de gestión.** Como `admin`, seleccioná M y contrastá ingresos, egresos y resultado con el período de Contabilidad. Verificá alertas de inventario y lotes recientes. Repetí como `vendedor` y comprobá que las consultas y secciones respeten sus permisos.
-- **T02 · Permiso aislado.** Asigná solo `PRD_LOTES_VER` a una cuenta sintética sin roles. Se espera que pueda consultar lotes en solo lectura. El defecto registrado muestra el módulo Producción sin la pestaña Lotes. Auditor demo tiene también trazabilidad y sirve como control de lectura.
+| ID y precondiciones | Acciones y resultado esperado | Evidencia |
+| --- | --- | --- |
+| HIS-01 · Base inicial dedicada, operador de terminal | 1. Cargá `db:seed:showcase` dos veces con la misma fecha de referencia y semilla. 2. Abrí **Contabilidad → Balances** y revisá los tres períodos completos. 3. Abrí una compra y venta a crédito, y un lote con merma. Contrastá fecha efectiva, asientos, movimientos y saldo. Deben quedar al menos cien compras, ventas y lotes válidos, tres balances y las mismas cantidades en la segunda corrida. | Tabla de salida de ambas corridas, detalle de balance y orígenes de caja y stock. |
+| PAN-01 · `admin`, base histórica sin actividad adicional para el rango | 1. En **Panel de gestión**, seleccioná **Últimos tres meses completos**. 2. Compará las barras de ingresos y egresos con **Contabilidad → Balances** y los indicadores comerciales con los listados de compras y ventas. 3. En **Indicadores** de Contabilidad, compará los saldos al corte y la composición bruta de egresos. El resultado de caja coincide con movimientos y últimas versiones vigentes del rango. El gráfico de saldo de caja excluye el patrimonio inicial. | Rango, tooltip, totales y versiones de balance seleccionadas. |
+| PAN-02 · `admin`, base histórica | 1. Abrí **Stock → Indicadores** y compará el mínimo y el saldo de un artículo. Cambiá de período y verificá que el saldo actual se conserve mientras cambia la distribución de movimientos. 2. Abrí **Producción → Indicadores** y cotejá estados, cantidades y mermas con Lotes. 3. Achicá a un ancho de 390 px y seleccioná un rango sin actividad. Los gráficos muestran datos para el mismo filtro y el estado vacío es explícito. | Captura para escritorio, ancho móvil y rango vacío. |
+| PAN-03 · `vendedor` y cuenta solo `PRD_LOTES_VER`, base con o sin historia | 1. Revisá el Panel general con ambas cuentas. 2. Solicitá `/api/dashboard?area=accounting&from=2026-09-01&to=2026-11-30`. Vendedor puede consultar sus indicadores de inventario y la cuenta de Lotes puede consultar producción. La consulta contable directa debe devolver 403. | Secciones visibles de cada cuenta y estado HTTP directo. |
+| DB-01 · Base exclusiva `sig_churrinhos_reset_test`, operador de terminal | 1. Autorizá destino y cancelá en el primer prompt. Comprobá que los datos siguen presentes. 2. Confirmá, guardá el inventario inicial de registros y creá una operación sintética. 3. Confirmá otra vez. Verificá las seis cuentas, sus roles, el catálogo, un lote y el balance inicial. La segunda reinicialización elimina la operación agregada, restablece las secuencias y conserva el historial de migraciones. | URL sin credenciales, mensajes de salida y comparación del estado inicial. |
+
+## Diferencias conocidas y registro de resultados
+
 - **T03 · Precisión de importes.** Prepará una línea de 1,005 kg a ARS 1,00 por kg. El importe esperado con la regla contable es ARS 1,01. Se registró que la vista previa muestra ARS 1,00 en este caso.
 - **T04 · Planilla de regalos.** En un producto auxiliar con 10 kg, registrá una salida de 2 kg con motivo `Regalo` y anulala durante el mismo mes. El saldo debe volver a 10 kg. Se registró que **Regalado** sigue en 2 kg. Falta acordar cómo debe exponer la planilla las reversas.
 - **T05 · Insumos indivisibles.** Si la base tiene una unidad sin decimales, creá una receta de 1000 kg con una unidad de insumo y previsualizá 1000,001 kg. El techo matemático del cálculo exacto es 2. El comportamiento registrado muestra 1 porque redondea antes de aplicar el techo. La regla operativa está pendiente de acuerdo.
