@@ -104,7 +104,11 @@ export function createSecurityRouter(service: PrismaSecurityService, appUrl: str
     const input = securityActionSchema.parse(req.body)
     const actor = await service.requireActor(req)
     try {
-      await runSecurityAction(service, actor, input)
+      const result = await runSecurityAction(service, actor, input)
+      if (result) {
+        res.json(result)
+        return
+      }
     } catch (error) {
       if (error instanceof HttpError && error.status < 500) {
         await writeAudit(service.db, {

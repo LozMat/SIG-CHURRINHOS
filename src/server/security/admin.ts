@@ -257,7 +257,16 @@ export async function runSecurityAction(service: PrismaSecurityService, actor: A
       }
     }
   })
-  if (emailToSend) await service.sendToken(emailToSend.user, emailToSend.kind, emailToSend.token, actor.ip)
+  if (emailToSend) {
+    try {
+      await service.sendToken(emailToSend.user, emailToSend.kind, emailToSend.token, actor.ip)
+    } catch (error) {
+      if (input.action === 'updateUser' && error instanceof HttpError && error.code === 'CORREO_NO_ENVIADO') {
+        return { warning: 'Cambios guardados. Falló el envío de la verificación. La persona puede pedir otro correo desde el inicio de sesión.' }
+      }
+      throw error
+    }
+  }
 }
 
 async function getUser(tx: Prisma.TransactionClient, userId: number) {

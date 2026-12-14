@@ -17,9 +17,9 @@ export function AccountField({ label, ...input }: ComponentPropsWithoutRef<'inpu
 export function AccountIdentityFields({ account }: { account?: AccountIdentity }) {
   return (
     <>
-      <AccountField label="Nombre completo" name="name" autoComplete="name" defaultValue={account?.name} required minLength={2} maxLength={120} />
+      <AccountField label="Nombre completo" name="name" autoComplete="name" defaultValue={account?.name} required minLength={2} maxLength={100} />
       <AccountField label="Nombre de usuario" name="username" autoComplete="username" defaultValue={account?.username} required minLength={3} maxLength={40} />
-      <AccountField label="Correo electrónico" name="email" type="email" autoComplete="email" defaultValue={account?.email} required maxLength={254} />
+      <AccountField label="Correo electrónico" name="email" type="email" autoComplete="email" defaultValue={account?.email} required maxLength={150} />
     </>
   )
 }

@@ -53,11 +53,13 @@ export default function SeguridadModule({ currentUser, onDataChange, revision = 
   }, [currentUser.id, canReadSecurity, refresh, revision])
 
   // Actualiza la vista y los permisos de la sesión después de un cambio confirmado por el servidor.
-  const mutate = useCallback(async (action: SecurityAction) => {
-    await securityApi.action(action)
+  const mutateWithResult = useCallback(async (action: SecurityAction) => {
+    const result = await securityApi.action(action)
     setRefresh((current) => current + 1)
     onDataChange()
+    return result
   }, [onDataChange])
+  const mutate = useCallback(async (action: SecurityAction) => { await mutateWithResult(action) }, [mutateWithResult])
 
   return (
     <div className="space-y-5">
@@ -84,7 +86,7 @@ export default function SeguridadModule({ currentUser, onDataChange, revision = 
           canManage={canManageUsers}
           currentUserId={currentUser.id}
           onInviteUser={(identity) => mutate({ action: 'createUser', ...identity })}
-          onEditUser={(userId, identity) => mutate({ action: 'updateUser', userId, ...identity })}
+          onEditUser={async (userId, identity) => (await mutateWithResult({ action: 'updateUser', userId, ...identity }))?.warning}
           onToggleUser={(userId, active, reason) => mutate({ action: 'setUserActive', userId, active, reason })}
           onResetPassword={(userId) => mutate({ action: 'resetUserPassword', userId })}
           users={data.users}

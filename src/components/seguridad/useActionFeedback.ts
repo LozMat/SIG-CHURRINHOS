@@ -6,13 +6,17 @@ export function useActionFeedback() {
   const [message, setMessage] = useState('')
   const [error, setError] = useState(false)
 
-  async function perform(work: () => Promise<void>, success: string) {
-    setBusy(true)
+  function clear() {
     setError(false)
     setMessage('')
+  }
+
+  async function perform(work: () => Promise<void | string>, success: string) {
+    setBusy(true)
+    clear()
     try {
-      await work()
-      setMessage(success)
+      const outcome = await work()
+      setMessage(outcome ?? success)
     } catch (caught) {
       setError(true)
       setMessage(caught instanceof Error ? caught.message : 'No se pudo completar la operación.')
@@ -21,5 +25,5 @@ export function useActionFeedback() {
     }
   }
 
-  return { busy, message, error, perform }
+  return { busy, message, error, perform, clear }
 }

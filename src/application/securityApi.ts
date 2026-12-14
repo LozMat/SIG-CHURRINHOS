@@ -144,7 +144,7 @@ export const securityApi = {
     return auditEvents.map(parseAuditEvent)
   },
   exportAudit: (filters: AuditQuery) => `/api/security/audit/export?${auditParameters(filters)}`,
-  action: (input: SecurityAction) => request<void>('/security/actions', input),
+  action: (input: SecurityAction) => request<{ warning: string } | undefined>('/security/actions', input),
 }
 
 export type SecurityAction =
