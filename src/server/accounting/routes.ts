@@ -143,9 +143,9 @@ export function createAccountingRouter(db: PrismaClient, security: PrismaSecurit
     res.json(await generalBalance(db, periodFilters.parse(req.query)))
   })
   router.get('/summary', async (req, res) => {
-    await security.requireActor(req, 'CON_BALANCES_VER', 'CON_BALANCES_GENERAR', 'CON_MOVIMIENTOS_VER')
+    const actor = await security.requireActor(req, 'CON_BALANCES_VER', 'CON_BALANCES_GENERAR', 'CON_MOVIMIENTOS_VER')
     const filters = z.object({ month: period.default(today().slice(0, 7)) }).parse(req.query)
-    res.json(await accountingSummary(db, filters.month))
+    res.json(await accountingSummary(db, filters.month, hasPermission(actor, 'CON_MOVIMIENTOS_VER')))
   })
   router.put('/settings/equity', async (req, res) => {
     const actor = await security.requireActor(req, 'CON_BALANCES_GENERAR')

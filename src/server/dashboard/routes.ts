@@ -1,0 +1,176 @@
+import type { Prisma, PrismaClient } from '@prisma/client'
+import Decimal from 'decimal.js'
+import { Router } from 'express'
+import { z } from 'zod'
+import { EconomicBalance, money } from '../../domain/accounting'
+import { dashboardAccess } from '../../domain/dashboard'
+import { operatingDate, operatingDateRange, rangeMonths, type DateRange } from '../../domain/operatingCalendar'
+import { dateFilter } from '../accounting/reports'
+import { settlement } from '../accounting/operations'
+import { HttpError, isoDate } from '../http'
+import type { PrismaSecurityService } from '../security/auth'
+import { stockStatus } from '../stock/repository'
+
+type Tx = Prisma.TransactionClient
+type Access = ReturnType<typeof dashboardAccess>
+
+const dashboardDay = z.iso.date().refine((day) => day >= '1900-01-01' && day <= '2099-12-31', 'Ingresá una fecha entre 1900 y 2099.')
+const filters = z.object({ area: z.enum(['general', 'stock', 'production', 'accounting']), from: dashboardDay, to: dashboardDay })
+  .refine(({ from, to }) => from <= to, { path: ['to'], message: 'La fecha final debe ser posterior o igual a la inicial.' })
+
+function incrementAmount(totals: Map<string, Decimal>, name: string, value: string) {
+  totals.set(name, (totals.get(name) ?? new Decimal(0)).plus(value))
+}
+
+function amountRows(totals: Map<string, Decimal>) {
+  return [...totals].map(([name, value]) => ({ name, value: value.toNumber() }))
+    .sort((a, b) => b.value - a.value || a.name.localeCompare(b.name, 'es-AR'))
+}
+
+function incrementCount(totals: Map<string, number>, name: string) {
+  totals.set(name, (totals.get(name) ?? 0) + 1)
+}
+
+async function stockDashboard(tx: Tx, range: DateRange, access: Access) {
+  const items = access.inventory ? await tx.itemInventariable.findMany({
+    where: { activo: true }, orderBy: [{ nombre: 'asc' }, { codigo: 'asc' }],
+    select: { codigo: true, nombre: true, stockMinimo: true, unidadBase: { select: { codigo: true } }, existencia: { select: { stockActual: true } } },
+  }) : null
+  const movements = access.stockMovements ? await tx.movimientoStock.groupBy({ by: ['tipoMovimiento'], _count: true,
+    where: { fechaHora: operatingDateRange(range) } }) : null
+  return {
+    items: items?.map((item) => {
+      const current = Number(item.existencia?.stockActual ?? 0)
+      const minimum = Number(item.stockMinimo)
+      return { code: item.codigo, name: item.nombre, unit: item.unidadBase.codigo, current, minimum, status: stockStatus(current, minimum) }
+    }) ?? null,
+    movementKinds: movements?.map((row) => ({ name: row.tipoMovimiento, value: row._count }))
+      .sort((a, b) => b.value - a.value || a.name.localeCompare(b.name)) ?? null,
+  }
+}
+
+async function productionDashboard(tx: Tx, range: DateRange) {
+  const batches = await tx.produccion.findMany({
+    where: { fechaProduccion: operatingDateRange(range) }, orderBy: [{ fechaProduccion: 'desc' }, { idProduccion: 'desc' }],
+    select: { estado: true, fechaProduccion: true, codigoLote: true, cantidadObjetivo: true, cantidadObtenida: true,
+      mermaProducto: true, motivoMermaProducto: true, producto: { select: { item: { select: { codigo: true, nombre: true, unidadBase: { select: { codigo: true } } } } } } },
+  })
+  const months = rangeMonths(range)
+  const monthlyCounts = new Map<string, number>(months.map((month) => [month, 0]))
+  const countsByState = new Map<string, number>()
+  const output = new Map<string, {
+    monthly: Map<string, { target: Decimal; obtained: Decimal }>; products: Map<string, Decimal>; waste: Map<string, Decimal>
+  }>()
+  let completedCount = 0
+  for (const batch of batches) {
+    const month = operatingDate(batch.fechaProduccion).slice(0, 7)
+    incrementCount(monthlyCounts, month)
+    incrementCount(countsByState, batch.estado)
+    if (batch.estado !== 'FINALIZADO' && batch.estado !== 'AJUSTADO') continue
+    completedCount++
+    const item = batch.producto.item
+    const unit = item.unidadBase.codigo
+    const unitOutput = output.get(unit) ?? { monthly: new Map(), products: new Map(), waste: new Map() }
+    const monthOutput = unitOutput.monthly.get(month) ?? { target: new Decimal(0), obtained: new Decimal(0) }
+    monthOutput.target = monthOutput.target.plus(batch.cantidadObjetivo.toFixed(3))
+    monthOutput.obtained = monthOutput.obtained.plus(batch.cantidadObtenida.toFixed(3))
+    unitOutput.monthly.set(month, monthOutput)
+    incrementAmount(unitOutput.products, `${item.nombre} · ${item.codigo}`, batch.cantidadObtenida.toFixed(3))
+    if (batch.mermaProducto?.gt(0)) incrementAmount(unitOutput.waste, batch.motivoMermaProducto?.trim() || 'Sin causa consignada', batch.mermaProducto.toFixed(3))
+    output.set(unit, unitOutput)
+  }
+  return {
+    count: batches.length, completedCount,
+    monthlyCounts: [...monthlyCounts].map(([name, value]) => ({ name, value })),
+    states: [...countsByState].map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value),
+    output: [...output].map(([unit, data]) => ({ unit,
+      monthly: months.map((month) => ({ month, target: data.monthly.get(month)?.target.toNumber() ?? 0, obtained: data.monthly.get(month)?.obtained.toNumber() ?? 0 })),
+      products: amountRows(data.products), waste: amountRows(data.waste),
+      obtained: [...data.monthly.values()].reduce((total, row) => total.plus(row.obtained), new Decimal(0)).toNumber(),
+    })).sort((a, b) => a.unit.localeCompare(b.unit)),
+    recent: batches.slice(0, 5).map((batch) => ({ code: batch.codigoLote, product: batch.producto.item.nombre,
+      date: operatingDate(batch.fechaProduccion), state: batch.estado })),
+  }
+}
+
+async function accountingDashboard(tx: Tx, range: DateRange, access: Access) {
+  const fecha = dateFilter(range.from, range.to)
+  const ledger = await tx.movimientoEconomico.findMany({ where: { fecha }, select: {
+    fecha: true, tipo: true, importe: true, medio: true, categoria: { select: { nombre: true, codigo: true } },
+    operacion: { select: { tipo: true } },
+  } })
+  const earlier = await tx.movimientoEconomico.groupBy({ by: ['tipo'], where: { fecha: { lt: new Date(range.from) } }, _sum: { importe: true } })
+  const trades = access.trade ? await tx.operacionContable.findMany({ where: { tipo: { in: ['COMPRA', 'VENTA'] }, fecha, anuladaEn: null },
+    select: { fecha: true, tipo: true, total: true, anuladaEn: true,
+      movimientos: { select: { importe: true, categoria: true } } },
+  }) : null
+  const months = rangeMonths(range)
+  const balances = new Map(months.map((month) => [month, new EconomicBalance()]))
+  const balance = new EconomicBalance()
+  const opening = new EconomicBalance()
+  const expensesByCategory = new Map<string, Decimal>()
+  const receiptsByMethod = new Map<string, Decimal>()
+
+  for (const row of earlier) opening.add(row.tipo, row._sum.importe?.toFixed(2) ?? '0')
+  for (const row of ledger) {
+    const value = row.importe.toFixed(2)
+    balance.add(row.tipo, value)
+    balances.get(isoDate(row.fecha).slice(0, 7))?.add(row.tipo, value)
+    if (!row.importe.gt(0)) continue
+    if (row.tipo === 'EGRESO') incrementAmount(expensesByCategory, row.categoria.nombre, value)
+    if (access.trade && row.tipo === 'INGRESO' && row.operacion.tipo === 'VENTA' && row.categoria.codigo === 'VENTA') {
+      incrementAmount(receiptsByMethod, row.medio, value)
+    }
+  }
+  let accumulated = opening.result
+  const monthlyCash = [...balances].map(([month, monthBalance]) => {
+    accumulated = accumulated.plus(monthBalance.result)
+    return { month, ...monthBalance.toJSON(), accumulated: accumulated.toNumber() }
+  })
+
+  const monthlyTrade = new Map(months.map((month) => [month, { purchases: money(), sales: money() }]))
+  const purchases = { count: 0, total: money(), pending: money() }
+  const sales = { count: 0, total: money(), pending: money() }
+  for (const row of trades ?? []) {
+    const purchase = row.tipo === 'COMPRA'
+    const summary = purchase ? purchases : sales
+    const value = row.total.toFixed(2)
+    summary.count++
+    summary.total = summary.total.plus(value)
+    summary.pending = summary.pending.plus(money(value).minus(settlement(row)))
+    const month = monthlyTrade.get(isoDate(row.fecha).slice(0, 7))!
+    const type = purchase ? 'purchases' : 'sales'
+    month[type] = month[type].plus(value)
+  }
+  const trade = trades && {
+    purchases: { count: purchases.count, total: purchases.total.toNumber(), pending: purchases.pending.toNumber() },
+    sales: { count: sales.count, total: sales.total.toNumber(), pending: sales.pending.toNumber() },
+    monthly: [...monthlyTrade].map(([month, total]) => ({ month, purchases: total.purchases.toNumber(), sales: total.sales.toNumber() })),
+    receiptsByMethod: amountRows(receiptsByMethod),
+  }
+  return { cash: { ...balance.toJSON(), accumulated: accumulated.toNumber() }, monthlyCash, expensesByCategory: amountRows(expensesByCategory), trade,
+    hasMovements: ledger.length > 0, hasBalanceHistory: earlier.length > 0 }
+}
+
+async function readDashboard(tx: Tx, range: z.infer<typeof filters>, access: Access) {
+  const { area } = range
+  const stock = (area === 'general' || area === 'stock') && (access.inventory || access.stockMovements) ? await stockDashboard(tx, range, access) : null
+  const production = (area === 'general' || area === 'production') && access.production ? await productionDashboard(tx, range) : null
+  const accounting = (area === 'general' || area === 'accounting') && access.accounting ? await accountingDashboard(tx, range, access) : null
+  return { stock, production, accounting }
+}
+
+export type DashboardData = Awaited<ReturnType<typeof readDashboard>>
+
+export function createDashboardRouter(db: PrismaClient, security: PrismaSecurityService) {
+  const router = Router()
+  router.get('/', async (req, res) => {
+    const actor = await security.requireActor(req)
+    const input = filters.parse(req.query)
+    const access = dashboardAccess((code) => actor.user.effectivePermissions.includes(code))
+    const permitted = { general: true, stock: access.inventory || access.stockMovements, production: access.production, accounting: access.accounting }
+    if (!permitted[input.area]) throw new HttpError(403, 'No tenés permiso para realizar esta operación.', 'PERMISO_DENEGADO')
+    res.json(await db.$transaction((tx) => readDashboard(tx, input, access), { isolationLevel: 'RepeatableRead' }))
+  })
+  return router
+}

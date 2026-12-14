@@ -2,6 +2,8 @@ import { once } from 'node:events'
 import type { AddressInfo } from 'node:net'
 import express from 'express'
 import { expect } from 'vitest'
+import { createAccountingRouter } from '../accounting/routes'
+import { createDashboardRouter } from '../dashboard/routes'
 import { apiError } from '../http'
 import { createPrisma } from '../prisma'
 import { createStockRouter } from '../stock/routes'
@@ -22,6 +24,8 @@ export async function startSecurityIntegration(mailer: AccountMailer = async () 
   const security = new PrismaSecurityService(db, mailer)
   app.use('/api', express.json(), createSecurityRouter(security, 'http://localhost'))
   app.use('/api/stock', createStockRouter(db, security))
+  app.use('/api/accounting', createAccountingRouter(db, security))
+  app.use('/api/dashboard', createDashboardRouter(db, security))
   app.use(apiError)
   const server = app.listen(0, '127.0.0.1')
   await once(server, 'listening')

@@ -1,3 +1,4 @@
+import { operatingDate } from '../domain/operatingCalendar'
 import { api } from '../lib/api'
 
 export type OperationType = 'COMPRA' | 'VENTA' | 'INGRESO' | 'EGRESO'
@@ -74,7 +75,6 @@ export type MovementResults = { rows: Movement[] } & AccountingTotals
 export type Balance = { id: number; period: string; version: number; generatedAt: string; generatedBy: string; status: string } & AccountingTotals
 export type BalanceDetails = Balance & { rows: Movement[]; totalsByCategory: CategoryTotal[]; totalsByOrigin: ({ origin: OperationType } & AccountingTotals)[] }
 export type GeneralBalance = { initialEquity: number | null; balance: number | null; periodCount: number; balances: Balance[] } & AccountingTotals
-export type DashboardSummary = { period: string; purchases: number; sales: number; totalsByCategory: CategoryTotal[]; trend: ({ period: string } & AccountingTotals)[] } & AccountingTotals
 
 function endpoint(path: string, filters?: Record<string, string | undefined>) {
   const params = new URLSearchParams()
@@ -106,16 +106,12 @@ export const accountingApi = {
   closePeriod: (period: string) => request<BalanceDetails>('/balances', { body: { period } }),
   general: (filters: AccountingPeriod, signal?: AbortSignal) => request<GeneralBalance>('/general', { filters, signal }),
   setEquity: (amount: number) => request<void>('/settings/equity', { method: 'PUT', body: { amount } }),
-  summary: (month: string, signal?: AbortSignal) => request<DashboardSummary>('/summary', { filters: { month }, signal }),
 }
 
 export const accountingMoney = new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS' })
 
 export function currentAccountingDate() {
-  // El período se determina con la fecha argentina, incluso si el navegador utiliza otro huso horario.
-  const parts = new Intl.DateTimeFormat('es-AR', { timeZone: 'America/Argentina/Cordoba', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date())
-  const fields = new Map(parts.map(({ type, value }) => [type, value]))
-  return `${fields.get('year')}-${fields.get('month')}-${fields.get('day')}`
+  return operatingDate()
 }
 
 export function displayAccountingDate(date: string | null | undefined) {

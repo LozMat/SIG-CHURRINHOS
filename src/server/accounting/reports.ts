@@ -149,17 +149,17 @@ export async function generalBalance(db: Tx, filters: { from?: string; to?: stri
     from: filters.from ?? null, to: filters.to ?? null }
 }
 
-export async function accountingSummary(db: Tx, month: string) {
+export async function accountingSummary(db: Tx, month: string, readTrade: boolean) {
   const { gte, lt } = periodRange(month)
   const first = new Date(gte)
   first.setUTCMonth(first.getUTCMonth() - 5)
   const [ledger, operations] = await Promise.all([
     db.movimientoEconomico.findMany({ where: { fecha: { gte: first, lt } }, include: ledgerInclude, orderBy: [...ledgerOrder] }),
-    db.operacionContable.findMany({ where: { fecha: { gte, lt }, tipo: { in: ['COMPRA', 'VENTA'] }, anuladaEn: null }, select: { tipo: true, total: true } }),
+    readTrade ? db.operacionContable.findMany({ where: { fecha: { gte, lt }, tipo: { in: ['COMPRA', 'VENTA'] }, anuladaEn: null }, select: { tipo: true, total: true } }) : null,
   ])
   const selected = ledger.filter((row) => row.fecha >= gte)
-  const purchaseTotal = operations.filter((row) => row.tipo === 'COMPRA').reduce((sum, row) => sum.plus(row.total.toFixed(2)), money())
-  const salesTotal = operations.filter((row) => row.tipo === 'VENTA').reduce((sum, row) => sum.plus(row.total.toFixed(2)), money())
+  const purchases = operations?.filter((row) => row.tipo === 'COMPRA')
+  const sales = operations?.filter((row) => row.tipo === 'VENTA')
   const trend = Array.from({ length: 6 }, (_, index) => {
     const date = new Date(first)
     date.setUTCMonth(date.getUTCMonth() + index)
@@ -168,7 +168,10 @@ export async function accountingSummary(db: Tx, month: string) {
     const result = metrics(ledger.filter((row) => row.fecha >= gte && row.fecha < lt))
     return { period, income: result.income, expenses: result.expenses, result: result.result }
   })
-  return { period: month, ...metrics(selected), purchases: purchaseTotal.toNumber(), sales: salesTotal.toNumber(),
-    purchaseCount: operations.filter((row) => row.tipo === 'COMPRA').length,
-    saleCount: operations.filter((row) => row.tipo === 'VENTA').length, trend }
+  const trade = purchases && sales ? {
+    purchases: purchases.reduce((sum, row) => sum.plus(row.total.toFixed(2)), money()).toNumber(),
+    sales: sales.reduce((sum, row) => sum.plus(row.total.toFixed(2)), money()).toNumber(),
+    purchaseCount: purchases.length, saleCount: sales.length,
+  } : {}
+  return { period: month, ...metrics(selected), ...trade, trend }
 }

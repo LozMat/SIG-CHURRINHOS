@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { getVisibleModulesForUser, resolveDefaultModuleForUser } from './application/navigation'
 import { getAuthLink, securityApi, toDomainUser, type SecurityUser } from './application/securityApi'
-import { emptyStock, stockApi } from './application/stockApi'
+import { emptyStock, stockApi, type StockSnapshot } from './application/stockApi'
 import ArchitectureView from './components/ArchitectureView'
 import Dashboard from './components/Dashboard'
 import Header from './components/Header'
@@ -70,24 +70,25 @@ function Workspace({ account, revision, onRefresh, onLogout, sessionError }: {
   const [showAccount, setShowAccount] = useState(false)
   const [openPurchase, setOpenPurchase] = useState(false)
   const [logoutError, setLogoutError] = useState('')
-  const [stock, setStock] = useState(emptyStock)
+  const [stockState, setStockState] = useState<{ permissions: string; data: StockSnapshot }>()
   const [stockError, setStockError] = useState('')
-  const [stockLoaded, setStockLoaded] = useState(false)
+  const stockPermissions = [...account.effectivePermissions].sort().join(',')
+  const stock = stockState?.permissions === stockPermissions ? stockState.data : undefined
   const visibleModules = getVisibleModulesForUser(currentUser, moduleCatalog)
   const descriptor = visibleModules.find((module) => module.id === activeModule) ?? visibleModules[0]
-  const canSeeStock = visibleModules.some((module) => module.id === 'stock' || module.id === 'produccion')
+  const needsStock = !showAccount && (descriptor.id === 'stock' || descriptor.id === 'produccion')
   const canPurchase = currentUser.hasPermission('CON_COMPRAS_REGISTRAR')
 
   useEffect(() => {
-    if (!canSeeStock) return
+    if (!needsStock) return
     let active = true
     void stockApi.snapshot().then((data) => {
-      if (active) { setStock(data); setStockError(''); setStockLoaded(true) }
+      if (active) { setStockState({ permissions: stockPermissions, data }); setStockError('') }
     }).catch((error: unknown) => {
       if (active) setStockError(error instanceof Error ? error.message : 'No se pudo actualizar el inventario.')
     })
     return () => { active = false }
-  }, [canSeeStock, revision])
+  }, [needsStock, revision, stockPermissions])
 
   function navigate(module: AppModule) {
     setActiveModule(module)
@@ -107,22 +108,21 @@ function Workspace({ account, revision, onRefresh, onLogout, sessionError }: {
   function renderModule() {
     if (showAccount) return <section className="max-w-xl space-y-4"><h1 className="text-2xl font-black">Mi cuenta</h1>
       <AccountPasswordForm onChange={onLogout} /></section>
-    if ((descriptor.id === 'stock' || descriptor.id === 'produccion') && !stockLoaded) {
+    if ((descriptor.id === 'stock' || descriptor.id === 'produccion') && !stock) {
       return stockError ? null : <p role="status">Cargando inventario…</p>
     }
     switch (descriptor.id) {
       case 'dashboard':
-        return <Dashboard currentUser={currentUser} revision={revision} onNavigate={navigate}
-          stock={stock} />
+        return <Dashboard revision={revision} onNavigate={navigate} />
       case 'seguridad':
         return <SeguridadModule currentUser={currentUser} onDataChange={onRefresh} revision={revision} />
       case 'stock':
-        return <StockModule currentUser={currentUser} snapshot={stock} onDataChange={onRefresh} onPurchase={canPurchase ? () => {
+        return <StockModule currentUser={currentUser} snapshot={stock ?? emptyStock} revision={revision} onDataChange={onRefresh} onPurchase={canPurchase ? () => {
           navigate('contabilidad')
           setOpenPurchase(true)
         } : undefined} />
       case 'produccion':
-        return <ProduccionModule currentUser={currentUser} snapshot={stock} onDataChange={onRefresh} />
+        return <ProduccionModule currentUser={currentUser} snapshot={stock ?? emptyStock} revision={revision} onDataChange={onRefresh} />
       case 'arquitectura':
         return <ArchitectureView />
       case 'contabilidad':
@@ -143,7 +143,7 @@ function Workspace({ account, revision, onRefresh, onLogout, sessionError }: {
           </select>
         </nav>
         <main className="min-h-0 flex-1 overflow-auto p-3 sm:p-6">
-          {(sessionError || logoutError || (descriptor.id !== 'seguridad' && descriptor.id !== 'arquitectura' && descriptor.id !== 'contabilidad' && stockError)) &&
+          {(sessionError || logoutError || (needsStock && stockError)) &&
             <p className="mb-4 rounded-md border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700" role="alert">
               {sessionError || logoutError || stockError} <button className="ml-2 underline" onClick={onRefresh} type="button">Actualizar datos</button>
             </p>}

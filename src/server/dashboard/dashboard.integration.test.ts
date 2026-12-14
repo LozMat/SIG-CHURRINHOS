@@ -1,0 +1,99 @@
+import { randomUUID } from 'node:crypto'
+import { expect, it } from 'vitest'
+import { operatingDate, operatingDateRange } from '../../domain/operatingCalendar'
+import { hashPassword } from '../security/credentials'
+import { securityTestDatabaseUrl, startSecurityIntegration } from '../security/integration-fixture'
+import { DEMO_PASSWORD } from '../security/seed'
+import type { DashboardData } from './routes'
+
+it.skipIf(!securityTestDatabaseUrl)('agrega los movimientos completos por su fecha y aplica los permisos en la respuesta HTTP', async () => {
+  const api = await startSecurityIntegration()
+  try {
+    const admin = await api.login('admin')
+    const vendor = await api.login('vendedor')
+    const tester = `qa-panel-${randomUUID().slice(0, 8)}`
+    const range = { from: '2007-06-10', to: '2007-06-10' }
+    const path = (area: string, selected = range) => `/dashboard?${new URLSearchParams({ area, ...selected })}`
+    const get = async (area: string, cookie: string, selected = range) => {
+      const response = await api.request(path(area, selected), { cookie })
+      expect(response.status, await response.clone().text()).toBe(200)
+      return await response.json() as DashboardData
+    }
+    const record = async (endpoint: string, body: unknown) => {
+      const response = await api.request(endpoint, { cookie: admin, body })
+      expect(response.ok, await response.clone().text()).toBe(true)
+      return await response.json() as { id: number }
+    }
+
+    const noSession = await api.request(path('general'))
+    expect(noSession.status).toBe(401)
+    expect(await noSession.json()).toMatchObject({ code: 'SESION_REQUERIDA' })
+    const denied = await api.request(path('accounting'), { cookie: vendor })
+    expect(denied.status).toBe(403)
+    expect(await denied.json()).toMatchObject({ code: 'PERMISO_DENEGADO' })
+    const restricted = await get('general', vendor)
+    expect(restricted).toMatchObject({ accounting: null, production: null, stock: { movementKinds: null, items: expect.any(Array) } })
+    expect(restricted.stock?.items?.every((item) => !('referenceCost' in item))).toBe(true)
+    expect((await api.request(path('general', { from: range.from, to: '2007-06-09' }), { cookie: admin })).status).toBe(400)
+
+    const before = (await get('accounting', admin)).accounting!
+    const product = await record('/stock/items', { code: tester, name: tester, kind: 'PRODUCTO_TERMINADO', unit: 'kg',
+      minimumStock: 1, referenceCost: 10, flavor: 'Vainilla', presentation: 'Bolsa', unitWeight: 0.1 })
+    await record('/stock/movements', { itemId: product.id, kind: 'STOCK_INICIAL', direction: 'ENTRADA', quantity: 2, reason: tester })
+    const date = range.from
+    await record('/accounting/operations', { type: 'COMPRA', condition: 'CREDITO', date, paymentMethod: 'TRANSFERENCIA', reference: tester,
+      paid: 17.25, lines: [{ quantity: 1, price: 39.75, concept: tester }] })
+    const cancelled = await record('/accounting/operations', { type: 'COMPRA', date, paymentMethod: 'EFECTIVO', reference: tester,
+      lines: [{ quantity: 1, price: 10, concept: tester }] })
+    await record(`/accounting/operations/${cancelled.id}/cancel`, { date, reason: tester })
+    const sale = await record('/accounting/operations', { type: 'VENTA', condition: 'CREDITO', date, paymentMethod: 'TRANSFERENCIA', reference: tester,
+      paid: 19.20, shipping: { charged: 6.50, cost: 3.75 }, lines: [{ itemId: product.id, quantity: 1, price: 50 }] })
+    await record(`/accounting/operations/${sale.id}/payment`, { date: '2007-06-11', amount: 5.50, paymentMethod: 'TARJETA' })
+
+    const current = (await get('general', admin)).accounting!
+    expect(current.cash.income - before.cash.income).toBeCloseTo(19.20, 2)
+    expect(current.cash.expenses - before.cash.expenses).toBeCloseTo(21, 2)
+    expect(current.cash.result - before.cash.result).toBeCloseTo(-1.80, 2)
+    expect(current.cash.accumulated - before.cash.accumulated).toBeCloseTo(-1.80, 2)
+    expect(current.trade?.sales.count).toBe(before.trade!.sales.count + 1)
+    expect(current.trade?.purchases.count).toBe(before.trade!.purchases.count + 1)
+    expect(current.trade!.sales.total - before.trade!.sales.total).toBeCloseTo(56.50, 2)
+    expect(current.trade!.sales.pending - before.trade!.sales.pending).toBeCloseTo(31.80, 2)
+    expect(current.expensesByCategory.reduce((sum, row) => sum + row.value, 0)
+      - before.expensesByCategory.reduce((sum, row) => sum + row.value, 0)).toBeCloseTo(31, 2)
+
+    const june = { from: '2007-06-01', to: '2007-06-30' }
+    const monthly = (await get('accounting', admin, june)).accounting!
+    const movements = await (await api.request(`/accounting/movements?${new URLSearchParams(june)}`, { cookie: admin })).json()
+    expect(monthly.monthlyCash).toEqual([{ month: '2007-06', income: movements.income, expenses: movements.expenses,
+      result: movements.result, accumulated: monthly.cash.accumulated }])
+    expect(monthly.trade?.receiptsByMethod).toEqual(expect.arrayContaining([expect.objectContaining({ name: 'TARJETA' })]))
+    const balance = await record('/accounting/balances', { period: '2007-06' })
+    const balanceDetail = await (await api.request(`/accounting/balances/${balance.id}`, { cookie: admin })).json()
+    expect(balanceDetail).toMatchObject({ income: monthly.cash.income, expenses: monthly.cash.expenses, result: monthly.cash.result })
+    const general = await (await api.request('/accounting/general?from=2007-06&to=2007-06', { cookie: admin })).json()
+    expect(general.balance).toBeCloseTo(general.initialEquity + monthly.cash.result, 2)
+
+    await api.db.usuario.create({ data: { nombre: 'Consulta de balances QA', nombreUsuario: tester, email: `${tester}@example.test`,
+      passwordHash: await hashPassword(DEMO_PASSWORD), estado: 'ACTIVO', emailVerificadoEn: new Date(),
+      usuarioPermisos: { create: { permiso: { connect: { codigo: 'CON_BALANCES_VER' } } } } } })
+    const balanceReader = await api.login(tester)
+    const readerData = await get('general', balanceReader)
+    expect(readerData).toMatchObject({ stock: null, production: null, accounting: { cash: current.cash, trade: null } })
+    const legacy = await api.request('/accounting/summary?month=2007-06', { cookie: balanceReader })
+    expect(legacy.status).toBe(200)
+    expect(await legacy.json()).not.toHaveProperty('purchases')
+
+    const today = operatingDate()
+    const selected = { from: today, to: today }
+    const filtered = operatingDateRange(selected)
+    const inventory = (await get('stock', admin, selected)).stock!
+    expect(inventory.items).toContainEqual(expect.objectContaining({ code: tester.toUpperCase(), current: 1, minimum: 1 }))
+    expect(inventory.movementKinds?.reduce((sum, row) => sum + row.value, 0))
+      .toBe(await api.db.movimientoStock.count({ where: { fechaHora: filtered } }))
+    const production = (await get('production', admin, selected)).production!
+    expect(production.count).toBe(await api.db.produccion.count({ where: { fechaProduccion: filtered } }))
+  } finally {
+    await api.finish()
+  }
+}, 15_000)

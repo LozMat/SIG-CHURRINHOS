@@ -7,8 +7,10 @@ import BalancesPanel from './BalancesPanel'
 import MovementsPanel from './MovementsPanel'
 import OperationsPanel from './OperationsPanel'
 import { useAccountingQuery } from './useAccountingQuery'
+import Dashboard from '../Dashboard'
+import { dashboardAccess } from '../../domain/dashboard'
 
-type Tab = 'operations' | 'movements' | 'balances'
+type Tab = 'operations' | 'movements' | 'balances' | 'dashboard'
 
 interface ContabilidadModuleProps {
   currentUser: User
@@ -30,6 +32,7 @@ export default function ContabilidadModule({ currentUser, onDataChange, revision
     { id: 'operations', label: 'Operaciones', visible: canSeeOperations },
     { id: 'movements', label: 'Movimientos', visible: isAccountant },
     { id: 'balances', label: 'Balances', visible: canSeeBalances || canGenerate },
+    { id: 'dashboard', label: 'Indicadores', visible: dashboardAccess((code) => currentUser.hasPermission(code)).accounting },
   ].filter(({ visible }) => visible) as { id: Tab; label: string }[]
   const [tab, setTab] = useState<Tab>(tabs[0]?.id ?? 'balances')
   const [selectedOperation, setSelectedOperation] = useState<number | null>(null)
@@ -38,8 +41,8 @@ export default function ContabilidadModule({ currentUser, onDataChange, revision
   const activeTab = tabs.find(({ id }) => id === tab)?.id ?? tabs[0]?.id
   const currentRevision = refresh + revision
   const loadOperations = useCallback((signal: AbortSignal) => accountingApi.operations({}, signal), [])
-  const operations = useAccountingQuery(canSeeOperations ? loadOperations : null, currentRevision)
-  const catalog = useAccountingQuery(canSeeOperations ? accountingApi.catalog : null, currentRevision)
+  const operations = useAccountingQuery(activeTab === 'operations' ? loadOperations : null, currentRevision)
+  const catalog = useAccountingQuery(activeTab === 'operations' || activeTab === 'movements' ? accountingApi.catalog : null, currentRevision)
 
   function changed() {
     setRefresh((current) => current + 1)
@@ -78,6 +81,7 @@ export default function ContabilidadModule({ currentUser, onDataChange, revision
       </>}
       {activeTab === 'movements' && <MovementsPanel categories={catalog.data?.categories ?? []} revision={currentRevision} onOpenOperation={showOperation} />}
       {activeTab === 'balances' && <BalancesPanel revision={currentRevision} canGenerate={canGenerate} canSetEquity={canGenerate} onChange={changed} onOpenOperation={canSeeOperations ? showOperation : undefined} />}
+      {activeTab === 'dashboard' && <Dashboard area="accounting" revision={currentRevision} />}
     </div>
   )
 }

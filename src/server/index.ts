@@ -3,6 +3,7 @@ import express from 'express'
 import { resolve } from 'node:path'
 import { existsSync } from 'node:fs'
 import { createAccountingRouter } from './accounting/routes'
+import { createDashboardRouter } from './dashboard/routes'
 import { apiError, HttpError } from './http'
 import { createPrisma } from './prisma'
 import { PrismaSecurityService } from './security/auth'
@@ -41,6 +42,7 @@ app.get('/api/health', async (_req, res) => {
 app.use('/api', createSecurityRouter(security, appUrl))
 app.use('/api/stock', createStockRouter(db, security))
 app.use('/api/accounting', createAccountingRouter(db, security))
+app.use('/api/dashboard', createDashboardRouter(db, security))
 app.use('/api', (_req, res) => res.status(404).json({ message: 'La ruta solicitada no existe.' }))
 
 if (serveFrontend) {

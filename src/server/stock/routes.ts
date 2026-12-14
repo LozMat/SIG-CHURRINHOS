@@ -2,6 +2,7 @@ import { Prisma, type PrismaClient } from '@prisma/client'
 import { Router, type Request } from 'express'
 import { z } from 'zod'
 import { DomainError } from '../../domain/errors'
+import { operatingDate } from '../../domain/operatingCalendar'
 import type { PermissionCode } from '../../domain/security'
 import { today } from '../http'
 import { transact } from '../prisma'
@@ -76,7 +77,7 @@ async function readStock(db: PrismaClient, actor: Actor) {
     batches: batches.map((row) => ({
       id: Number(row.idProduccion), code: row.codigoLote, productId: Number(row.idProducto), productName: row.producto.item.nombre,
       recipeId: Number(row.idReceta), recipeVersion: row.receta.version, targetUnits: Number(row.cantidadObjetivo), obtainedUnits: Number(row.cantidadObtenida),
-      productionDate: row.fechaProduccion.toISOString().slice(0, 10),
+      productionDate: operatingDate(row.fechaProduccion),
       productWaste: row.mermaProducto === null ? null : { quantity: Number(row.mermaProducto), reason: row.motivoMermaProducto },
       stateName: row.estado, responsible: row.responsable.nombre, createdAt: row.fechaCreacion, finishedAt: row.fechaFinalizacion,
       movementCount: row._count.movimientos, observations: row.observaciones ?? '', rejectionReason: row.razonRechazo,

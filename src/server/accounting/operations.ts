@@ -77,7 +77,9 @@ function isTrade(type: TipoOperacionContable): type is 'COMPRA' | 'VENTA' {
   return type === 'COMPRA' || type === 'VENTA'
 }
 
-function settlement(row: StoredOperation) {
+export function settlement(row: Pick<StoredOperation, 'tipo' | 'anuladaEn' | 'total'> & {
+  movimientos: Pick<StoredOperation['movimientos'][number], 'importe' | 'categoria'>[]
+}) {
   if (!isTrade(row.tipo)) return money(row.anuladaEn ? 0 : row.total.toFixed(2))
   return row.movimientos.filter((entry) => entry.categoria.codigo === extraCategories[row.tipo as 'COMPRA' | 'VENTA'])
     .reduce((sum, entry) => sum.plus(entry.importe.toFixed(2)), money())

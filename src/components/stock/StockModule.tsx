@@ -1,17 +1,20 @@
 import { useState } from 'react'
 import type { MonthlyStockCategory } from '../../application/services'
 import { listMonthlyStockSheets, stockApi, type StockSnapshot } from '../../application/stockApi'
+import { dashboardAccess } from '../../domain/dashboard'
 import type { User } from '../../domain/security'
+import Dashboard from '../Dashboard'
 import InventoryCatalog, { type CatalogInput } from './InventoryCatalog'
 import InventoryMovements from './InventoryMovements'
 import MonthlyStockSheet from './MonthlyStockSheet'
 import { primaryClass, Tabs } from './StockControls'
 
-type View = 'planilla' | 'productos' | 'materias-primas' | 'movimientos'
+type View = 'planilla' | 'productos' | 'materias-primas' | 'movimientos' | 'dashboard'
 
 interface StockModuleProps {
   currentUser: User
   snapshot: StockSnapshot
+  revision?: number
   onDataChange: () => void
   onPurchase?: () => void
 }
@@ -21,7 +24,7 @@ const sheetOptions = [
   { id: 'MATERIAS_PRIMAS', label: 'Materias primas' },
 ] as const
 
-export default function StockModule({ currentUser, snapshot, onDataChange, onPurchase }: StockModuleProps) {
+export default function StockModule({ currentUser, snapshot, revision, onDataChange, onPurchase }: StockModuleProps) {
   const canEditCatalog = currentUser.hasPermission('STK_ITEMS_GESTIONAR')
   const canSeeHistory = currentUser.hasPermission('STK_TRAZABILIDAD_VER')
   const canRegister = currentUser.hasPermission('STK_MOVIMIENTOS_REGISTRAR')
@@ -31,6 +34,8 @@ export default function StockModule({ currentUser, snapshot, onDataChange, onPur
   if (canSeeHistory) tabs.push({ id: 'planilla', label: 'Planillas mensuales' })
   if (canSeeCatalog) tabs.push({ id: 'productos', label: 'Productos' }, { id: 'materias-primas', label: 'Materias primas' })
   if (canSeeHistory || canRegister || canAdjust) tabs.push({ id: 'movimientos', label: 'Movimientos' })
+  const dashboard = dashboardAccess((code) => currentUser.hasPermission(code))
+  if (dashboard.inventory || dashboard.stockMovements) tabs.push({ id: 'dashboard', label: 'Indicadores' })
   const [chosenView, setView] = useState<View>(tabs[0]?.id ?? 'productos')
   const [sheet, setSheet] = useState<MonthlyStockCategory>('CHURRINHOS')
   const [historyQuery, setHistoryQuery] = useState('')
@@ -65,6 +70,7 @@ export default function StockModule({ currentUser, snapshot, onDataChange, onPur
         <Tabs active={sheet} onSelect={setSheet} options={sheetOptions} />
         <MonthlyStockSheet sheets={listMonthlyStockSheets(snapshot, sheet)} />
       </>}
+      {view === 'dashboard' && <Dashboard area="stock" revision={revision} />}
       {(view === 'productos' || view === 'materias-primas') && (
         <InventoryCatalog
           editable={canEditCatalog}

@@ -1,0 +1,213 @@
+import { useState, type ReactNode } from 'react'
+import { accountingMoney, displayAccountingDate } from '../../application/accountingApi'
+import type { DashboardData } from '../../application/dashboardApi'
+import type { DashboardArea } from '../../domain/dashboard'
+import { numberFormatter } from '../../lib/format'
+import Badge from '../ui/Badge'
+import { Bars, Doughnut, Empty, Panel, tones } from './Charts'
+
+type AccountingData = NonNullable<DashboardData['accounting']>
+type ProductionData = NonNullable<DashboardData['production']>
+type StockData = NonNullable<DashboardData['stock']>
+
+const currency = (value: number) => accountingMoney.format(value)
+const quantity = (value: number, unit: string) => `${numberFormatter.format(value)} ${unit}`
+const monthLabel = (month: string) => month.split('-').reverse().join('/')
+const words = (value: string) => value.toLowerCase().replace(/_/g, ' ').replace(/^./, (initial) => initial.toUpperCase())
+const paymentNames: Record<string, string> = { TRANSFERENCIA: 'Transferencia', TARJETA: 'Tarjeta', EFECTIVO: 'Efectivo', OTRO: 'Otro medio' }
+const movementNames: Record<string, string> = {
+  STOCK_INICIAL: 'Stock inicial', ENTRADA_MANUAL: 'Entrada manual', SALIDA_MANUAL: 'Salida manual', MERMA: 'Merma',
+  PRODUCCION_CONSUMO: 'Consumo de producción', PRODUCCION_INGRESO: 'Ingreso de producción', COMPRA_INGRESO: 'Ingreso por compra',
+  VENTA_SALIDA: 'Salida por venta', AJUSTE: 'Ajuste', ANULACION: 'Anulación',
+}
+const stockStates = [
+  { code: 'SIN_STOCK', name: 'Agotado', color: tones.rose }, { code: 'BAJO_MINIMO', name: 'Bajo mínimo', color: tones.amber },
+  { code: 'ALERTA', name: 'Cerca del mínimo', color: tones.purple }, { code: 'NORMAL', name: 'Normal', color: tones.emerald },
+] as const
+
+export default function DashboardSections({ data, area, onNavigate }: {
+  data: DashboardData; area: DashboardArea; onNavigate?: (module: 'stock' | 'produccion' | 'contabilidad') => void
+}) {
+  const general = area === 'general'
+  const { stock, production, accounting } = data
+  if (!stock && !production && !accounting) return <Empty>Tu cuenta todavía no tiene permisos para consultar estos indicadores.</Empty>
+  return <div className="grid gap-7">
+    {accounting && <div className="grid gap-4">
+      {general && <SectionHeading title="Contabilidad" onOpen={onNavigate && (() => onNavigate('contabilidad'))} />}
+      <AccountingPanel data={accounting} detailed={!general} />
+    </div>}
+    {stock && <div className="grid gap-4">
+      {general && <SectionHeading title="Inventario" onOpen={onNavigate && (() => onNavigate('stock'))} />}
+      <StockPanel data={stock} detailed={!general} />
+    </div>}
+    {production && <div className="grid gap-4">
+      {general && <SectionHeading title="Producción" onOpen={onNavigate && (() => onNavigate('produccion'))} />}
+      <ProductionPanel data={production} detailed={!general} />
+    </div>}
+  </div>
+}
+
+function SectionHeading({ title, onOpen }: { title: string; onOpen?: () => void }) {
+  return <div className="flex items-center justify-between gap-3">
+    <h2 className="text-lg font-bold text-slate-950">{title}</h2>
+    {onOpen && <button className="rounded px-2 py-1 text-sm font-semibold text-cyan-700 hover:underline" onClick={onOpen} type="button">Abrir {title.toLowerCase()}</button>}
+  </div>
+}
+
+function Metrics({ children }: { children: ReactNode }) {
+  return <dl className="grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))]">{children}</dl>
+}
+
+function Metric({ label, value, detail, tone }: { label: string; value: ReactNode; detail?: string; tone?: 'positive' | 'negative' }) {
+  return <div className="min-w-0 rounded-lg border border-slate-200 bg-white p-4">
+    <dt className="text-xs font-semibold text-slate-600">{label}</dt>
+    <dd className={`mt-1.5 break-words text-base font-extrabold tracking-tight tabular-nums sm:text-xl ${tone === 'positive' ? 'text-emerald-700' : tone === 'negative' ? 'text-rose-700' : 'text-slate-950'}`}>{value}</dd>
+    {detail && <dd className="mt-1 text-xs text-slate-500">{detail}</dd>}
+  </div>
+}
+
+function AccountingPanel({ data, detailed }: { data: AccountingData; detailed: boolean }) {
+  const { cash, monthlyCash, trade, hasMovements, hasBalanceHistory } = data
+  const labels = monthlyCash.map(({ month }) => monthLabel(month))
+  const movementCaption = 'Cobros y pagos efectivos por fecha contable, con sus compensaciones.'
+  return <>
+    <Metrics>
+      <Metric label="Ingresos de caja" value={currency(cash.income)} tone="positive" />
+      <Metric label="Egresos de caja" value={currency(cash.expenses)} />
+      <Metric label="Resultado de caja" value={currency(cash.result)} detail="Ingresos menos egresos del período" tone={cash.result < 0 ? 'negative' : 'positive'} />
+      {trade && <>
+        <Metric label="Ventas confirmadas" value={currency(trade.sales.total)} detail={`${numberFormatter.format(trade.sales.count)} operaciones`} />
+        <Metric label="Compras confirmadas" value={currency(trade.purchases.total)} detail={`${numberFormatter.format(trade.purchases.count)} operaciones`} />
+      </>}
+    </Metrics>
+    {detailed && <Metrics>
+      <Metric label="Saldo de caja acumulado" value={currency(cash.accumulated)} detail="Desde el primer movimiento hasta el fin del período" />
+      {trade && <>
+        <Metric label="Pendiente de cobro" value={currency(trade.sales.pending)} detail="Saldo vigente de las ventas del período" />
+        <Metric label="Pendiente de pago" value={currency(trade.purchases.pending)} detail="Saldo vigente de las compras del período" />
+      </>}
+    </Metrics>}
+    <div className="grid min-w-0 gap-4 xl:grid-cols-2">
+      <Bars title="Ingresos y egresos por mes" caption={movementCaption} labels={labels} format={currency} empty={!hasMovements} series={[
+        { name: 'Ingresos', color: tones.emerald, values: monthlyCash.map(({ income }) => income) },
+        { name: 'Egresos', color: tones.amber, values: monthlyCash.map(({ expenses }) => expenses) },
+      ]} />
+      <Doughnut title="Composición de egresos" caption="Pagos brutos del período por categoría, antes de compensaciones." slices={data.expensesByCategory} format={currency} />
+      {detailed && <>
+        <Bars title="Resultado por mes" caption={movementCaption} labels={labels} format={currency} empty={!hasMovements} series={[
+          { name: 'Resultado de caja', color: tones.cyan, values: monthlyCash.map(({ result }) => result) },
+        ]} />
+        <Bars title="Evolución del saldo de caja" caption="Saldo acumulado al cierre de cada tramo. Excluye el patrimonio inicial." labels={labels}
+          format={currency} empty={!hasMovements && !hasBalanceHistory} series={[
+            { name: 'Saldo acumulado', color: tones.purple, values: monthlyCash.map(({ accumulated }) => accumulated) },
+          ]} />
+        {trade && <>
+          <Bars title="Compras y ventas por mes" caption="Importes comerciales confirmados de operaciones vigentes por fecha contable." labels={labels} format={currency}
+            empty={trade.purchases.count + trade.sales.count === 0} series={[
+              { name: 'Compras', color: tones.amber, values: trade.monthly.map(({ purchases }) => purchases) },
+              { name: 'Ventas', color: tones.aqua, values: trade.monthly.map(({ sales }) => sales) },
+            ]} />
+          <Doughnut title="Cobros de ventas por medio" caption="Cobros efectivos brutos del período, antes de compensaciones." format={currency}
+            slices={trade.receiptsByMethod.map((row) => ({ ...row, name: paymentNames[row.name] ?? words(row.name) }))} />
+        </>}
+      </>}
+    </div>
+  </>
+}
+
+function StockPanel({ data, detailed }: { data: StockData; detailed: boolean }) {
+  const { items, movementKinds } = data
+  const ordered = [...(items ?? [])].sort((left, right) => stockStates.findIndex(({ code }) => code === left.status) - stockStates.findIndex(({ code }) => code === right.status)
+    || left.name.localeCompare(right.name, 'es-AR') || left.code.localeCompare(right.code))
+  const states = stockStates.map((status) => ({ ...status, value: ordered.filter((item) => item.status === status.code).length }))
+  const critical = ordered.filter(({ status }) => status === 'SIN_STOCK' || status === 'BAJO_MINIMO')
+  return <>
+    {items && <Metrics>
+      <Metric label="Artículos activos" value={items.length} detail="Existencias al momento de la consulta" />
+      <Metric label="Artículos críticos" value={critical.length} detail="Agotados o por debajo del mínimo" tone={critical.length ? 'negative' : 'positive'} />
+      {detailed && <Metric label="Artículos cerca del mínimo" value={states[2].value} />}
+    </Metrics>}
+    <div className="grid min-w-0 gap-4 xl:grid-cols-2">
+      {items && <>
+        <Panel title="Artículos críticos" caption="Saldo actual de los artículos activos, agrupados por prioridad.">
+          {critical.length === 0 ? <Empty>No hay artículos críticos.</Empty> : <ul className="max-h-72 divide-y divide-slate-100 overflow-auto text-sm">
+            {critical.map((item) => <li className="flex flex-wrap items-center justify-between gap-2 py-2" key={item.code}>
+              <span className="text-slate-900"><strong>{item.name}</strong><span className="ml-2 text-xs text-slate-500">{item.code}</span></span>
+              <div className="flex flex-wrap items-center gap-2"><span className="text-xs text-slate-600">Mín. {quantity(item.minimum, item.unit)}</span>
+                <Badge tone={item.status === 'SIN_STOCK' ? 'danger' : 'warning'}>{quantity(item.current, item.unit)}</Badge></div>
+            </li>)}
+          </ul>}
+        </Panel>
+        <Doughnut title="Estado de las existencias" caption="Cantidad de artículos activos por estado al momento de la consulta." slices={states} />
+        {detailed && <InventoryComparison items={ordered} />}
+      </>}
+      {detailed && movementKinds && <Bars title="Movimientos por tipo" caption="Cantidad de movimientos por fecha operativa en el período."
+        labels={movementKinds.map(({ name }) => movementNames[name] ?? words(name))} horizontal series={[
+          { name: 'Movimientos', color: tones.cyan, values: movementKinds.map(({ value }) => value) },
+        ]} />}
+    </div>
+  </>
+}
+
+function InventoryComparison({ items }: { items: NonNullable<StockData['items']> }) {
+  const units = [...new Set(items.map(({ unit }) => unit))].sort((a, b) => a.localeCompare(b))
+  const [selectedUnit, setUnit] = useState(units[0])
+  const [page, setPage] = useState(1)
+  const unit = units.includes(selectedUnit) ? selectedUnit : units[0]
+  const matching = items.filter((item) => item.unit === unit)
+  const perPage = 8
+  const pages = Math.max(1, Math.ceil(matching.length / perPage))
+  const current = Math.min(page, pages)
+  const slice = matching.slice((current - 1) * perPage, current * perPage)
+  return <Bars title="Stock actual frente al mínimo" caption={unit ? `Artículos activos en ${unit}.` : undefined}
+    labels={slice.map(({ name, code }) => `${name} · ${code}`)} horizontal format={(value) => quantity(value, unit)} series={[
+      { name: 'Stock actual', color: tones.cyan, values: slice.map(({ current }) => current) },
+      { name: 'Stock mínimo', color: tones.amber, values: slice.map(({ minimum }) => minimum) },
+    ]} controls={<div className="flex flex-wrap items-center gap-2 text-xs text-slate-700">
+      {units.length > 1 && <label className="font-semibold">Unidad <select className="ml-1 rounded border border-slate-300 bg-white p-1" value={unit}
+        onChange={(event) => { setUnit(event.target.value); setPage(1) }}>{units.map((unit) => <option key={unit}>{unit}</option>)}</select></label>}
+      {pages > 1 && <><button aria-label="Artículos anteriores" className="rounded border border-slate-300 px-2 py-1 disabled:opacity-40" type="button" disabled={current === 1} onClick={() => setPage(current - 1)}>‹</button>
+        <span>{current} / {pages}</span><button aria-label="Artículos siguientes" className="rounded border border-slate-300 px-2 py-1 disabled:opacity-40" type="button" disabled={current === pages} onClick={() => setPage(current + 1)}>›</button></>}
+    </div>} />
+}
+
+function ProductionPanel({ data, detailed }: { data: ProductionData; detailed: boolean }) {
+  const [unit, setUnit] = useState(data.output[0]?.unit)
+  const output = data.output.find((row) => row.unit === unit) ?? data.output[0]
+  const completed = 'Lotes finalizados o ajustados por fecha prevista.'
+  return <>
+    <Metrics>
+      <Metric label="Lotes previstos" value={data.count} detail="Todos los estados dentro del período" />
+      <Metric label="Lotes cerrados vigentes" value={data.completedCount} detail="Finalizados y ajustados" />
+      {data.output.map((row) => <Metric key={row.unit} label="Producción obtenida" value={quantity(row.obtained, row.unit)} detail="Cantidad registrada en el cierre" />)}
+    </Metrics>
+    <div className="grid min-w-0 gap-4 xl:grid-cols-2">
+      {detailed && <>
+        <Bars title="Lotes por mes" caption="Cantidad de lotes por fecha prevista." labels={data.monthlyCounts.map(({ name }) => monthLabel(name))} empty={!data.count}
+          series={[{ name: 'Lotes', color: tones.cyan, values: data.monthlyCounts.map(({ value }) => value) }]} />
+        <Doughnut title="Lotes por estado" caption="Cada lote se cuenta según su estado actual." slices={data.states.map((row) => ({ ...row, name: words(row.name) }))} />
+        <Bars title="Producción estimada y obtenida" caption={output ? `${completed} Cantidades en ${output.unit}.` : completed}
+          labels={output?.monthly.map(({ month }) => monthLabel(month)) ?? []} format={(value) => quantity(value, output?.unit ?? '')}
+          controls={data.output.length > 1 && <label className="text-xs font-semibold text-slate-700">Unidad <select className="ml-1 rounded border border-slate-300 bg-white p-1"
+            value={output?.unit} onChange={(event) => setUnit(event.target.value)}>{data.output.map((row) => <option key={row.unit}>{row.unit}</option>)}</select></label>}
+          series={[
+            { name: 'Objetivo', color: tones.slate, values: output?.monthly.map(({ target }) => target) ?? [] },
+            { name: 'Obtenida', color: tones.emerald, values: output?.monthly.map(({ obtained }) => obtained) ?? [] },
+          ]} />
+        <Doughnut title="Merma de producto por causa" caption={output ? `${completed} Cantidades en ${output.unit}.` : completed}
+          slices={output?.waste ?? []} format={(value) => quantity(value, output?.unit ?? '')} />
+        <Bars title="Producción obtenida por producto" caption={output ? `${completed} Hasta diez productos en ${output.unit}.` : completed}
+          labels={output?.products.slice(0, 10).map(({ name }) => name) ?? []} horizontal format={(value) => quantity(value, output?.unit ?? '')}
+          series={[{ name: 'Obtenida', color: tones.emerald, values: output?.products.slice(0, 10).map(({ value }) => value) ?? [] }]} />
+      </>}
+      <Panel title="Últimos lotes del período" caption="Ordenados por fecha prevista.">
+        {data.recent.length === 0 ? <Empty>No hay lotes para el período.</Empty> : <ul className="divide-y divide-slate-100 text-sm">
+          {data.recent.map((batch) => <li className="flex flex-wrap items-center justify-between gap-2 py-2" key={batch.code}>
+            <div className="text-slate-900"><strong>{batch.product}</strong><p className="text-xs text-slate-500">{batch.code} · {displayAccountingDate(batch.date)}</p></div>
+            <Badge>{words(batch.state)}</Badge>
+          </li>)}
+        </ul>}
+      </Panel>
+    </div>
+  </>
+}
