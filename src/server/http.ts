@@ -3,6 +3,7 @@ import type { ErrorRequestHandler } from 'express'
 import { ZodError } from 'zod'
 import { DomainError } from '../domain/errors'
 import { operatingDate } from '../domain/operatingCalendar'
+import { isTransactionConflict } from './prisma'
 
 export class HttpError extends Error {
   constructor(public readonly status: number, message: string, public readonly code?: string) {
@@ -24,7 +25,7 @@ export const apiError: ErrorRequestHandler = (error, _req, res, _next) => {
     res.status(status).json({ code: error.code, message: error.message })
     return
   }
-  if (error instanceof Prisma.PrismaClientKnownRequestError && ['P2002', 'P2003', 'P2034'].includes(error.code)) {
+  if (isTransactionConflict(error) || (error instanceof Prisma.PrismaClientKnownRequestError && ['P2002', 'P2003'].includes(error.code))) {
     res.status(409).json({ message: 'Los datos cambiaron o existe una referencia en conflicto. Actualizá la pantalla y reintentá.' })
     return
   }

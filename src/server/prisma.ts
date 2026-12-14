@@ -1,3 +1,5 @@
+import { randomInt } from 'node:crypto'
+import { setTimeout as delay } from 'node:timers/promises'
 import { Prisma, PrismaClient } from '@prisma/client'
 import { PrismaPg } from '@prisma/adapter-pg'
 
@@ -6,13 +8,21 @@ export function createPrisma(url = process.env.DATABASE_URL) {
   return new PrismaClient({ adapter: new PrismaPg({ connectionString: url }) })
 }
 
+export function isTransactionConflict(error: unknown) {
+  if (error instanceof Prisma.PrismaClientKnownRequestError) return error.code === 'P2034'
+  if (!(error instanceof Error) || error.name !== 'DriverAdapterError') return false
+  const cause = 'cause' in error ? error.cause : undefined
+  return typeof cause === 'object' && cause !== null && 'kind' in cause && cause.kind === 'TransactionWriteConflict'
+}
+
 /** Reintenta conflictos de concurrencia. Cada intento usa una transacción nueva. */
 export async function transact<T>(db: PrismaClient, work: (tx: Prisma.TransactionClient) => Promise<T>, options?: { timeout?: number }): Promise<T> {
   for (let attempt = 1; ; attempt += 1) {
     try {
       return await db.$transaction(work, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, ...options })
     } catch (error) {
-      if (attempt >= 4 || !(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== 'P2034') throw error
+      if (attempt >= 6 || !isTransactionConflict(error)) throw error
+      await delay(5 * 2 ** attempt + randomInt(15))
     }
   }
 }
