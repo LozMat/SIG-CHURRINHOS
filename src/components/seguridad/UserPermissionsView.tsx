@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { FormEvent } from 'react'
 import type { RoleSummary, UserListItem } from '../../application/services'
 import type { ModuleDescriptor } from '../../config/modules'
-import type { Permission, PermissionCode } from '../../domain/security'
+import type { Permission, PermissionCode, User } from '../../domain/security'
 import Badge from '../ui/Badge'
 import { FormNotice } from './AccountFields'
 import { useActionFeedback } from './useActionFeedback'
@@ -12,6 +12,7 @@ interface UserPermissionsViewProps {
   roles: RoleSummary[]
   permissions: Permission[]
   modules: ModuleDescriptor[]
+  currentUser: User
   canManage: boolean
   onGrantRole: (userId: number, roleId: number) => Promise<void>
   onRevokeRole: (userId: number, roleId: number) => Promise<void>
@@ -24,6 +25,7 @@ export default function UserPermissionsView({
   roles,
   permissions,
   modules,
+  currentUser,
   canManage,
   onGrantRole,
   onRevokeRole,
@@ -33,23 +35,43 @@ export default function UserPermissionsView({
   const [userId, setSelectedUserId] = useState(0)
   const [roleId, setSelectedRoleId] = useState(0)
   const [code, setSelectedPermission] = useState<PermissionCode | ''>('')
-  const selectedUserId = users.some((user) => user.id === userId) ? userId : users[0]?.id ?? 0
-  const selectedRoleId = roles.some((role) => role.id === roleId) ? roleId : roles[0]?.id ?? 0
-  const selectedPermission = permissions.find((permission) => permission.code === code)?.code ?? permissions[0]?.code
+  const selectedUser = users.find((user) => user.id === userId)
+  const actorPermissions = new Set(currentUser.accessTree().collectPermissions().map((permission) => permission.code))
+  const canManageAccess = (user: UserListItem) => user.id === currentUser.id || user.effectivePermissions.every((permission) => actorPermissions.has(permission))
+  const canGrantToSelectedUser = selectedUser && canManageAccess(selectedUser)
+  const delegablePermissions = permissions.filter((permission) => actorPermissions.has(permission.code))
+  const delegableRoles = roles.filter((role) => role.permissionCodes.every((permissionCode) => actorPermissions.has(permissionCode)))
+  const hasDirectPermission = (permissionCode: PermissionCode) => selectedUser?.directPermissions.includes(permissionCode)
+  const hasRole = (id: number) => selectedUser?.roleAssignments.some((role) => role.id === id)
+  const selectedRole = delegableRoles.find((role) => role.id === roleId && !hasRole(role.id))
+  const selectedPermission = delegablePermissions.find((permission) => permission.code === code && !hasDirectPermission(permission.code))
   const permissionsByRole = new Map(roles.map((role) => [role.id, role.permissionCodes]))
-  const { busy, message, error, perform } = useActionFeedback()
+  const { busy, message, error, perform, clear } = useActionFeedback()
+
+  function chooseUser(id: number) {
+    clear()
+    setSelectedUserId(id)
+    setSelectedRoleId(0)
+    setSelectedPermission('')
+  }
 
   function submitGrantRole(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (selectedUserId && selectedRoleId) {
-      void perform(() => onGrantRole(selectedUserId, selectedRoleId), 'Rol asignado al usuario.')
+    if (canGrantToSelectedUser && selectedRole && !busy) {
+      void perform(async () => {
+        await onGrantRole(selectedUser.id, selectedRole.id)
+        setSelectedRoleId(0)
+      }, `Se asignó el rol ${selectedRole.name} a @${selectedUser.username}.`)
     }
   }
 
   function submitGrantPermission(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (selectedUserId && selectedPermission) {
-      void perform(() => onGrantPermission(selectedUserId, selectedPermission), 'Permiso personalizado asignado.')
+    if (canGrantToSelectedUser && selectedPermission && !busy) {
+      void perform(async () => {
+        await onGrantPermission(selectedUser.id, selectedPermission.code)
+        setSelectedPermission('')
+      }, `Se asignó ${selectedPermission.code} directamente a @${selectedUser.username}.`)
     }
   }
 
@@ -67,7 +89,7 @@ export default function UserPermissionsView({
               <label className="block text-xs font-bold uppercase tracking-wide text-slate-500" htmlFor="role-user">
                 Usuario
               </label>
-              <UserSelect id="role-user" onChange={setSelectedUserId} users={users} value={selectedUserId} />
+              <UserSelect id="role-user" onChange={chooseUser} users={users} value={selectedUser?.id ?? 0} disabled={busy} />
             </div>
             <div className="min-w-56 flex-1">
               <label className="block text-xs font-bold uppercase tracking-wide text-slate-500" htmlFor="role-id">
@@ -77,16 +99,18 @@ export default function UserPermissionsView({
                 className="mt-2 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
                 id="role-id"
                 onChange={(event) => setSelectedRoleId(Number(event.target.value))}
-                value={selectedRoleId}
+                value={selectedRole?.id ?? 0}
+                disabled={busy || !canGrantToSelectedUser}
               >
-                {roles.map((role) => (
-                  <option key={role.id} value={role.id}>{role.name}</option>
+                <option value={0} disabled>Elegí un rol</option>
+                {delegableRoles.map((role) => (
+                  <option key={role.id} value={role.id} disabled={hasRole(role.id)}>{role.name}{hasRole(role.id) ? ' · Ya asignado' : ''}</option>
                 ))}
               </select>
             </div>
             <button
               className="rounded-md bg-cyan-700 px-4 py-2.5 text-sm font-bold uppercase tracking-wide text-white disabled:cursor-not-allowed disabled:opacity-40"
-              disabled={busy || !selectedUserId || !selectedRoleId}
+              disabled={busy || !canGrantToSelectedUser || !selectedRole}
               type="submit"
             >
               Asignar rol
@@ -100,7 +124,7 @@ export default function UserPermissionsView({
               <label className="block text-xs font-bold uppercase tracking-wide text-slate-500" htmlFor="custom-permission-user">
                 Usuario
               </label>
-              <UserSelect id="custom-permission-user" onChange={setSelectedUserId} users={users} value={selectedUserId} />
+              <UserSelect id="custom-permission-user" onChange={chooseUser} users={users} value={selectedUser?.id ?? 0} disabled={busy} />
             </div>
             <div className="min-w-64 flex-1">
               <label className="block text-xs font-bold uppercase tracking-wide text-slate-500" htmlFor="custom-permission-code">
@@ -110,23 +134,33 @@ export default function UserPermissionsView({
                 className="mt-2 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
                 id="custom-permission-code"
                 onChange={(event) => setSelectedPermission(event.target.value as PermissionCode)}
-                value={selectedPermission ?? ''}
+                value={selectedPermission?.code ?? ''}
+                disabled={busy || !canGrantToSelectedUser}
               >
-                {permissions.map((permission) => (
-                  <option key={permission.code} value={permission.code}>{permission.code} - {permission.name}</option>
+                <option value="" disabled>Elegí un permiso</option>
+                {delegablePermissions.map((permission) => (
+                  <option key={permission.code} value={permission.code} disabled={hasDirectPermission(permission.code)}>
+                    {permission.code} - {permission.name}
+                    {hasDirectPermission(permission.code) && ' · Ya asignado directamente'}
+                  </option>
                 ))}
               </select>
             </div>
             <button
               className="rounded-md bg-cyan-700 px-4 py-2.5 text-sm font-bold uppercase tracking-wide text-white disabled:cursor-not-allowed disabled:opacity-40"
-              disabled={busy || !selectedUserId || !selectedPermission}
+              disabled={busy || !canGrantToSelectedUser || !selectedPermission}
               type="submit"
             >
               Asignar permiso
             </button>
           </div>
+          <p className="mt-2 text-xs text-slate-600">Podés asignar permisos efectivos de tu cuenta. El destinatario también puede recibir el mismo permiso mediante un rol.</p>
         </form>
       </div>}
+
+      {canManage && selectedUser && !canGrantToSelectedUser && (
+        <p className="text-sm text-slate-600">Para administrar el acceso de @{selectedUser.username}, tu cuenta debe abarcar todos sus permisos efectivos.</p>
+      )}
 
       <FormNotice message={message} error={error} />
 
@@ -166,7 +200,7 @@ export default function UserPermissionsView({
                       {user.roleAssignments.map((role) => (
                         <span className="inline-flex items-center gap-1" key={role.id}>
                           <Badge>{role.name}</Badge>
-                          {canManage && <button
+                          {canManage && canManageAccess(user) && <button
                             aria-label={`Quitar rol ${role.name} de @${user.username}`}
                             className="rounded border border-slate-300 px-1.5 py-0.5 text-xs font-bold text-slate-700 disabled:cursor-not-allowed disabled:opacity-40"
                             disabled={busy}
@@ -185,7 +219,7 @@ export default function UserPermissionsView({
                       {user.directPermissions.map((permissionCode) => (
                         <span className="inline-flex items-center gap-1" key={permissionCode}>
                           <Badge tone="info">{permissionCode}</Badge>
-                          {canManage && <button
+                          {canManage && canManageAccess(user) && <button
                             aria-label={`Quitar permiso directo ${permissionCode} de @${user.username}`}
                             className="rounded border border-slate-300 px-1.5 py-0.5 text-xs font-bold text-slate-700 disabled:cursor-not-allowed disabled:opacity-40"
                             disabled={busy}
@@ -232,19 +266,23 @@ function UserSelect({
   onChange,
   users,
   value,
+  disabled,
 }: {
   id: string
   onChange: (userId: number) => void
   users: UserListItem[]
   value: number
+  disabled: boolean
 }) {
   return (
     <select
       className="mt-2 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
       id={id}
+      disabled={disabled}
       onChange={(event) => onChange(Number(event.target.value))}
       value={value}
     >
+      <option value={0} disabled>Elegí un usuario</option>
       {users.map((user) => (
         <option key={user.id} value={user.id}>{user.username} - {user.name}</option>
       ))}

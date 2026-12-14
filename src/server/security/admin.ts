@@ -58,7 +58,7 @@ export const securityActionPermission = {
 
 type SecurityAction = z.infer<typeof securityActionSchema>
 const can = (actor: Actor, code: PermissionCode) => actor.user.effectivePermissions.includes(code)
-const denied = () => new HttpError(403, 'No tenés permiso para administrar este acceso.', 'PERMISO_DENEGADO')
+const denied = (message = 'No tenés permiso para administrar este acceso.') => new HttpError(403, message, 'PERMISO_DENEGADO')
 
 export async function getSecurityView(service: PrismaSecurityService, actor: Actor) {
   const db = service.db
@@ -206,7 +206,7 @@ export async function runSecurityAction(service: PrismaSecurityService, actor: A
         await assertCanAdministerUser(tx, person, actor)
         const perm = await tx.permiso.findUnique({ where: { codigo: input.permissionCode } })
         if (!perm) throw new HttpError(404, 'No encontramos el permiso.', 'PERMISO_INEXISTENTE')
-        assertAssignable(actor, [perm.codigo])
+        assertAssignable(actor, [perm.codigo], `Para administrar ${perm.codigo}, tu cuenta también debe tener ese permiso.`)
         const key = { idUsuario: person.idUsuario, idPermiso: perm.idPermiso }
         const grant = input.action === 'grantUserPermission'
         if (grant) await tx.usuarioPermiso.upsert({ where: { idUsuario_idPermiso: key }, create: key, update: {} })
@@ -281,21 +281,23 @@ async function getRole(tx: Prisma.TransactionClient, roleId: number) {
   return row
 }
 
-function assertAssignable(actor: Actor, codes: string[]) {
-  if (codes.some((code) => !actor.user.effectivePermissions.includes(code as PermissionCode))) throw denied()
+function assertAssignable(actor: Actor, codes: string[], message?: string) {
+  if (codes.some((code) => !actor.user.effectivePermissions.includes(code as PermissionCode))) throw denied(message)
 }
 
 async function assertCanAdministerUser(tx: Prisma.TransactionClient, user: Awaited<ReturnType<typeof getUser>>, actor: Actor) {
   if (user.idUsuario === actor.id) return
   const { roles } = await loadRoles(tx)
-  assertAssignable(actor, toDomainUser(user, roles).accessTree().collectPermissions().map(({ code }) => code))
+  assertAssignable(actor, toDomainUser(user, roles).accessTree().collectPermissions().map(({ code }) => code),
+    'Para administrar esta cuenta, la tuya debe abarcar todos sus permisos efectivos.')
 }
 
 async function assertCanAdministerRole(tx: Prisma.TransactionClient, roleId: number, actor: Actor) {
   const { roles } = await loadRoles(tx)
   const role = roles.get(roleId)
   if (!role) throw new HttpError(404, 'No encontramos el rol.', 'ROL_INEXISTENTE')
-  assertAssignable(actor, role.collectPermissions().map(({ code }) => code))
+  assertAssignable(actor, role.collectPermissions().map(({ code }) => code),
+    `Para administrar el rol ${role.name}, tu cuenta debe abarcar todos sus permisos efectivos.`)
 }
 
 // Mantiene al menos un administrador verificado después de modificar los accesos.

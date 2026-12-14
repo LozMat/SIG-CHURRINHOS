@@ -104,6 +104,7 @@ export default function SeguridadModule({ currentUser, onDataChange, revision = 
       {tab === 'permisos' && data && (
         <UserPermissionsView
           canManage={canManageUsers}
+          currentUser={currentUser}
           modules={moduleCatalog}
           onGrantRole={(userId, roleId) => mutate({ action: 'assignRoleToUser', userId, roleId })}
           onGrantPermission={(userId, permissionCode) => mutate({ action: 'grantUserPermission', userId, permissionCode })}

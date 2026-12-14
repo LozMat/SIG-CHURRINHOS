@@ -111,9 +111,12 @@ export function createSecurityRouter(service: PrismaSecurityService, appUrl: str
       }
     } catch (error) {
       if (error instanceof HttpError && error.status < 500) {
+        const assignment = 'permissionCode' in input ? input : null
         await writeAudit(service.db, {
-          actorId: actor.id, module: 'SEGURIDAD', action: `RECHAZAR_${input.action.toUpperCase()}`, entity: 'Seguridad',
-          detail: `${securityActionPermission[input.action]} · ${error.message}`, result: 'RECHAZADO', ip: actor.ip,
+          actorId: actor.id, module: 'SEGURIDAD', action: `RECHAZAR_${input.action.toUpperCase()}`,
+          entity: assignment ? 'Usuario' : 'Seguridad', entityId: assignment?.userId,
+          detail: [securityActionPermission[input.action], assignment?.permissionCode, error.message].filter(Boolean).join(' · '),
+          result: 'RECHAZADO', ip: actor.ip,
         })
       }
       throw error
