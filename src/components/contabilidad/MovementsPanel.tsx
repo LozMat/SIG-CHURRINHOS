@@ -29,7 +29,7 @@ export default function MovementsPanel({ categories, revision, onOpenOperation, 
     <section className="space-y-4">
       <form className={card} onSubmit={submit}>
         <h2 className="mb-3 text-lg font-bold text-slate-950">Movimientos económicos</h2>
-        {operation && <div className="mb-3 flex flex-wrap items-center gap-3 rounded-md bg-cyan-50 px-3 py-2 text-sm text-slate-800">
+        {operation && <div className="mb-3 flex flex-wrap items-center gap-3 rounded-md bg-cyan-50 px-3 py-2 text-sm text-cyan-950">
           <p><strong>{operationLabels[operation.type]} #{operation.id}</strong> · Caja de esta operación</p>
           <button className={textLink} type="button" onClick={onClearOperation}>Ver todos los movimientos</button>
         </div>}
