@@ -1,18 +1,23 @@
 import { useId, type ComponentPropsWithoutRef, type ReactNode } from 'react'
 import { accountingMoney, type AccountingTotals, type OperationType, type PaymentMethod } from '../../application/accountingApi'
+import DateInput from '../ui/DateInput'
 
 export const operationLabels: Record<OperationType, string> = { COMPRA: 'Compra', VENTA: 'Venta', INGRESO: 'Ingreso', EGRESO: 'Egreso' }
 export const paymentLabels: Record<PaymentMethod, string> = { EFECTIVO: 'Efectivo', TRANSFERENCIA: 'Transferencia', TARJETA: 'Tarjeta', OTRO: 'Otro' }
 
 export const card = 'rounded-lg border border-slate-200 bg-white p-4'
-export const inputClass = 'mt-1 block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-normal outline-none focus:border-cyan-600 focus:ring-2 focus:ring-cyan-100'
+const fieldClass = 'block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-normal outline-none focus:border-cyan-600 focus:ring-2 focus:ring-cyan-100'
+export const inputClass = `mt-1 ${fieldClass}`
 export const primary = 'inline-flex items-center justify-center rounded-md bg-cyan-700 px-4 py-2 text-sm font-bold text-white hover:bg-cyan-800 disabled:opacity-40'
 export const secondary = 'inline-flex items-center justify-center rounded-md border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40'
 export const textLink = 'text-sm font-semibold text-cyan-700 underline-offset-4 hover:underline'
 export const cell = 'px-3 py-2.5 text-sm text-slate-700'
 
-export function Field({ label, ...props }: ComponentPropsWithoutRef<'input'> & { label: string }) {
-  return <label className="block text-sm font-semibold text-slate-700">{label}<input className={inputClass} {...props} /></label>
+export function Field({ label, type, className, ...props }: ComponentPropsWithoutRef<'input'> & { label: string }) {
+  return <label className="block text-sm font-semibold text-slate-700">{label}
+    {type === 'date' ? <DateInput className={className ?? fieldClass} wrapperClassName={className ? undefined : 'mt-1'} {...props} />
+      : <input className={className ?? inputClass} type={type} {...props} />}
+  </label>
 }
 
 export function Select({ label, children, ...props }: ComponentPropsWithoutRef<'select'> & { label: string }) {

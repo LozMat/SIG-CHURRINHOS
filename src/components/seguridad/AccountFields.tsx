@@ -1,15 +1,18 @@
 import type { ComponentPropsWithoutRef } from 'react'
 import type { AccountIdentity, PasswordInput } from '../../application/securityApi'
+import DateInput from '../ui/DateInput'
 
 export const accountButton = 'rounded-md bg-cyan-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-cyan-800 disabled:cursor-not-allowed disabled:opacity-50'
 export const secondaryButton = 'rounded-md border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50'
 export const panelStyle = 'rounded-lg border border-slate-200 bg-white p-5'
 
-export function AccountField({ label, ...input }: ComponentPropsWithoutRef<'input'> & { label: string }) {
+export function AccountField({ label, type, className, ...input }: ComponentPropsWithoutRef<'input'> & { label: string }) {
+  const fieldClass = 'w-full rounded-md border border-slate-300 px-3 py-2 font-normal outline-none focus:border-cyan-600 focus:ring-2 focus:ring-cyan-100'
   return (
     <label className="block text-sm font-semibold text-slate-700">
       {label}
-      <input className="mt-1.5 w-full rounded-md border border-slate-300 px-3 py-2 font-normal outline-none focus:border-cyan-600 focus:ring-2 focus:ring-cyan-100" {...input} />
+      {type === 'date' ? <DateInput className={className ?? fieldClass} wrapperClassName={className ? undefined : 'mt-1.5'} {...input} />
+        : <input className={className ?? `mt-1.5 ${fieldClass}`} type={type} {...input} />}
     </label>
   )
 }

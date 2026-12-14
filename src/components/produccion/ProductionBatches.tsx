@@ -3,6 +3,7 @@ import type { ProductionRequirementRow } from '../../application/services'
 import { stockApi, type BatchForm, type FinishBatchForm, type StockBatch } from '../../application/stockApi'
 import { numberFormatter } from '../../lib/format'
 import Badge from '../ui/Badge'
+import DateInput from '../ui/DateInput'
 import type { InventoryItem } from '../stock/InventoryCatalog'
 import { movementKindLabel, type InventoryMovement } from '../stock/InventoryMovements'
 import {
@@ -344,7 +345,7 @@ function PlanForm({
           <input className={fieldClass} min="0.001" onChange={(event) => setQuantity(event.target.value)} required step="0.001" type="number" value={quantity} />
         </Field>
         <Field label="Fecha prevista">
-          <input className={fieldClass} defaultValue={dateInputValue(batch?.productionDate)} name="productionDate" required type="date" />
+          <DateInput className={fieldClass} defaultValue={dateInputValue(batch?.productionDate)} name="productionDate" required />
         </Field>
       </div>
       <Field label="Observaciones"><textarea className={fieldClass} defaultValue={batch?.observations ?? ''} maxLength={500} name="observations" rows={2} /></Field>

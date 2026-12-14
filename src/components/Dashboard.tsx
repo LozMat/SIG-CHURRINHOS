@@ -4,6 +4,7 @@ import { loadDashboard } from '../application/dashboardApi'
 import type { DashboardArea } from '../domain/dashboard'
 import { presetDateRange, type DateRange, type RangePreset } from '../domain/operatingCalendar'
 import { useAccountingQuery } from './contabilidad/useAccountingQuery'
+import DateInput from './ui/DateInput'
 
 const Sections = lazy(() => import('./dashboard/DashboardSections'))
 
@@ -51,11 +52,11 @@ export default function Dashboard({ area = 'general', revision = 0, onNavigate }
         </label>
         {preset === 'custom' && <form className="flex flex-wrap items-end gap-3" onSubmit={applyCustomRange}>
           <label className="grid gap-1.5 text-xs font-semibold text-slate-700">Desde
-            <input className={field} type="date" min="1900-01-01" max={draft.to || '2099-12-31'} value={draft.from} required
+            <DateInput className={field} min="1900-01-01" max={draft.to || '2099-12-31'} value={draft.from} required
               onChange={(event) => setDraft({ ...draft, from: event.target.value })} />
           </label>
           <label className="grid gap-1.5 text-xs font-semibold text-slate-700">Hasta
-            <input className={field} type="date" min={draft.from || '1900-01-01'} max="2099-12-31" value={draft.to} required
+            <DateInput className={field} min={draft.from || '1900-01-01'} max="2099-12-31" value={draft.to} required
               onChange={(event) => setDraft({ ...draft, to: event.target.value })} />
           </label>
           <button className="rounded-md bg-cyan-700 px-3 py-2 text-sm font-semibold text-white hover:bg-cyan-800" type="submit">Aplicar</button>

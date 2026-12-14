@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import type { ManualMovementForm, StockMovementRow } from '../../application/stockApi'
+import DateInput from '../ui/DateInput'
 import type { InventoryItem, InventoryUnit } from './InventoryCatalog'
 import {
   cellClass, dateInputValue, dateLabel, exportCsv, Field, fieldClass, Notice, primaryClass, quantityLabel,
@@ -127,8 +128,8 @@ export default function InventoryMovements({
                 {kindOptions.map((value) => <option key={value} value={value}>{movementKindLabel(value)}</option>)}
               </select>
             </Field>
-            <Field label="Desde"><input className={fieldClass} max={to || undefined} onChange={(event) => setFrom(event.target.value)} type="date" value={from} /></Field>
-            <Field label="Hasta"><input className={fieldClass} min={from || undefined} onChange={(event) => setTo(event.target.value)} type="date" value={to} /></Field>
+            <Field label="Desde"><DateInput className={fieldClass} max={to || undefined} onChange={(event) => setFrom(event.target.value)} value={from} /></Field>
+            <Field label="Hasta"><DateInput className={fieldClass} min={from || undefined} onChange={(event) => setTo(event.target.value)} value={to} /></Field>
           </div>
           <Table
             empty={filtered.length ? undefined : 'No se encontraron movimientos para estos filtros.'}
@@ -268,7 +269,7 @@ function MovementForm({
             <input className={fieldClass} min={kind === 'AJUSTE' && countByPhysicalStock ? '0' : quantityStep} onChange={(event) => setQuantity(event.target.value)} required step={quantityStep} type="number" value={quantity} />
           </Field>}
           {!cancellation && <Field label="Fecha (opcional)">
-            <input className={fieldClass} max={dateInputValue()} name="occurredAt" type="date" />
+            <DateInput className={fieldClass} max={dateInputValue()} name="occurredAt" />
           </Field>}
           {!correction && <Field label="Referencia (opcional)"><input className={fieldClass} maxLength={100} name="reference" /></Field>}
         </div>

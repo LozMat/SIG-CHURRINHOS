@@ -28,6 +28,45 @@ textarea {
   font: inherit;
 }
 
+.date-field {
+  display: block;
+  min-width: 0;
+  position: relative;
+}
+
+.date-field > input {
+  display: block;
+  width: 100%;
+}
+
+.date-field-placeholder {
+  position: absolute;
+  inset-block: 1px;
+  inset-inline: 1px 2.1rem;
+  display: flex;
+  align-items: center;
+  padding-inline-start: 0.75rem;
+  pointer-events: none;
+  border-start-start-radius: 0.3rem;
+  border-end-start-radius: 0.3rem;
+  background: white;
+  font-size: 0.875rem;
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+.date-field:focus-within > .date-field-placeholder {
+  display: none;
+}
+
+.date-field[data-empty='true']:not(:focus-within) > input::-webkit-datetime-edit {
+  visibility: hidden;
+}
+
+.dark .date-field-placeholder {
+  background: #020617;
+}
+
 .stock-sheet-row-cell {
   background-color: var(--stock-row-bg);
   border: 1px solid #cbd5e1;

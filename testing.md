@@ -18,6 +18,8 @@ Abrí la [aplicación](http://localhost:8443) y [Mailpit](http://localhost:58025
 
 Elegí un identificador corto para cada corrida, por ejemplo `QA01`. Reemplazalo al repetir las pruebas para que códigos, referencias y correos sean únicos. Usá perfiles de navegador separados para mantener sesiones simultáneas. Confirmá las fechas según el día operativo de Córdoba.
 
+En los filtros **Desde** y **Hasta** vacíos, comprobá que se vea la fecha de hoy como ayuda. Aplicá los filtros sin elegir una fecha y verificá que el listado siga sin restricciones por fecha. Elegí una fecha desde el calendario y limpiá el filtro para comprobar que la ayuda vuelva a aparecer.
+
 Prepará bases separadas para los recorridos que modifican datos y la demostración de tres meses.
 
 | Preparación | Casos |
