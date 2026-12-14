@@ -209,8 +209,13 @@ export async function runSecurityAction(service: PrismaSecurityService, actor: A
         const key = { idUsuario: person.idUsuario, idPermiso: perm.idPermiso }
         const grant = input.action === 'grantUserPermission'
         if (grant) await tx.usuarioPermiso.upsert({ where: { idUsuario_idPermiso: key }, create: key, update: {} })
-        else await tx.usuarioPermiso.deleteMany({ where: key })
-        if (!grant) await assertAdministratorExists(tx)
+        else {
+          if (!person.usuarioPermisos.some(({ idPermiso }) => idPermiso === key.idPermiso)) {
+            throw new HttpError(404, 'El usuario ya no tiene ese permiso directo. Actualizá el listado.', 'ASIGNACION_INEXISTENTE')
+          }
+          await tx.usuarioPermiso.delete({ where: { idUsuario_idPermiso: key } })
+          await assertAdministratorExists(tx)
+        }
         await audit(grant ? 'ASIGNAR_PERMISO_DIRECTO' : 'QUITAR_PERMISO_DIRECTO', 'Usuario', person.idUsuario, `${person.nombreUsuario}: ${perm.codigo}`)
         return null
       }
@@ -223,8 +228,13 @@ export async function runSecurityAction(service: PrismaSecurityService, actor: A
         const key = { idUsuario: person.idUsuario, idRol: current.idRol }
         const assign = input.action === 'assignRoleToUser'
         if (assign) await tx.usuarioRol.upsert({ where: { idUsuario_idRol: key }, create: key, update: {} })
-        else await tx.usuarioRol.deleteMany({ where: key })
-        if (!assign) await assertAdministratorExists(tx)
+        else {
+          if (!person.usuarioRoles.some(({ idRol }) => idRol === key.idRol)) {
+            throw new HttpError(404, 'El usuario ya no tiene ese rol asignado. Actualizá el listado.', 'ASIGNACION_INEXISTENTE')
+          }
+          await tx.usuarioRol.delete({ where: { idUsuario_idRol: key } })
+          await assertAdministratorExists(tx)
+        }
         await audit(assign ? 'ASIGNAR_ROL_USUARIO' : 'QUITAR_ROL_USUARIO', 'Usuario', person.idUsuario, `${person.nombreUsuario}: ${current.nombre}`)
         return null
       }

@@ -36,6 +36,7 @@ export default function UserPermissionsView({
   const selectedUserId = users.some((user) => user.id === userId) ? userId : users[0]?.id ?? 0
   const selectedRoleId = roles.some((role) => role.id === roleId) ? roleId : roles[0]?.id ?? 0
   const selectedPermission = permissions.find((permission) => permission.code === code)?.code ?? permissions[0]?.code
+  const permissionsByRole = new Map(roles.map((role) => [role.id, role.permissionCodes]))
   const { busy, message, error, perform } = useActionFeedback()
 
   function submitGrantRole(event: FormEvent<HTMLFormElement>) {
@@ -52,9 +53,9 @@ export default function UserPermissionsView({
     }
   }
 
-  function revokeRole(user: UserListItem, roleId: number) {
+  function revokeRole(user: UserListItem, role: UserListItem['roleAssignments'][number]) {
     if (user.roleAssignments.length <= 1 && !window.confirm(`¿Quitar el último rol asignado a ${user.name}?`)) return
-    void perform(() => onRevokeRole(user.id, roleId), 'Rol quitado al usuario.')
+    void perform(() => onRevokeRole(user.id, role.id), `Se quitó el rol ${role.name} de @${user.username}.`)
   }
 
   return (
@@ -133,7 +134,7 @@ export default function UserPermissionsView({
         <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
           <div>
             <h2 className="text-sm font-black uppercase tracking-wide text-slate-900">Acceso efectivo por usuario</h2>
-            <p className="mt-1 text-xs text-slate-500">Roles compuestos, permisos directos y módulos resultantes.</p>
+            <p className="mt-1 text-xs text-slate-500">Los permisos efectivos reúnen las asignaciones directas y los permisos de todos los roles del usuario.</p>
           </div>
         </div>
         <div className="overflow-auto">
@@ -144,6 +145,7 @@ export default function UserPermissionsView({
                 <th className="px-4 py-3">Módulos habilitados</th>
                 <th className="px-4 py-3">Roles asignados</th>
                 <th className="px-4 py-3">Permisos directos</th>
+                <th className="px-4 py-3">Herencia y acceso efectivo</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -160,17 +162,19 @@ export default function UserPermissionsView({
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex flex-wrap gap-2">
+                      {user.roleAssignments.length === 0 && <span className="text-xs text-slate-500">Sin roles</span>}
                       {user.roleAssignments.map((role) => (
                         <span className="inline-flex items-center gap-1" key={role.id}>
                           <Badge>{role.name}</Badge>
-                          <button
+                          {canManage && <button
+                            aria-label={`Quitar rol ${role.name} de @${user.username}`}
                             className="rounded border border-slate-300 px-1.5 py-0.5 text-xs font-bold text-slate-700 disabled:cursor-not-allowed disabled:opacity-40"
-                            disabled={!canManage || busy}
-                            onClick={() => revokeRole(user, role.id)}
+                            disabled={busy}
+                            onClick={() => revokeRole(user, role)}
                             type="button"
                           >
                             Quitar
-                          </button>
+                          </button>}
                         </span>
                       ))}
                     </div>
@@ -181,17 +185,24 @@ export default function UserPermissionsView({
                       {user.directPermissions.map((permissionCode) => (
                         <span className="inline-flex items-center gap-1" key={permissionCode}>
                           <Badge tone="info">{permissionCode}</Badge>
-                          <button
+                          {canManage && <button
+                            aria-label={`Quitar permiso directo ${permissionCode} de @${user.username}`}
                             className="rounded border border-slate-300 px-1.5 py-0.5 text-xs font-bold text-slate-700 disabled:cursor-not-allowed disabled:opacity-40"
-                            disabled={!canManage || busy}
-                            onClick={() => void perform(() => onRevokePermission(user.id, permissionCode), 'Permiso personalizado quitado.')}
+                            disabled={busy}
+                            onClick={() => void perform(() => onRevokePermission(user.id, permissionCode), `Se quitó la asignación directa de ${permissionCode} de @${user.username}.`)}
                             type="button"
                           >
                             Quitar
-                          </button>
+                          </button>}
                         </span>
                       ))}
                     </div>
+                  </td>
+                  <td className="px-4 py-3 align-top">
+                    <PermissionDetails label="Permisos heredados" codes={[
+                      ...new Set(user.roleAssignments.flatMap(({ id }) => permissionsByRole.get(id) ?? [])),
+                    ]} />
+                    <PermissionDetails label="Permisos efectivos" codes={user.effectivePermissions} />
                   </td>
                 </tr>
               ))}
@@ -200,6 +211,19 @@ export default function UserPermissionsView({
         </div>
       </section>
     </div>
+  )
+}
+
+function PermissionDetails({ label, codes }: { label: string; codes: PermissionCode[] }) {
+  return (
+    <details className="min-w-44 py-0.5">
+      <summary className="cursor-pointer text-xs font-semibold text-slate-700">{label} ({codes.length})</summary>
+      {codes.length ? (
+        <ul className="mt-1 space-y-1 text-xs text-slate-600">
+          {[...codes].sort().map((code) => <li key={code}>{code}</li>)}
+        </ul>
+      ) : <p className="mt-1 text-xs text-slate-500">Sin permisos</p>}
+    </details>
   )
 }
 
