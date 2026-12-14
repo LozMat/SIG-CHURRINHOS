@@ -1,7 +1,6 @@
-import type { PrismaClient } from '@prisma/client'
+import type { Prisma } from '@prisma/client'
 import { createSeedDatabase } from '../../data/seed'
 import { Permission, RoleComposite, type PermissionCode } from '../../domain/security'
-import { transact } from '../prisma'
 import { identitySchema } from './admin'
 import { DEFAULT_DATABASE_SECURITY_POLICY, containsLettersAndNumbers, hashPassword } from './credentials'
 
@@ -19,9 +18,9 @@ const accountingPermissions: [PermissionCode, string, string][] = [
   ['CON_BALANCES_VER', 'Consultar balances', 'Consultar balances contables y sus movimientos.'],
 ]
 
-export async function seedSecurity(db: PrismaClient, options: { demo: true }): Promise<Required<Accounts>>
-export async function seedSecurity(db: PrismaClient, options: SeedOptions): Promise<Accounts>
-export async function seedSecurity(db: PrismaClient, options: SeedOptions): Promise<Accounts> {
+export async function seedSecurity(tx: Prisma.TransactionClient, options: { demo: true }): Promise<Required<Accounts>>
+export async function seedSecurity(tx: Prisma.TransactionClient, options: SeedOptions): Promise<Accounts>
+export async function seedSecurity(tx: Prisma.TransactionClient, options: SeedOptions): Promise<Accounts> {
   const baseline = createSeedDatabase()
   const permissions = new Map(baseline.permissions.map((permission) => [permission.code, permission]))
   accountingPermissions.forEach(([code, name, description], index) => {
@@ -64,42 +63,40 @@ export async function seedSecurity(db: PrismaClient, options: SeedOptions): Prom
   ].map(async ({ name, alias, role }) => ({ name, alias, role, email: `${alias}@sig.local`, username: alias, passwordHash: await hashPassword(password) }))) : []
 
   // Las claves naturales conservan las credenciales y evitan duplicados en cargas sucesivas.
-  return transact(db, async (tx) => {
-    const permissionIds = new Map<PermissionCode, number>()
-    for (const permission of permissions.values()) {
-      const data = { codigo: permission.code, nombre: permission.name, modulo: permission.module, descripcion: permission.description }
-      const row = await tx.permiso.upsert({ where: { codigo: permission.code }, create: data, update: data })
-      permissionIds.set(permission.code, row.idPermiso)
-    }
-    const roleIds = new Map<string, number>()
-    const newRoles = new Set<string>()
-    for (const role of roles.values()) {
-      const existing = await tx.rol.findUnique({ where: { nombre: role.name } })
-      const row = existing ?? await tx.rol.create({ data: { nombre: role.name, descripcion: role.description } })
-      if (!existing) newRoles.add(role.name)
-      roleIds.set(role.name, row.idRol)
-    }
-    for (const role of roles.values()) {
-      if (!newRoles.has(role.name)) continue
-      const idRol = roleIds.get(role.name)!
-      const rolPermisos = role.getChildren().flatMap((node) => node instanceof Permission ? [{ idRol, idPermiso: permissionIds.get(node.code)! }] : [])
-      const rolHijos = role.getChildren().flatMap((node) => node instanceof RoleComposite ? [{ idRolPadre: idRol, idRolHijo: roleIds.get(node.name)! }] : [])
-      await tx.rolPermiso.createMany({ data: rolPermisos, skipDuplicates: true })
-      await tx.rolJerarquia.createMany({ data: rolHijos, skipDuplicates: true })
-    }
+  const permissionIds = new Map<PermissionCode, number>()
+  for (const permission of permissions.values()) {
+    const data = { codigo: permission.code, nombre: permission.name, modulo: permission.module, descripcion: permission.description }
+    const row = await tx.permiso.upsert({ where: { codigo: permission.code }, create: data, update: data })
+    permissionIds.set(permission.code, row.idPermiso)
+  }
+  const roleIds = new Map<string, number>()
+  const newRoles = new Set<string>()
+  for (const role of roles.values()) {
+    const existing = await tx.rol.findUnique({ where: { nombre: role.name } })
+    const row = existing ?? await tx.rol.create({ data: { nombre: role.name, descripcion: role.description } })
+    if (!existing) newRoles.add(role.name)
+    roleIds.set(role.name, row.idRol)
+  }
+  for (const role of roles.values()) {
+    if (!newRoles.has(role.name)) continue
+    const idRol = roleIds.get(role.name)!
+    const rolPermisos = role.getChildren().flatMap((node) => node instanceof Permission ? [{ idRol, idPermiso: permissionIds.get(node.code)! }] : [])
+    const rolHijos = role.getChildren().flatMap((node) => node instanceof RoleComposite ? [{ idRolPadre: idRol, idRolHijo: roleIds.get(node.name)! }] : [])
+    await tx.rolPermiso.createMany({ data: rolPermisos, skipDuplicates: true })
+    await tx.rolJerarquia.createMany({ data: rolHijos, skipDuplicates: true })
+  }
 
-    const ids: Partial<Accounts> = {}
-    for (const account of [...accounts, ...demoAccounts]) {
-      const person = await tx.usuario.upsert({ where: { email: account.email }, update: {}, create: {
-        nombre: account.name, nombreUsuario: account.username, email: account.email,
-        passwordHash: account.passwordHash, estado: 'ACTIVO', emailVerificadoEn: new Date(),
-      } })
-      if (!person.emailVerificadoEn || person.nombreUsuario !== account.username) throw new Error(`La cuenta ${account.email} ya existe y sus datos no coinciden con la configuración inicial.`)
-      const join = { idUsuario: person.idUsuario, idRol: roleIds.get(account.role)! }
-      await tx.usuarioRol.upsert({ where: { idUsuario_idRol: join }, create: join, update: {} })
-      ids[account.alias as keyof Accounts] = person.idUsuario
-    }
-    await tx.politicaSeguridad.upsert({ where: { id: 1 }, create: { id: 1 }, update: {} })
-    return { ...ids, admin: ids.admin! }
-  })
+  const ids: Partial<Accounts> = {}
+  for (const account of [...accounts, ...demoAccounts]) {
+    const person = await tx.usuario.upsert({ where: { email: account.email }, update: {}, create: {
+      nombre: account.name, nombreUsuario: account.username, email: account.email,
+      passwordHash: account.passwordHash, estado: 'ACTIVO', emailVerificadoEn: new Date(),
+    } })
+    if (!person.emailVerificadoEn || person.nombreUsuario !== account.username) throw new Error(`La cuenta ${account.email} ya existe y sus datos no coinciden con la configuración inicial.`)
+    const join = { idUsuario: person.idUsuario, idRol: roleIds.get(account.role)! }
+    await tx.usuarioRol.upsert({ where: { idUsuario_idRol: join }, create: join, update: {} })
+    ids[account.alias as keyof Accounts] = person.idUsuario
+  }
+  await tx.politicaSeguridad.upsert({ where: { id: 1 }, create: { id: 1 }, update: {} })
+  return { ...ids, admin: ids.admin! }
 }
