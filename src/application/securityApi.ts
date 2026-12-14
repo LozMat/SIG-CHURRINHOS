@@ -23,6 +23,13 @@ export type AuthLink = { mode: (typeof authLinkModes)[number]; token: string }
 export type AccountIdentity = { name: string; email: string; username: string }
 export type PasswordInput = { password: string; passwordConfirmation: string }
 export type RoleInput = { name: string; description: string; permissionCodes: PermissionCode[]; childRoleIds: number[] }
+export type UpdateUserAccessInput = {
+  userId: number
+  roleIds: number[]
+  permissionCodes: PermissionCode[]
+  expectedRoleIds: number[]
+  expectedPermissionCodes: PermissionCode[]
+}
 
 type SerializedAuditEvent = Omit<SecurityAuditEvent, 'occurredAt'> & { occurredAt: string }
 
@@ -157,5 +164,6 @@ export type SecurityAction =
   | { action: 'deleteRole'; roleId: number }
   | { action: 'assignRoleToUser' | 'revokeRoleFromUser'; userId: number; roleId: number }
   | { action: 'grantUserPermission' | 'revokeUserPermission'; userId: number; permissionCode: PermissionCode }
+  | ({ action: 'updateUserAccess' } & UpdateUserAccessInput)
   | { action: 'updateSecurityPolicy'; policy: SecurityPolicy }
   | { action: 'revokeSession'; sessionId: number }

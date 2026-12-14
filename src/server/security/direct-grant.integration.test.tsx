@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it } from 'vitest'
 import { toDomainUser } from '../../application/securityApi'
 import type { RoleSummary } from '../../application/services'
+import UserAccessEditor from '../../components/seguridad/UserAccessEditor'
 import UserPermissionsView from '../../components/seguridad/UserPermissionsView'
 import { moduleCatalog } from '../../config/modules'
 import { Permission, type PermissionCode, type SecurityModule } from '../../domain/security'
@@ -51,15 +52,17 @@ it.skipIf(!securityTestDatabaseUrl)('el administrador y un operador delegado asi
     const { users, roles, permissions } = await overview.json() as { users: PublicUser[]; roles: RoleSummary[];
       permissions: { id: number; code: PermissionCode; name: string; module: SecurityModule; description: string }[] }
     const ignore = async () => {}
+    const catalog = permissions.map(({ id, code, name, module, description }) => new Permission(id, code, name, module, description))
     const view = renderToStaticMarkup(<UserPermissionsView users={users} roles={roles} modules={moduleCatalog} canManage
-      permissions={permissions.map((permission) => new Permission(permission.id, permission.code, permission.name, permission.module, permission.description))}
-      currentUser={toDomainUser(effectiveOperator)} onGrantRole={ignore} onRevokeRole={ignore}
-      onGrantPermission={ignore} onRevokePermission={ignore} />)
-    expect(view).toContain('<option value="0" disabled="" selected="">Elegí un usuario</option>')
-    const permissionSelector = /<select[^>]+id="custom-permission-code"[\s\S]*?<\/select>/.exec(view)?.[0]
-    expect(permissionSelector).toContain('value="PRD_LOTES_VER"')
-    expect(permissionSelector).toContain('value="STK_ITEMS_VER"')
-    expect(permissionSelector).not.toContain('value="CON_BALANCES_VER"')
+      permissions={catalog} currentUser={toDomainUser(effectiveOperator)} onSaveAccess={ignore} />)
+    expect(view).toContain(`aria-label="Editar accesos de @${target.username}"`)
+    expect(view).not.toContain('aria-label="Editar accesos de @admin"')
+    const editor = renderToStaticMarkup(<UserAccessEditor user={users.find(({ id }) => id === target.id)!}
+      roles={roles} permissions={catalog} actorPermissions={new Set(effectiveOperator.effectivePermissions)} onCancel={ignore} onSave={ignore} />)
+    expect(editor).toContain('value="PRD_LOTES_VER"')
+    expect(editor).toContain('value="STK_ITEMS_VER"')
+    expect(editor).not.toContain('value="CON_BALANCES_VER"')
+    expect(editor).toContain('Revisar cambios')
 
     const deniedPermission = await grant(operatorCookie, target.id, 'CON_BALANCES_VER')
     expect(deniedPermission.status).toBe(403)

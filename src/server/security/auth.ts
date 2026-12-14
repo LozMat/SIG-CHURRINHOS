@@ -1,7 +1,7 @@
 import type { Prisma, PrismaClient, TipoTokenUsuario, Usuario } from '@prisma/client'
 import type { Request } from 'express'
 import type { SecurityPolicy } from '../../application/securityPolicy'
-import type { PermissionCode } from '../../domain/security'
+import type { PermissionCode, RoleComposite } from '../../domain/security'
 import { HttpError } from '../http'
 import { transact } from '../prisma'
 import { writeAudit } from './audit'
@@ -58,19 +58,29 @@ function sessionToken(req: Request) {
   return token && /^[A-Za-z0-9_-]{43}$/.test(token) ? token : null
 }
 
+async function actorFromSession(db: Pick<PrismaClient, 'sesion' | 'rol'>, where: Prisma.SesionWhereUniqueInput, ip: string,
+  roleCatalog?: Map<number, RoleComposite>): Promise<Actor | null> {
+  const now = new Date()
+  const session = await db.sesion.findUnique({ where, include: { usuario: { include: userRelations } } })
+  if (!session?.activa || session.fechaExpiracion <= now || !session.usuario.emailVerificadoEn) return null
+  const user = toDomainUser(session.usuario, roleCatalog ?? (await loadRoles(db)).roles)
+  if (!user.isActive(now)) return null
+  return { id: session.idUsuario, user: toPublicUser(session.usuario, user), sessionId: session.idSesion, ip }
+}
+
+export async function requireCurrentActor(tx: Prisma.TransactionClient, actor: Actor, roles: Map<number, RoleComposite>) {
+  const current = await actorFromSession(tx, { idSesion: actor.sessionId }, actor.ip, roles)
+  if (current?.id !== actor.id) throw new HttpError(401, 'Iniciá sesión para continuar.', 'SESION_REQUERIDA')
+  return current
+}
+
 export class PrismaSecurityService {
   constructor(public readonly db: PrismaClient, private readonly mailer: AccountMailer) {}
 
   async getActor(req: Request): Promise<Actor | null> {
     const token = sessionToken(req)
     if (!token) return null
-    const now = new Date()
-    const session = await this.db.sesion.findUnique({ where: { tokenHash: hashToken(token) }, include: { usuario: { include: userRelations } } })
-    if (!session?.activa || session.fechaExpiracion <= now || !session.usuario.emailVerificadoEn) return null
-    const { roles } = await loadRoles(this.db)
-    const user = toDomainUser(session.usuario, roles)
-    if (!user.isActive(now)) return null
-    return { id: session.idUsuario, user: toPublicUser(session.usuario, user), sessionId: session.idSesion, ip: getRequestIp(req) }
+    return actorFromSession(this.db, { tokenHash: hashToken(token) }, getRequestIp(req))
   }
 
   async requireActor(req: Request, ...codes: PermissionCode[]): Promise<Actor> {

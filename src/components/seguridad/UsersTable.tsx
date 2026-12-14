@@ -1,8 +1,9 @@
-import { useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useState, type FormEvent } from 'react'
 import type { AccountIdentity, SecurityUser } from '../../application/securityApi'
 import type { UserStatus } from '../../domain/security'
 import { formatDate } from '../../lib/format'
 import Badge from '../ui/Badge'
+import AccountDialog from './AccountDialog'
 import { AccountField, AccountIdentityFields, FormNotice, accountButton, readIdentity, secondaryButton } from './AccountFields'
 import { useActionFeedback } from './useActionFeedback'
 
@@ -69,7 +70,7 @@ export default function UsersTable({ users, currentUserId, canManage, onInviteUs
     <div className="space-y-4">
       {!dialogOpen && message && <div className="sticky top-0 z-10"><FormNotice message={message} error={error} /></div>}
       {dialogOpen && (
-        <UserDialog title={[actionText[action.kind].title, account?.name].filter(Boolean).join(' ')} busy={busy} onCancel={() => openAction(null)}>
+        <AccountDialog title={[actionText[action.kind].title, account?.name].filter(Boolean).join(' ')} busy={busy} onCancel={() => openAction(null)}>
           <form className="space-y-4" onSubmit={submit} aria-busy={busy}>
             <FormNotice message={message} error={error} />
             <fieldset className="space-y-4" disabled={busy}>
@@ -86,7 +87,7 @@ export default function UsersTable({ users, currentUserId, canManage, onInviteUs
               </div>
             </fieldset>
           </form>
-        </UserDialog>
+        </AccountDialog>
       )}
       <section className="rounded-lg border border-slate-200 bg-white">
         <div className="flex flex-wrap items-end justify-between gap-4 border-b border-slate-200 px-4 py-3">
@@ -167,23 +168,5 @@ export default function UsersTable({ users, currentUserId, canManage, onInviteUs
         </div>
       </section>
     </div>
-  )
-}
-
-function UserDialog({ title, busy, onCancel, children }: { title: string; busy: boolean; onCancel: () => void; children: ReactNode }) {
-  const dialog = useRef<HTMLDialogElement>(null)
-  const titleId = useId()
-  useLayoutEffect(() => {
-    const element = dialog.current
-    element?.showModal()
-    return () => element?.close()
-  }, [])
-
-  return (
-    <dialog ref={dialog} aria-labelledby={titleId} className="m-auto w-[min(32rem,calc(100vw-2rem))] max-h-[90dvh] overflow-auto rounded-lg border border-slate-200 bg-white p-5 text-slate-900 shadow-lg backdrop:bg-slate-950/60"
-      onCancel={(event) => { event.preventDefault(); if (!busy) onCancel() }}>
-      <h2 className="mb-4 text-lg font-bold" id={titleId}>{title}</h2>
-      {children}
-    </dialog>
   )
 }

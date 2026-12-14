@@ -1,10 +1,10 @@
 import type { Prisma } from '@prisma/client'
 import { z } from 'zod'
-import type { PermissionCode } from '../../domain/security'
+import type { PermissionCode, RoleComposite } from '../../domain/security'
 import { HttpError } from '../http'
 import { transact } from '../prisma'
 import { writeAudit } from './audit'
-import { closeUserSessions, createEmailToken, ensureUniqueIdentity, hasInvitation, readSecurityPolicy, type Actor, type PrismaSecurityService } from './auth'
+import { closeUserSessions, createEmailToken, ensureUniqueIdentity, hasInvitation, readSecurityPolicy, requireCurrentActor, type Actor, type PrismaSecurityService } from './auth'
 import { generateToken, hashPassword } from './credentials'
 import { loadRoles, roleRelations, toDomainUser, toPermission, toPublicRole, toPublicUser, userRelations } from './model'
 
@@ -36,6 +36,8 @@ export const securityActionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('revokeRoleFromUser'), userId: id, roleId: id }),
   z.object({ action: z.literal('grantUserPermission'), userId: id, permissionCode: permission }),
   z.object({ action: z.literal('revokeUserPermission'), userId: id, permissionCode: permission }),
+  z.object({ action: z.literal('updateUserAccess'), userId: id, roleIds: z.array(id), permissionCodes: z.array(permission),
+    expectedRoleIds: z.array(id), expectedPermissionCodes: z.array(permission) }),
   z.object({ action: z.literal('updateSecurityPolicy'), policy }),
   z.object({ action: z.literal('revokeSession'), sessionId: id }),
 ])
@@ -52,6 +54,7 @@ export const securityActionPermission = {
   revokeRoleFromUser: 'SEG_USUARIOS_GESTIONAR',
   grantUserPermission: 'SEG_USUARIOS_GESTIONAR',
   revokeUserPermission: 'SEG_USUARIOS_GESTIONAR',
+  updateUserAccess: 'SEG_USUARIOS_GESTIONAR',
   updateSecurityPolicy: 'SEG_USUARIOS_GESTIONAR',
   revokeSession: 'SEG_USUARIOS_GESTIONAR',
 } satisfies Record<z.infer<typeof securityActionSchema>['action'], PermissionCode>
@@ -220,6 +223,10 @@ export async function runSecurityAction(service: PrismaSecurityService, actor: A
         await audit(grant ? 'ASIGNAR_PERMISO_DIRECTO' : 'QUITAR_PERMISO_DIRECTO', 'Usuario', person.idUsuario, `${person.nombreUsuario}: ${perm.codigo}`)
         return null
       }
+      case 'updateUserAccess': {
+        await updateUserAccess(tx, actor, input, (action, detail) => audit(action, 'Usuario', input.userId, detail))
+        return null
+      }
       case 'assignRoleToUser':
       case 'revokeRoleFromUser': {
         const person = await getUser(tx, input.userId)
@@ -285,19 +292,72 @@ function assertAssignable(actor: Actor, codes: string[], message?: string) {
   if (codes.some((code) => !actor.user.effectivePermissions.includes(code as PermissionCode))) throw denied(message)
 }
 
-async function assertCanAdministerUser(tx: Prisma.TransactionClient, user: Awaited<ReturnType<typeof getUser>>, actor: Actor) {
+async function assertCanAdministerUser(tx: Prisma.TransactionClient, user: Awaited<ReturnType<typeof getUser>>, actor: Actor,
+  catalog?: Map<number, RoleComposite>) {
   if (user.idUsuario === actor.id) return
-  const { roles } = await loadRoles(tx)
+  const roles = catalog ?? (await loadRoles(tx)).roles
   assertAssignable(actor, toDomainUser(user, roles).accessTree().collectPermissions().map(({ code }) => code),
     'Para administrar esta cuenta, la tuya debe abarcar todos sus permisos efectivos.')
 }
 
 async function assertCanAdministerRole(tx: Prisma.TransactionClient, roleId: number, actor: Actor) {
   const { roles } = await loadRoles(tx)
+  assertRoleAssignable(roles, roleId, actor)
+}
+
+function assertRoleAssignable(roles: Map<number, RoleComposite>, roleId: number, actor: Actor) {
   const role = roles.get(roleId)
   if (!role) throw new HttpError(404, 'No encontramos el rol.', 'ROL_INEXISTENTE')
   assertAssignable(actor, role.collectPermissions().map(({ code }) => code),
     `Para administrar el rol ${role.name}, tu cuenta debe abarcar todos sus permisos efectivos.`)
+  return role
+}
+
+function changesTo<T>(current: Iterable<T>, selected: T[]) {
+  const before = new Set(current)
+  const after = new Set(selected)
+  return { added: [...after].filter((item) => !before.has(item)), removed: [...before].filter((item) => !after.has(item)) }
+}
+
+async function updateUserAccess(tx: Prisma.TransactionClient, actor: Actor, input: Extract<SecurityAction, { action: 'updateUserAccess' }>,
+  audit: (action: string, detail: string) => Promise<unknown>) {
+  const { roles } = await loadRoles(tx)
+  const currentActor = await requireCurrentActor(tx, actor, roles)
+  if (!can(currentActor, securityActionPermission[input.action])) throw denied()
+  const person = await getUser(tx, input.userId)
+  await assertCanAdministerUser(tx, person, currentActor, roles)
+
+  // La vista enumera roles activos. Un vínculo inactivo queda fuera del editor y conserva su identidad.
+  const currentRoles = person.usuarioRoles.map(({ idRol }) => idRol).filter((idRol) => roles.has(idRol))
+  const currentPermissions = new Map(person.usuarioPermisos.map(({ permiso }) => [permiso.codigo, permiso.idPermiso]))
+  const expectedRoles = changesTo(currentRoles, input.expectedRoleIds)
+  const expectedPermissions = changesTo(currentPermissions.keys(), input.expectedPermissionCodes)
+  if (expectedRoles.added.length || expectedRoles.removed.length || expectedPermissions.added.length || expectedPermissions.removed.length) {
+    throw new HttpError(409, 'Las asignaciones cambiaron mientras las editabas. Actualizá el listado y volvé a abrir el editor.', 'ACCESO_DESACTUALIZADO')
+  }
+
+  const roleChanges = changesTo(currentRoles, input.roleIds)
+  const permissions = changesTo(currentPermissions.keys(), input.permissionCodes)
+  const addedRoles = roleChanges.added.map((idRol) => assertRoleAssignable(roles, idRol, currentActor))
+  const removedRoles = roleChanges.removed.map((idRol) => assertRoleAssignable(roles, idRol, currentActor))
+  const addedPermissions = permissions.added.length
+    ? await tx.permiso.findMany({ where: { codigo: { in: permissions.added } }, select: { idPermiso: true, codigo: true } }) : []
+  if (addedPermissions.length !== permissions.added.length) throw new HttpError(404, 'No encontramos uno de los permisos seleccionados.', 'PERMISO_INEXISTENTE')
+  for (const code of [...permissions.added, ...permissions.removed]) {
+    assertAssignable(currentActor, [code], `Para administrar ${code}, tu cuenta también debe tener ese permiso.`)
+  }
+
+  const idUsuario = person.idUsuario
+  if (addedRoles.length) await tx.usuarioRol.createMany({ data: addedRoles.map(({ id: idRol }) => ({ idUsuario, idRol })), skipDuplicates: true })
+  if (removedRoles.length) await tx.usuarioRol.deleteMany({ where: { idUsuario, idRol: { in: roleChanges.removed } } })
+  if (addedPermissions.length) await tx.usuarioPermiso.createMany({ data: addedPermissions.map(({ idPermiso }) => ({ idUsuario, idPermiso })), skipDuplicates: true })
+  if (permissions.removed.length) await tx.usuarioPermiso.deleteMany({ where: { idUsuario, idPermiso: { in: permissions.removed.map((code) => currentPermissions.get(code)!) } } })
+  if (removedRoles.length || permissions.removed.length) await assertAdministratorExists(tx)
+
+  for (const role of addedRoles) await audit('ASIGNAR_ROL_USUARIO', `${person.nombreUsuario}: ${role.name}`)
+  for (const role of removedRoles) await audit('QUITAR_ROL_USUARIO', `${person.nombreUsuario}: ${role.name}`)
+  for (const code of permissions.added) await audit('ASIGNAR_PERMISO_DIRECTO', `${person.nombreUsuario}: ${code}`)
+  for (const code of permissions.removed) await audit('QUITAR_PERMISO_DIRECTO', `${person.nombreUsuario}: ${code}`)
 }
 
 // Mantiene al menos un administrador verificado después de modificar los accesos.

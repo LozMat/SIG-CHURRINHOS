@@ -106,10 +106,7 @@ export default function SeguridadModule({ currentUser, onDataChange, revision = 
           canManage={canManageUsers}
           currentUser={currentUser}
           modules={moduleCatalog}
-          onGrantRole={(userId, roleId) => mutate({ action: 'assignRoleToUser', userId, roleId })}
-          onGrantPermission={(userId, permissionCode) => mutate({ action: 'grantUserPermission', userId, permissionCode })}
-          onRevokeRole={(userId, roleId) => mutate({ action: 'revokeRoleFromUser', userId, roleId })}
-          onRevokePermission={(userId, permissionCode) => mutate({ action: 'revokeUserPermission', userId, permissionCode })}
+          onSaveAccess={(input) => mutate({ action: 'updateUserAccess', ...input })}
           permissions={data.permissions}
           roles={data.roles}
           users={data.users}
