@@ -7,6 +7,7 @@ import { numberFormatter } from '../../lib/format'
 import { FormNotice } from '../seguridad/AccountFields'
 import { useActionFeedback } from '../seguridad/useActionFeedback'
 import { Field, PaymentSelect, Select, card, inputClass, operationLabels, optionalNumber, optionalString, primary, secondary } from './AccountingControls'
+import OperationQuantityField from './OperationQuantityField'
 
 type DraftLine = { key: number; itemId: string; concept: string; quantity: string; price: string; extras: string }
 
@@ -112,7 +113,7 @@ export default function OperationForm({ type, catalog, operations, onSave, onClo
                       {items.map(({ id, name, code }) => <option key={id} value={id}>{name} · {code}</option>)}
                     </Select>
                     {!isSale && <Field label="Concepto" required={!line.itemId} value={line.concept} maxLength={200} onChange={(event) => patchLine(line.key, { concept: event.target.value })} />}
-                    <Field label={`Cantidad${item ? ` (${item.unit})` : ''}`} type="number" min="0.001" step="0.001" required value={line.quantity} onChange={(event) => patchLine(line.key, { quantity: event.target.value })} />
+                    <OperationQuantityField unit={item?.unit} value={line.quantity} onChange={(quantity) => patchLine(line.key, { quantity })} />
                     <Field label="Precio unitario" type="number" min="0" step="0.01" required value={line.price} onChange={(event) => patchLine(line.key, { price: event.target.value })} />
                     {!isSale && <Field label="Impuestos y gastos asociados" type="number" min="0" step="0.01" value={line.extras} onChange={(event) => patchLine(line.key, { extras: event.target.value })} />}
                   </div>

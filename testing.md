@@ -154,6 +154,8 @@ Como `admin` o `contable`, usá **Contabilidad → Operaciones**. Elegí un mes 
 
 Prepará dos artículos distintos de los usados en Producción. La materia prima `QA01-COM` empieza en 0 kg. El producto `QA01-VTA` empieza con una carga inicial de 5 kg. Usá referencias distintas por caso, por ejemplo `QA01-COMPRA`, `QA01-VENTA`, `QA01-INGRESO` y `QA01-EGRESO`. El historial de stock registra el momento de confirmación aunque la operación tenga una fecha contable anterior. Para conciliar ambos, buscá por código o referencia.
 
+En los formularios de compra y venta, elegí un artículo en kg y escribí `1,125` en Cantidad. Probá las flechas con el mouse y con el teclado. La cantidad sube a `2,125` y vuelve a `1,125` al bajar. Podés seguir escribiendo valores como `0,125` kg.
+
 | Caso | Pasos | Resultado esperado |
 | --- | --- | --- |
 | CON-01 · Compra mixta · CU-CON-01, PT-CON-01 | **Nueva compra**, condición Crédito. Agregá 2 kg de materia prima a ARS 20 por kg, ARS 5 de adicionales y otra línea de servicio sin artículo, 1 × ARS 15 con concepto. Pagá ARS 20 al confirmar con Tarjeta. Abrí la compra, elegí **Registrar pago**, indicá ARS 40, la fecha de M acordada para la prueba y Efectivo, y pulsá **Confirmar pago**. Desde el detalle abrí **Ver movimientos de esta operación**. | La compra de ARS 60 ingresa 2 kg al confirmarse. Antes del segundo pago, caja registra ARS 20 y queda un pendiente de ARS 40. Después, la consulta de esa compra muestra dos egresos, por ARS 20 y ARS 40, con sus respectivos medios. El filtro Efectivo devuelve solo el segundo pago y el stock se mantiene en 2 kg. |
