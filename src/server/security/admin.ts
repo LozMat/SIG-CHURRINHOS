@@ -4,7 +4,7 @@ import type { PermissionCode } from '../../domain/security'
 import { HttpError } from '../http'
 import { transact } from '../prisma'
 import { writeAudit } from './audit'
-import { closeUserSessions, createEmailToken, ensureUniqueIdentity, readSecurityPolicy, type Actor, type PrismaSecurityService } from './auth'
+import { closeUserSessions, createEmailToken, ensureUniqueIdentity, hasInvitation, readSecurityPolicy, type Actor, type PrismaSecurityService } from './auth'
 import { generateToken, hashPassword } from './credentials'
 import { loadRoles, roleRelations, toDomainUser, toPermission, toPublicRole, toPublicUser, userRelations } from './model'
 
@@ -146,8 +146,8 @@ export async function runSecurityAction(service: PrismaSecurityService, actor: A
         ].filter(Boolean).join(' · ')
         await audit('ACTUALIZAR_USUARIO', 'Usuario', person.idUsuario, changes || 'Datos de perfil sin diferencias.')
         if (!emailChanged || updated.estado === 'INACTIVO') return null
-        const kind = 'VERIFICAR_EMAIL' as const
-        return { user: updated, kind, token: await createEmailToken(tx, updated.idUsuario, kind) }
+        const kind = !person.emailVerificadoEn && await hasInvitation(tx, person.idUsuario) ? 'INVITAR_USUARIO' : 'VERIFICAR_EMAIL'
+        return { user: updated, kind, token: await createEmailToken(tx, updated.idUsuario, kind) } as const
       }
       case 'setUserActive': {
         if (!input.active && !input.reason) throw new HttpError(400, 'Ingresá el motivo de la desactivación.', 'MOTIVO_REQUERIDO')
@@ -175,10 +175,11 @@ export async function runSecurityAction(service: PrismaSecurityService, actor: A
         const user = await tx.usuario.update({ where: { idUsuario: person.idUsuario }, data: { passwordHash: replacementHash } })
         await closeUserSessions(tx, person.idUsuario, now)
         await tx.tokenUsuario.updateMany({ where: { idUsuario: person.idUsuario, usadoEn: null }, data: { usadoEn: now } })
-        const kind = 'RESTABLECER_PASSWORD' as const
+        const pendingInvitation = !person.emailVerificadoEn && await hasInvitation(tx, person.idUsuario)
+        const kind = pendingInvitation ? 'INVITAR_USUARIO' : 'RESTABLECER_PASSWORD_ADMIN'
         const token = await createEmailToken(tx, person.idUsuario, kind)
-        await audit('RESTABLECER_PASSWORD_ADMIN', 'Usuario', person.idUsuario, `${person.nombreUsuario}. Credenciales y sesiones anteriores revocadas.`)
-        return { user, kind, token }
+        await audit(pendingInvitation ? 'REENVIAR_INVITACION' : 'RESTABLECER_PASSWORD_ADMIN', 'Usuario', person.idUsuario, `${person.nombreUsuario}. Credenciales y sesiones anteriores revocadas.`)
+        return { user, kind, token } as const
       }
       case 'createRole':
       case 'updateRole': {

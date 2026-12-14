@@ -6,15 +6,19 @@ import { HttpError } from '../http'
 import { transact } from '../prisma'
 import { writeAudit } from './audit'
 import { DEFAULT_DATABASE_SECURITY_POLICY, containsLettersAndNumbers, generateToken, hashPassword, hashToken, verifyPassword } from './credentials'
-import type { AccountMailer } from './mail'
+import { tokenValidityMinutes, type AccountMailer } from './mail'
 import { loadRoles, toDomainUser, toPublicUser, userRelations, type PublicUser } from './model'
 
 export const sessionCookie = 'sig_session'
 const invalidCredentials = () => new HttpError(401, 'Usuario o contraseña inválidos.', 'CREDENCIALES_INVALIDAS')
-const invalidToken = () => new HttpError(400, 'El enlace venció o ya fue utilizado. Solicitá un enlace nuevo.', 'TOKEN_INVALIDO')
+const invalidToken = (type: TipoTokenUsuario) => new HttpError(400, type === 'INVITAR_USUARIO'
+  ? 'La invitación venció o ya fue utilizada. Si todavía no tenés acceso, pedile al administrador que la reenvíe.'
+  : 'El enlace venció o ya fue utilizado. Solicitá un enlace nuevo.', 'TOKEN_INVALIDO')
 const permissionModules: Record<string, string> = { SEG: 'SEGURIDAD', CON: 'CONTABILIDAD', PRD: 'PRODUCCION', STK: 'STOCK' }
 type Identity = { name: string; email: string; username: string }
 type PasswordInput = { password: string; passwordConfirmation: string }
+type PublicTokenKind = 'VERIFICAR_EMAIL' | 'RESTABLECER_PASSWORD'
+export type PasswordTokenKind = Exclude<TipoTokenUsuario, 'VERIFICAR_EMAIL'>
 
 export type Actor = { id: bigint; user: PublicUser; sessionId: bigint; ip: string }
 
@@ -144,7 +148,7 @@ export class PrismaSecurityService {
   }
 
   async invite(input: Identity, actor: Actor) {
-    await this.createAccount(input, await hashPassword(generateToken()), 'RESTABLECER_PASSWORD', actor.ip, actor.id)
+    await this.createAccount(input, await hashPassword(generateToken()), 'INVITAR_USUARIO', actor.ip, actor.id)
   }
 
   private async createAccount(input: Identity, passwordHash: string, kind: TipoTokenUsuario, ip: string, actorId?: bigint) {
@@ -162,13 +166,15 @@ export class PrismaSecurityService {
     await this.sendToken(user, kind, token, ip)
   }
 
-  async requestEmail(email: string, kind: TipoTokenUsuario, ip: string) {
+  async requestEmail(email: string, kind: PublicTokenKind, ip: string) {
     const token = generateToken()
     const user = await transact(this.db, async (tx) => {
       const row = await tx.usuario.findUnique({ where: { email } })
-      if (!row || row.estado === 'INACTIVO' || (kind === 'VERIFICAR_EMAIL' && row.emailVerificadoEn)) return null
+      if (!row || row.estado === 'INACTIVO') return null
+      if (kind === 'RESTABLECER_PASSWORD' && !row.emailVerificadoEn) return null
+      if (kind === 'VERIFICAR_EMAIL' && (row.emailVerificadoEn || await hasInvitation(tx, row.idUsuario))) return null
       const recent = await tx.tokenUsuario.findFirst({
-        where: { idUsuario: row.idUsuario, tipo: kind, creadoEn: { gt: new Date(Date.now() - 60_000) } },
+        where: { idUsuario: row.idUsuario, tipo: kind, usadoEn: null, creadoEn: { gt: new Date(Date.now() - 60_000) } },
       })
       if (recent) return null
       await createEmailToken(tx, row.idUsuario, kind, token)
@@ -183,10 +189,10 @@ export class PrismaSecurityService {
 
   async sendToken(user: Usuario, kind: TipoTokenUsuario, token: string, ip: string, reportError = true) {
     try {
-      await this.mailer(user.email, kind, token)
+      await this.mailer({ email: user.email, name: user.nombre, kind, token })
     } catch (error) {
       await this.db.$transaction([
-        this.db.tokenUsuario.deleteMany({ where: { tokenHash: hashToken(token), usadoEn: null } }),
+        this.db.tokenUsuario.updateMany({ where: { tokenHash: hashToken(token), usadoEn: null }, data: { usadoEn: new Date() } }),
         writeAudit(this.db, {
           actorId: user.idUsuario, module: 'SEGURIDAD', action: 'ENVIAR_CORREO', entity: 'Usuario',
           entityId: user.idUsuario, result: 'ERROR', detail: `Falló el envío del correo de ${kind}.`, ip,
@@ -205,18 +211,20 @@ export class PrismaSecurityService {
     })
   }
 
-  async resetPassword(token: string, input: PasswordInput, ip: string) {
+  async setPasswordFromLink(token: string, input: PasswordInput, kind: PasswordTokenKind, ip: string) {
     validatePassword(input, await readSecurityPolicy(this.db))
     const passwordHash = await hashPassword(input.password)
     const now = new Date()
     await transact(this.db, async (tx) => {
-      const record = await consumeEmailToken(tx, token, 'RESTABLECER_PASSWORD')
+      const record = await consumeEmailToken(tx, token, kind)
       await tx.usuario.update({ where: { idUsuario: record.idUsuario }, data: {
         passwordHash, emailVerificadoEn: record.usuario.emailVerificadoEn ?? now, estado: 'ACTIVO', intentosFallidos: 0, bloqueadoHasta: null,
       } })
       await tx.tokenUsuario.updateMany({ where: { idUsuario: record.idUsuario, usadoEn: null }, data: { usadoEn: now } })
       await closeUserSessions(tx, record.idUsuario, now)
-      await writeAudit(tx, { actorId: record.idUsuario, module: 'SEGURIDAD', action: 'RESTABLECER_PASSWORD', entity: 'Usuario', entityId: record.idUsuario, ip })
+      await writeAudit(tx, { actorId: record.idUsuario, module: 'SEGURIDAD',
+        action: kind === 'INVITAR_USUARIO' ? 'ACEPTAR_INVITACION' : kind === 'RESTABLECER_PASSWORD_ADMIN' ? 'CONFIRMAR_RESTABLECIMIENTO_ADMIN' : 'RESTABLECER_PASSWORD',
+        entity: 'Usuario', entityId: record.idUsuario, ip })
     })
   }
 
@@ -252,9 +260,15 @@ function userRuntime(user: ReturnType<typeof toDomainUser>) {
 }
 
 export async function createEmailToken(tx: Prisma.TransactionClient, idUsuario: bigint, tipo: TipoTokenUsuario, token = generateToken()) {
-  const hours = tipo === 'VERIFICAR_EMAIL' ? 24 : 0.5
-  await tx.tokenUsuario.create({ data: { idUsuario, tipo, tokenHash: hashToken(token), expiraEn: new Date(Date.now() + hours * 3_600_000) } })
+  await tx.tokenUsuario.create({ data: { idUsuario, tipo, tokenHash: hashToken(token), expiraEn: new Date(Date.now() + tokenValidityMinutes[tipo] * 60_000) } })
   return token
+}
+
+export async function hasInvitation(tx: Prisma.TransactionClient, idUsuario: bigint) {
+  const invitation = await tx.tokenUsuario.findFirst({ where: { idUsuario, tipo: 'INVITAR_USUARIO' }, select: { idToken: true } })
+  if (!invitation) return false
+  const accepted = await tx.eventoAuditoria.findFirst({ where: { idUsuario, accion: 'ACEPTAR_INVITACION', resultado: 'OK' }, select: { idEvento: true } })
+  return !accepted
 }
 
 export async function ensureUniqueIdentity(tx: Prisma.TransactionClient, identity: Identity, excludedId?: bigint) {
@@ -270,10 +284,10 @@ export async function ensureUniqueIdentity(tx: Prisma.TransactionClient, identit
 async function consumeEmailToken(tx: Prisma.TransactionClient, token: string, type: TipoTokenUsuario) {
   const now = new Date()
   const record = await tx.tokenUsuario.findUnique({ where: { tokenHash: hashToken(token) }, include: { usuario: true } })
-  if (!record || record.tipo !== type || record.usadoEn || record.expiraEn <= now || record.usuario.estado === 'INACTIVO') throw invalidToken()
+  if (!record || record.tipo !== type || record.usadoEn || record.expiraEn <= now || record.usuario.estado === 'INACTIVO') throw invalidToken(type)
   // Marcar el enlace y los anteriores en la misma transacción evita aceptar reintentos simultáneos.
   const result = await tx.tokenUsuario.updateMany({ where: { idToken: record.idToken, usadoEn: null }, data: { usadoEn: now } })
-  if (!result.count) throw invalidToken()
+  if (!result.count) throw invalidToken(type)
   await tx.tokenUsuario.updateMany({ where: { idUsuario: record.idUsuario, tipo: type, usadoEn: null }, data: { usadoEn: now } })
   return record
 }

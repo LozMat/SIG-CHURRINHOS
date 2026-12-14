@@ -27,7 +27,9 @@ const copy: Record<Mode, { title: string; action: string }> = {
   forgot: { title: 'Recuperar contraseña', action: 'Enviar enlace' },
   resend: { title: 'Verificar mi correo', action: 'Reenviar enlace' },
   'verify-email': { title: 'Confirmá tu correo', action: 'Verificar correo' },
-  'reset-password': { title: 'Elegí una contraseña', action: 'Guardar contraseña' },
+  'accept-invitation': { title: 'Aceptá tu invitación', action: 'Aceptar invitación' },
+  'reset-password': { title: 'Recuperá tu contraseña', action: 'Guardar contraseña' },
+  'reset-admin-password': { title: 'Restablecimiento administrativo', action: 'Guardar contraseña' },
 }
 
 export default function LoginScreen({ onLogin, authLink, onReturn }: LoginScreenProps) {
@@ -35,6 +37,7 @@ export default function LoginScreen({ onLogin, authLink, onReturn }: LoginScreen
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [confirmation, setConfirmation] = useState('')
+  const setsPassword = mode === 'accept-invitation' || mode === 'reset-password' || mode === 'reset-admin-password'
 
   function selectMode(next: Mode) {
     setMode(next)
@@ -79,12 +82,15 @@ export default function LoginScreen({ onLogin, authLink, onReturn }: LoginScreen
           clearAuthLink()
           setConfirmation('Correo verificado. Ya podés iniciar sesión cuando tu cuenta tenga acceso asignado.')
           break
-        case 'reset-password':
+        case 'accept-invitation':
+        case 'reset-admin-password':
+        case 'reset-password': {
           if (!authLink) return
-          await securityApi.resetPassword(authLink.token, readPassword(form))
+          const result = await securityApi.setPasswordFromLink(mode, authLink.token, readPassword(form))
           clearAuthLink()
-          setConfirmation('Contraseña actualizada. Ya podés iniciar sesión.')
+          setConfirmation(result.message)
           break
+        }
       }
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'No se pudo completar la operación.')
@@ -116,7 +122,8 @@ export default function LoginScreen({ onLogin, authLink, onReturn }: LoginScreen
                 </>
               )}
               {mode === 'register' && <AccountIdentityFields />}
-              {(mode === 'register' || mode === 'reset-password') && <PasswordFields />}
+              {mode === 'accept-invitation' && <p className="text-sm leading-6 text-slate-600">Elegí una contraseña para completar la configuración de tu cuenta.</p>}
+              {(mode === 'register' || setsPassword) && <PasswordFields />}
               {(mode === 'forgot' || mode === 'resend') && (
                 <AccountField label="Correo electrónico" name="email" type="email" autoComplete="email" required />
               )}

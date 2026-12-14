@@ -17,7 +17,8 @@ export type AuditIdentity = Pick<UserListItem, 'id' | 'name' | 'username'>
 export type SecuritySession = SessionRow & { closedAt?: Date | null }
 export type SecurityAuditEvent = Omit<AuditEvent, 'clone'> & { userName?: string | null }
 export type AuditQuery = Partial<Record<'userId' | 'module' | 'action' | 'entity' | 'entityId' | 'result' | 'from' | 'until', string>>
-export type AuthLink = { mode: 'verify-email' | 'reset-password'; token: string }
+const authLinkModes = ['verify-email', 'accept-invitation', 'reset-password', 'reset-admin-password'] as const
+export type AuthLink = { mode: (typeof authLinkModes)[number]; token: string }
 
 export type AccountIdentity = { name: string; email: string; username: string }
 export type PasswordInput = { password: string; passwordConfirmation: string }
@@ -85,7 +86,7 @@ export function toDomainUser(account: SecurityUser) {
 
 export function getAuthLink(): AuthLink | null {
   const parameters = new URLSearchParams(window.location.search)
-  for (const mode of ['verify-email', 'reset-password'] as const) {
+  for (const mode of authLinkModes) {
     const token = parameters.get(mode)
     if (token) return { mode, token }
   }
@@ -94,8 +95,7 @@ export function getAuthLink(): AuthLink | null {
 
 export function clearAuthLink() {
   const url = new URL(window.location.href)
-  url.searchParams.delete('verify-email')
-  url.searchParams.delete('reset-password')
+  for (const mode of authLinkModes) url.searchParams.delete(mode)
   window.history.replaceState(window.history.state, '', url)
 }
 
@@ -121,7 +121,8 @@ export const securityApi = {
   verifyEmail: (token: string) => request<void>('/auth/verify-email', { token }),
   resendVerification: (email: string) => request<void>('/auth/resend-verification', { email }),
   forgotPassword: (email: string) => request<void>('/auth/forgot-password', { email }),
-  resetPassword: (token: string, input: PasswordInput) => request<void>('/auth/reset-password', { token, ...input }),
+  setPasswordFromLink: (mode: Exclude<AuthLink['mode'], 'verify-email'>, token: string, input: PasswordInput) =>
+    request<{ message: string }>(`/auth/${mode}`, { token, ...input }),
   checkPassword: (currentPassword: string) => request<{ valid: boolean }>('/auth/check-password', { currentPassword }),
   changePassword: (currentPassword: string, input: PasswordInput) => request<void>('/auth/change-password', { currentPassword, ...input }),
   async overview(): Promise<SecurityOverview> {

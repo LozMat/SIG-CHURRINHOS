@@ -4,7 +4,7 @@ import { csvRow } from '../csv'
 import { HttpError, today } from '../http'
 import { getSecurityView, identitySchema, emailSchema, listAuditEvents, listSessions, runSecurityAction, securityActionPermission, securityActionSchema } from './admin'
 import { writeAudit } from './audit'
-import { getRequestIp, sessionCookie, type PrismaSecurityService } from './auth'
+import { getRequestIp, sessionCookie, type PasswordTokenKind, type PrismaSecurityService } from './auth'
 
 const password = z.string().min(1).max(128)
 const credentials = z.object({ identifier: z.string().trim().toLowerCase().min(1).max(150), password })
@@ -72,11 +72,18 @@ export function createSecurityRouter(service: PrismaSecurityService, appUrl: str
     await service.requestEmail(mailAddress.parse(req.body).email, 'RESTABLECER_PASSWORD', getRequestIp(req))
     res.json({ message: 'Si existe una cuenta para ese correo, recibirás un enlace.' })
   })
-  router.post('/auth/reset-password', passwordLimit, async (req, res) => {
-    const input = newPassword.extend({ token }).parse(req.body)
-    await service.resetPassword(input.token, input, getRequestIp(req))
-    res.clearCookie(sessionCookie, cookie).json({ message: 'Contraseña actualizada. Volvé a iniciar sesión.' })
-  })
+  const passwordLinks: { path: string; kind: PasswordTokenKind; message: string }[] = [
+    { path: 'reset-password', kind: 'RESTABLECER_PASSWORD', message: 'Contraseña actualizada. Volvé a iniciar sesión.' },
+    { path: 'reset-admin-password', kind: 'RESTABLECER_PASSWORD_ADMIN', message: 'Credenciales restablecidas. Volvé a iniciar sesión.' },
+    { path: 'accept-invitation', kind: 'INVITAR_USUARIO', message: 'Invitación aceptada. Ya podés iniciar sesión.' },
+  ]
+  for (const { path, kind, message } of passwordLinks) {
+    router.post(`/auth/${path}`, passwordLimit, async (req, res) => {
+      const input = newPassword.extend({ token }).parse(req.body)
+      await service.setPasswordFromLink(input.token, input, kind, getRequestIp(req))
+      res.clearCookie(sessionCookie, cookie).json({ message })
+    })
+  }
   router.post('/auth/check-password', passwordLimit, async (req, res) => {
     const actor = await service.requireActor(req)
     await service.checkPassword(actor, currentPassword.parse(req.body).currentPassword)
