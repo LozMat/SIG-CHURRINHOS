@@ -77,7 +77,7 @@ export default function BalancesPanel({ revision, canGenerate, canSetEquity, onC
         {view === 'history' && canGenerate && (
           <form className={`${card} flex flex-wrap items-end gap-3`} onSubmit={generate}>
             <Field label="Mes a calcular" type="month" name="period" required defaultValue={month} />
-            <button className={primary} type="submit" disabled={busy}>Generar versión del balance</button>
+            <button className={primary} type="submit" disabled={busy}>Generar o actualizar balance</button>
           </form>
         )}
         {view === 'general' && canSetEquity && currentGeneral && (

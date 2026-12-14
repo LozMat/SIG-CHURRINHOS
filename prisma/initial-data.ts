@@ -12,7 +12,7 @@ import { finishBatch, getRecipe, preview, startBatch, validateBatch } from '../s
 import { postStock } from '../src/server/stock/repository'
 
 const catalog = [
-  ['COMPRA', 'Compras', 'EGRESO'], ['VENTA', 'Ventas', 'INGRESO'], ['ENVIO', 'Envíos', 'EGRESO'],
+  ['COMPRA', 'Compras', 'EGRESO'], ['VENTA', 'Ventas', 'INGRESO'], ['ENVIO', 'Costos de envío', 'EGRESO'], ['ENVIO_COBRADO', 'Envíos cobrados', 'INGRESO'],
   ['SERVICIOS', 'Servicios', 'EGRESO'], ['ALQUILER', 'Alquiler', 'EGRESO'], ['INTERES_PAGADO', 'Interés pagado', 'EGRESO'],
   ['INTERES_GANADO', 'Interés ganado', 'INGRESO'], ['OTRO_INGRESO', 'Otros ingresos', 'INGRESO'], ['OTRO_EGRESO', 'Otros egresos', 'EGRESO'],
 ] as const

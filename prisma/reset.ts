@@ -30,7 +30,7 @@ async function verifyInitialState(tx: Prisma.TransactionClient) {
   }
   if (!await tx.permiso.count() || !await tx.politicaSeguridad.count() || !await tx.unidadMedida.count()
     || !await tx.itemInventariable.count() || !await tx.receta.count() || !await tx.movimientoStock.count()
-    || !await tx.configuracionContable.count() || await tx.categoriaMovimiento.count() !== 9
+    || !await tx.configuracionContable.count() || await tx.categoriaMovimiento.count() !== 10
     || await tx.operacionContable.count() !== 3 || await tx.balanceMensual.count() !== 1
     || await tx.produccion.count({ where: { estado: 'FINALIZADO', codigoLote: 'LOT-DEMO-001' } }) !== 1) {
     throw new Error('La verificación de catálogos y operaciones iniciales falló.')

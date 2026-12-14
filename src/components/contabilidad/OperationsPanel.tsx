@@ -148,6 +148,7 @@ function OperationDetails({ operation, catalog, canWrite, onClose, onChange, onR
         {operation.linkedOperationId && <Detail label="Operación vinculada" value={`#${operation.linkedOperationId}`} />}
         {operation.notes && <Detail label="Observaciones" value={operation.notes} />}
         {operation.frequency && <Detail label="Frecuencia" value={operation.frequency.toLocaleLowerCase('es-AR')} />}
+        {operation.firstDueAt && <Detail label="Primer vencimiento" value={displayAccountingDate(operation.firstDueAt)} />}
         {operation.nextDueAt && <Detail label="Próximo vencimiento" value={displayAccountingDate(operation.nextDueAt)} />}
         {operation.discount && <Detail label={operation.discount.type === 'PORCENTAJE' ? `Descuento (${operation.discount.value}%)` : 'Descuento'} value={accountingMoney.format(operation.discount.amount)} />}
         {operation.shipping && <Detail label="Envío cobrado / costo" value={`${accountingMoney.format(operation.shipping.charged)} / ${accountingMoney.format(operation.shipping.cost)}`} />}

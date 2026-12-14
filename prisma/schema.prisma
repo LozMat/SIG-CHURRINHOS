@@ -415,6 +415,7 @@ model OperacionContable {
   motivoAnulacion    String?               @db.VarChar(300)
   frecuencia         FrecuenciaEgreso?
   proximoVencimiento DateTime?             @db.Date
+  primerVencimiento  DateTime?             @db.Date
   creadoEn           DateTime              @default(now())
   actorId            BigInt
   actor              Usuario               @relation(fields: [actorId], references: [idUsuario])

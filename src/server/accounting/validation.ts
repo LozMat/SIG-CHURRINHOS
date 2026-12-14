@@ -20,7 +20,7 @@ export const operationInput = z.discriminatedUnion('type', [
   z.object({ ...trade, type: z.literal('VENTA'), shipping: z.object({ address: optionalText(240), charged: money, cost: money }).optional(),
     discount: z.object({ type: z.enum(['FIJO', 'PORCENTAJE']), value: positiveMoney }).optional() }),
   z.object({ ...standalone, type: z.literal('INGRESO') }),
-  z.object({ ...standalone, type: z.literal('EGRESO'), frequency: z.enum(['SEMANAL', 'MENSUAL', 'ANUAL']).optional() }),
+  z.object({ ...standalone, type: z.literal('EGRESO'), frequency: z.enum(['SEMANAL', 'MENSUAL', 'ANUAL']).optional(), firstDueDate: date.optional() }),
 ])
 export const paymentInput = z.object({ date, amount: positiveMoney, paymentMethod })
 export const reversalInput = z.object({ date, reason: requiredText(300), returnStock: z.boolean().default(false) })

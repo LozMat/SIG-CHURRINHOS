@@ -118,7 +118,7 @@ async function accountingDashboard(tx: Tx, range: DateRange, access: Access) {
     balances.get(isoDate(row.fecha).slice(0, 7))?.add(row.tipo, value)
     if (!row.importe.gt(0)) continue
     if (row.tipo === 'EGRESO') incrementAmount(expensesByCategory, row.categoria.nombre, value)
-    if (access.trade && row.tipo === 'INGRESO' && row.operacion.tipo === 'VENTA' && row.categoria.codigo === 'VENTA') {
+    if (access.trade && row.tipo === 'INGRESO' && row.operacion.tipo === 'VENTA' && ['VENTA', 'ENVIO_COBRADO'].includes(row.categoria.codigo)) {
       incrementAmount(receiptsByMethod, row.medio, value)
     }
   }

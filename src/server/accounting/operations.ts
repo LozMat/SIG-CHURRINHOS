@@ -81,7 +81,8 @@ export function settlement(row: Pick<StoredOperation, 'tipo' | 'anuladaEn' | 'to
   movimientos: Pick<StoredOperation['movimientos'][number], 'importe' | 'categoria'>[]
 }) {
   if (!isTrade(row.tipo)) return money(row.anuladaEn ? 0 : row.total.toFixed(2))
-  return row.movimientos.filter((entry) => entry.categoria.codigo === extraCategories[row.tipo as 'COMPRA' | 'VENTA'])
+  return row.movimientos.filter((entry) => entry.categoria.codigo === extraCategories[row.tipo as 'COMPRA' | 'VENTA']
+    || (row.tipo === 'VENTA' && entry.categoria.codigo === 'ENVIO_COBRADO'))
     .reduce((sum, entry) => sum.plus(entry.importe.toFixed(2)), money())
 }
 
@@ -96,7 +97,7 @@ export function operationRow(row: StoredOperation) {
       quantity: Number(entry.cantidad), price: Number(entry.precio), extras: Number(entry.adicionales), subtotal: Number(entry.subtotal) })),
     shipping: row.envio ? { address: row.envio.direccion, charged: Number(row.envio.cobrado), cost: Number(row.envio.costo) } : null,
     discount: row.descuento ? { type: row.descuento.tipo, value: Number(row.descuento.valor), amount: Number(row.descuento.importe) } : null,
-    frequency: row.frecuencia, nextDueAt: row.proximoVencimiento ? isoDate(row.proximoVencimiento) : null,
+    frequency: row.frecuencia, firstDueAt: row.primerVencimiento ? isoDate(row.primerVencimiento) : null, nextDueAt: row.proximoVencimiento ? isoDate(row.proximoVencimiento) : null,
   }
 }
 
@@ -140,7 +141,7 @@ async function trade(tx: Tx, actor: Actor, input: Extract<OperationInput, { type
       quantity: line.quantity, reason: `${row.concepto} #${row.id}`, operationId: row.id, reference: input.reference, at: historicalStockAt })
   }
 
-  if (!paid.isZero()) await addSettlement(tx, row, actor.id, { date: isoDate(date), amount: paid.toNumber(), paymentMethod: input.paymentMethod })
+  if (!paid.isZero()) await addSettlement(tx, row, actor.id, { date: isoDate(date), amount: paid.toNumber(), paymentMethod: input.paymentMethod }, money(shipping?.charged))
   if (shipping?.cost) {
     await postEconomic(tx, { operacionId: row.id, actorId: actor.id, fecha: date, tipo: 'EGRESO', categoriaId: await category(tx, 'EGRESO', { codigo: 'ENVIO' }),
       concepto: `Costo de envío de venta #${row.id}`, importe: shipping.cost, medio: input.paymentMethod })
@@ -148,12 +149,17 @@ async function trade(tx: Tx, actor: Actor, input: Extract<OperationInput, { type
   return getOperation(tx, row.id)
 }
 
-async function addSettlement(tx: Tx, row: { id: bigint; tipo: TipoOperacionContable; concepto: string }, actorId: bigint, input: PaymentInput) {
+async function addSettlement(tx: Tx, row: { id: bigint; tipo: TipoOperacionContable; concepto: string }, actorId: bigint, input: PaymentInput, shippingRemaining = money()) {
   if (!isTrade(row.tipo)) throw new DomainError('PAGO_INVALIDO', 'Solo las compras y ventas pueden recibir pagos o cobros.')
   const type = row.tipo === 'COMPRA' ? 'EGRESO' : 'INGRESO'
-  return postEconomic(tx, { operacionId: row.id, actorId, tipo: type, fecha: new Date(input.date),
-    categoriaId: await category(tx, type, { codigo: extraCategories[row.tipo] }),
-    concepto: row.concepto, importe: input.amount, medio: input.paymentMethod })
+  const payment = money(input.amount)
+  const shipping = payment.lt(shippingRemaining) ? payment : shippingRemaining
+  const goods = payment.minus(shipping)
+  const entry = { operacionId: row.id, actorId, tipo: type, fecha: new Date(input.date), medio: input.paymentMethod } as const
+  if (goods.gt(0)) await postEconomic(tx, { ...entry, categoriaId: await category(tx, type, { codigo: extraCategories[row.tipo] }),
+    concepto: row.concepto, importe: goods.toFixed(2) })
+  if (shipping.gt(0)) await postEconomic(tx, { ...entry, categoriaId: await category(tx, 'INGRESO', { codigo: 'ENVIO_COBRADO' }),
+    concepto: `Envío cobrado de venta #${row.id}`, importe: shipping.toFixed(2) })
 }
 
 export async function recordPayment(tx: Tx, actor: Actor, id: bigint, input: PaymentInput, fromIncome = false) {
@@ -161,9 +167,11 @@ export async function recordPayment(tx: Tx, actor: Actor, id: bigint, input: Pay
   if (!fromIncome) requireWrite(actor, row.tipo, row.actorId)
   if (!isTrade(row.tipo) || row.anuladaEn) throw new DomainError('PAGO_INVALIDO', 'La operación no admite nuevos pagos o cobros.')
   ensureDate(input.date, row.fecha)
-  const outstanding = money(row.total.toFixed(2)).minus(settlement(row))
+  const settled = settlement(row)
+  const outstanding = money(row.total.toFixed(2)).minus(settled)
   if (outstanding.lt(input.amount)) throw new DomainError('PAGO_INVALIDO', `El saldo pendiente es ${outstanding.toFixed(2)}.`)
-  await addSettlement(tx, row, actor.id, input)
+  const shipping = money(row.envio?.cobrado.toFixed(2)).minus(settled)
+  await addSettlement(tx, row, actor.id, input, shipping.gt(0) ? shipping : money())
   return getOperation(tx, id)
 }
 
@@ -179,11 +187,16 @@ export async function recordOperation(tx: Tx, actor: Actor, input: OperationInpu
     return recordPayment(tx, actor, linked.id, input, true)
   }
   const frequency = input.type === 'EGRESO' ? input.frequency : undefined
+  const firstDue = input.type === 'EGRESO' ? input.firstDueDate : undefined
+  if (firstDue && (!frequency || firstDue <= input.date)) {
+    throw new DomainError('RECURRENCIA_INVALIDA', 'El primer vencimiento debe ser posterior al egreso y tener una frecuencia.')
+  }
+  const firstDueAt = firstDue ? new Date(firstDue) : undefined
   const categoryId = await category(tx, input.type, { id: input.categoryId })
   const row = await tx.operacionContable.create({ data: {
     tipo: input.type, actorId: actor.id, fecha: date, concepto: input.concept, comprobante: input.reference,
     observacion: input.notes, subtotal: input.amount, total: input.amount, vinculadaId: linked?.id, frecuencia: frequency,
-    proximoVencimiento: frequency ? dueDate(date, frequency) : undefined,
+    primerVencimiento: firstDueAt, proximoVencimiento: firstDueAt ?? (frequency ? dueDate(date, frequency) : undefined),
   } })
   await postEconomic(tx, { operacionId: row.id, actorId: actor.id, fecha: date, tipo: input.type,
     categoriaId: categoryId, concepto: input.concept, importe: input.amount, medio: input.paymentMethod })
@@ -224,6 +237,6 @@ export async function renewExpense(tx: Tx, actor: Actor, id: bigint, input: { da
     type: 'EGRESO', ...input, amount: Number(row.total), concept: row.concepto, categoryId: row.movimientos[0].categoriaId,
     linkedOperationId: Number(row.id), notes: `Vencimiento recurrente ${isoDate(row.proximoVencimiento)}`,
   })
-  await tx.operacionContable.update({ where: { id }, data: { proximoVencimiento: dueDate(row.proximoVencimiento, row.frecuencia, row.fecha.getUTCDate()) } })
+  await tx.operacionContable.update({ where: { id }, data: { proximoVencimiento: dueDate(row.proximoVencimiento, row.frecuencia, (row.primerVencimiento ?? row.fecha).getUTCDate()) } })
   return expense
 }

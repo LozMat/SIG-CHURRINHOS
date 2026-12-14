@@ -3,6 +3,7 @@ import {
   accountingMoney, currentAccountingDate, type AccountingCatalog, type Discount, type Frequency,
   type Operation, type OperationInput, type OperationLine, type OperationType, type PaymentMethod,
 } from '../../application/accountingApi'
+import { shiftDays } from '../../domain/operatingCalendar'
 import { numberFormatter } from '../../lib/format'
 import { FormNotice } from '../seguridad/AccountFields'
 import { useActionFeedback } from '../seguridad/useActionFeedback'
@@ -32,6 +33,8 @@ export default function OperationForm({ type, catalog, operations, onSave, onClo
   const [shipping, setShipping] = useState(false)
   const [shippingCharge, setShippingCharge] = useState('')
   const [amount, setAmount] = useState('')
+  const [expenseDate, setExpenseDate] = useState(currentAccountingDate)
+  const [frequency, setFrequency] = useState('')
   const { busy, message, error, perform } = useActionFeedback()
   const isTrade = type === 'COMPRA' || type === 'VENTA'
   const isSale = type === 'VENTA'
@@ -79,6 +82,7 @@ export default function OperationForm({ type, catalog, operations, onSave, onClo
         data.amount = Number(amount)
         data.linkedOperationId = optionalNumber(form, 'linkedOperationId')
         data.frequency = optionalString(form, 'frequency') as Frequency | undefined
+        data.firstDueDate = optionalString(form, 'firstDueDate')
       }
       await onSave(data)
     }, 'Operación registrada.')
@@ -89,7 +93,8 @@ export default function OperationForm({ type, catalog, operations, onSave, onClo
       <h2 className="mb-4 text-lg font-bold text-slate-950">Registrar {operationLabels[type].toLocaleLowerCase('es-AR')}</h2>
       <fieldset disabled={busy} className="space-y-5">
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          <Field label="Fecha" name="date" type="date" defaultValue={currentAccountingDate()} required />
+          {type === 'EGRESO' ? <Field label="Fecha" name="date" type="date" value={expenseDate} onChange={(event) => setExpenseDate(event.target.value)} required />
+            : <Field label="Fecha" name="date" type="date" defaultValue={currentAccountingDate()} required />}
           {isTrade && <Field label={isSale ? 'Cliente (opcional)' : 'Proveedor'} name="party" required={!isSale} maxLength={150} />}
           {!isTrade && <Select label="Categoría" name="categoryId" required defaultValue=""><option value="" disabled>Elegí una categoría</option>{eligibleCategories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</Select>}
           {!isTrade && <Field label="Concepto" name="concept" required maxLength={200} />}
@@ -131,7 +136,8 @@ export default function OperationForm({ type, catalog, operations, onSave, onClo
           {isTrade && <Select label="Condición de pago" name="condition" value={condition} onChange={(event) => setCondition(event.target.value)}><option value="CONTADO">Contado</option><option value="CREDITO">Crédito</option></Select>}
           {isTrade && condition === 'CREDITO' && <Field label={isSale ? 'Cobrado al confirmar' : 'Pagado al confirmar'} name="paid" type="number" min="0" max={Math.max(0, finalCents) / 100} step="0.01" placeholder="0,00" />}
           {!isTrade && <Field label="Monto" name="amount" type="number" min="0.01" step="0.01" required value={amount} onChange={(event) => setAmount(event.target.value)} />}
-          {type === 'EGRESO' && <Select label="Recurrencia" name="frequency"><option value="">Único</option><option value="SEMANAL">Semanal</option><option value="MENSUAL">Mensual</option><option value="ANUAL">Anual</option></Select>}
+          {type === 'EGRESO' && <Select label="Recurrencia" name="frequency" value={frequency} onChange={(event) => setFrequency(event.target.value)}><option value="">Único</option><option value="SEMANAL">Semanal</option><option value="MENSUAL">Mensual</option><option value="ANUAL">Anual</option></Select>}
+          {type === 'EGRESO' && frequency && <Field label="Primer vencimiento" name="firstDueDate" type="date" min={expenseDate ? shiftDays(expenseDate, 1) : undefined} required />}
           {type === 'INGRESO' && <Select label="Operación vinculada" name="linkedOperationId"><option value="">Ninguna</option>{operations.filter((operation) => !operation.cancelledAt).map((operation) => <option key={operation.id} value={operation.id}>#{operation.id} · {operationLabels[operation.type]} · {operation.party ?? operation.concept ?? operation.reference ?? ''}</option>)}</Select>}
           {isSale && <Select label="Descuento" value={discountType} onChange={(event) => setDiscountType(event.target.value as Discount['type'] | '')}><option value="">Sin descuento</option><option value="PORCENTAJE">Porcentaje</option><option value="FIJO">Monto fijo</option></Select>}
           {isSale && discountType && <Field label={discountType === 'PORCENTAJE' ? `Porcentaje (máximo ${catalog.discountLimit}%)` : 'Monto del descuento'} type="number" min="0.01" step="0.01" max={discountType === 'PORCENTAJE' ? catalog.discountLimit : Math.floor(subtotalCents * catalog.discountLimit / 100) / 100} required value={discountValue} onChange={(event) => setDiscountValue(event.target.value)} />}
@@ -139,7 +145,7 @@ export default function OperationForm({ type, catalog, operations, onSave, onClo
         {isSale && (
           <div className="space-y-3">
             <label className="flex items-center gap-2 text-sm font-semibold text-slate-700"><input type="checkbox" checked={shipping} onChange={(event) => setShipping(event.target.checked)} /> Agregar envío</label>
-            {shipping && <div className="grid gap-3 sm:grid-cols-3"><Field label="Dirección de envío" name="address" maxLength={220} /><Field label="Envío cobrado" type="number" min="0" step="0.01" value={shippingCharge} onChange={(event) => setShippingCharge(event.target.value)} placeholder="0,00" /><Field label="Costo interno de envío" name="shippingCost" type="number" min="0" step="0.01" placeholder="0,00" /></div>}
+            {shipping && <div className="grid gap-3 sm:grid-cols-3"><Field label="Dirección de envío" name="address" maxLength={220} /><Field label="Ingreso por envío cobrado" type="number" min="0" step="0.01" value={shippingCharge} onChange={(event) => setShippingCharge(event.target.value)} placeholder="0,00" /><Field label="Costo interno de envío" name="shippingCost" type="number" min="0" step="0.01" placeholder="0,00" /></div>}
           </div>
         )}
         <label className="block text-sm font-semibold text-slate-700">Observaciones<textarea className={inputClass} name="notes" rows={2} maxLength={500} /></label>

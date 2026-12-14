@@ -68,9 +68,9 @@ En PowerShell, asigná `$env:NODE_ENV='development'` y `$env:DB_RESET_TARGET='lo
 
 - El inventario cambia por movimientos trazables. Las anulaciones conservan el original y registran su compensación.
 - Los lotes y productos terminados se gestionan en kg con hasta tres decimales, siguiendo la operación del PMV. Las materias primas usan su unidad base.
-- La contabilidad de gestión usa ARS y criterio de caja. La compra o venta confirmada actualiza el inventario. Los balances reconocen pagos y cobros efectivos, incluyendo los parciales. El costo interno de envío se registra como egreso al confirmar.
+- La contabilidad de gestión usa ARS y criterio de caja. La compra o venta confirmada actualiza el inventario. Los balances reconocen pagos y cobros efectivos, incluyendo los parciales. El envío cobrado se registra como ingreso a medida que se cobra, con prioridad sobre los productos. El costo interno de envío se registra como egreso al confirmar.
 - El límite de descuento sobre productos es 5% para Vendedor y 15% con el permiso general de gestión contable. El permiso especial de autorización habilita hasta 100%.
-- Los balances mensuales guardan versiones y movimientos de origen. El balance general toma la última versión generada de cada mes de la consulta.
+- Cada mes muestra un solo balance, actualizado a partir de sus movimientos de origen. Los cierres anteriores preservan su trazabilidad. En un egreso recurrente podés elegir el primer vencimiento. En meses más cortos se usa el último día y luego se recupera el día elegido.
 
 ## Compilar y verificar
 

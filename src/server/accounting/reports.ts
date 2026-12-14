@@ -82,10 +82,11 @@ export async function queryMovements(db: Tx, filters: MovementFilters) {
 
 export async function generateBalance(tx: Tx, selectedPeriod: string, actorId: bigint) {
   if (selectedPeriod > today().slice(0, 7)) throw new DomainError('PERIODO_INVALIDO', 'No se puede generar un balance para un período futuro.')
+  const previous = await tx.balanceMensual.findFirst({ where: { periodo: selectedPeriod }, orderBy: { version: 'desc' }, include: balanceInclude })
+  if (previous && !await hasNewMovements(tx, previous)) return previous
   const entries = await tx.movimientoEconomico.findMany({
     where: { fecha: periodRange(selectedPeriod) }, include: ledgerInclude, orderBy: [...ledgerOrder],
   })
-  const previous = await tx.balanceMensual.findFirst({ where: { periodo: selectedPeriod }, orderBy: { version: 'desc' } })
   const total = new EconomicBalance()
   for (const entry of entries) total.add(entry.tipo, entry.importe.toFixed(2))
   return tx.balanceMensual.create({ data: {
@@ -116,15 +117,13 @@ async function status(db: Tx, balance: StoredBalance, latestVersion: number) {
 
 async function selectedBalances(db: Tx, filters: { from?: string; to?: string }) {
   if (filters.from && filters.to && filters.from > filters.to) throw new DomainError('PERIODO_INVALIDO', 'El período inicial debe ser anterior o igual al final.')
-  return db.balanceMensual.findMany({ where: { periodo: { gte: filters.from, lte: filters.to } }, include: balanceInclude,
+  return db.balanceMensual.findMany({ where: { periodo: { gte: filters.from, lte: filters.to } }, include: balanceInclude, distinct: ['periodo'],
     orderBy: [{ periodo: 'desc' }, { version: 'desc' }] })
 }
 
 export async function listBalances(db: Tx, filters: { from?: string; to?: string }) {
   const balances = await selectedBalances(db, filters)
-  const latest = new Map<string, number>()
-  for (const row of balances) if (!latest.has(row.periodo)) latest.set(row.periodo, row.version)
-  return Promise.all(balances.map(async (balance) => balanceRow(balance, await status(db, balance, latest.get(balance.periodo)!))))
+  return Promise.all(balances.map(async (balance) => balanceRow(balance, await status(db, balance, balance.version))))
 }
 
 export async function detailBalance(db: Tx, id: bigint) {
@@ -140,13 +139,12 @@ export async function detailBalance(db: Tx, id: bigint) {
 
 export async function generalBalance(db: Tx, filters: { from?: string; to?: string }) {
   const [balances, configuration] = await Promise.all([selectedBalances(db, filters), db.configuracionContable.findUnique({ where: { id: 1 } })])
-  const latest = new Map<string, StoredBalance>()
-  for (const balance of balances) if (!latest.has(balance.periodo)) latest.set(balance.periodo, balance)
+
   const aggregate = new EconomicBalance()
-  for (const balance of latest.values()) aggregate.add('INGRESO', balance.ingresos.toFixed(2)).add('EGRESO', balance.egresos.toFixed(2))
+  for (const balance of balances) aggregate.add('INGRESO', balance.ingresos.toFixed(2)).add('EGRESO', balance.egresos.toFixed(2))
   const initialEquity = configuration ? Number(configuration.patrimonio) : null
-  return { initialEquity, balance: latest.size ? aggregate.result.plus(configuration?.patrimonio.toFixed(2) ?? 0).toNumber() : null,
-    ...aggregate.toJSON(), periodCount: latest.size, balances: await Promise.all([...latest.values()].map(async (row) => balanceRow(row, await status(db, row, row.version)))),
+  return { initialEquity, balance: balances.length ? aggregate.result.plus(configuration?.patrimonio.toFixed(2) ?? 0).toNumber() : null,
+    ...aggregate.toJSON(), periodCount: balances.length, balances: await Promise.all(balances.map(async (row) => balanceRow(row, await status(db, row, row.version)))),
     from: filters.from ?? null, to: filters.to ?? null }
 }
 

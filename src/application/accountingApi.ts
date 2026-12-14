@@ -33,6 +33,7 @@ export type Operation = {
   shipping: (Omit<Shipping, 'address'> & { address: string | null }) | null
   discount: (Discount & { amount: number }) | null
   frequency: Frequency | null
+  firstDueAt: string | null
   nextDueAt: string | null
 }
 export type OperationInput = {
@@ -52,6 +53,7 @@ export type OperationInput = {
   categoryId?: number
   linkedOperationId?: number
   frequency?: Frequency
+  firstDueDate?: string
 }
 export type Movement = {
   id: number

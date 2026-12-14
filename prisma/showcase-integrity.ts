@@ -82,11 +82,19 @@ export async function verifyShowcase(tx: Tx, plan: ShowcasePlan) {
         && stock.length === 0, `el movimiento de caja de ${comprobante} no concilia.`)
       continue
     }
-    const settled = originals.filter((row) => row.categoria.codigo === tipo)
+    const settled = originals.filter((row) => row.categoria.codigo === tipo || (tipo === 'VENTA' && row.categoria.codigo === 'ENVIO_COBRADO'))
     const initialSettlements = settled.length - auditCount('SHOWCASE_PAGO_COBRO', id)
     const paid = settled.reduce((total, row) => total.plus(row.importe), new Prisma.Decimal(0))
-    requireIntegrity(paid.lte(operation.total) && initialSettlements >= 0 && initialSettlements <= 1
-      && (operation.condicion !== 'CONTADO' || (settled.length === 1 && paid.eq(operation.total))),
+    const shippingReceipts = settled.filter((row) => row.categoria.codigo === 'ENVIO_COBRADO')
+    // Un cobro puede producir dos asientos cuando termina de cubrir el envío y empieza a cubrir los productos.
+    const split = settled.some((shipping, index) => {
+      const sale = settled[index - 1]
+      return shipping.categoria.codigo === 'ENVIO_COBRADO' && sale?.categoria.codigo === 'VENTA'
+        && sale.fecha.getTime() === shipping.fecha.getTime() && sale.medio === shipping.medio
+    })
+    requireIntegrity(paid.lte(operation.total) && initialSettlements >= 0 && initialSettlements <= (split ? 2 : 1)
+      && shippingReceipts.reduce((sum, row) => sum.plus(row.importe), new Prisma.Decimal(0)).lte(operation.envio?.cobrado ?? 0)
+      && (operation.condicion !== 'CONTADO' || (initialSettlements === (split ? 2 : 1) && paid.eq(operation.total))),
     `pago o cobro duplicado, excedido o faltante en ${comprobante}.`)
     if (!anuladaEn && paid.gt(0) && paid.lt(operation.total)) {
       if (tipo === 'COMPRA') partialPurchases += 1
