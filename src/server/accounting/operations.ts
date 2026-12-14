@@ -99,7 +99,7 @@ export function operationRow(row: StoredOperation) {
 }
 
 // Compra y venta comparten cabecera y detalle. Solo el importe saldado se vuelca a caja.
-async function trade(tx: Tx, actor: Actor, input: Extract<OperationInput, { type: 'COMPRA' | 'VENTA' }>, date: Date) {
+async function trade(tx: Tx, actor: Actor, input: Extract<OperationInput, { type: 'COMPRA' | 'VENTA' }>, date: Date, historicalStockAt?: Date) {
   const purchase = input.type === 'COMPRA'
   const lines = []
   for (const entry of input.lines) {
@@ -135,7 +135,7 @@ async function trade(tx: Tx, actor: Actor, input: Extract<OperationInput, { type
 
   for (const { item, line } of lines) {
     if (item) await postStock(tx, { actorId: actor.id, itemId: item.idItem, kind: purchase ? 'COMPRA_INGRESO' : 'VENTA_SALIDA',
-      quantity: line.quantity, reason: `${row.concepto} #${row.id}`, operationId: row.id, reference: input.reference })
+      quantity: line.quantity, reason: `${row.concepto} #${row.id}`, operationId: row.id, reference: input.reference, at: historicalStockAt })
   }
 
   if (!paid.isZero()) await addSettlement(tx, row, actor.id, { date: isoDate(date), amount: paid.toNumber(), paymentMethod: input.paymentMethod })
@@ -165,10 +165,11 @@ export async function recordPayment(tx: Tx, actor: Actor, id: bigint, input: Pay
   return getOperation(tx, id)
 }
 
-export async function recordOperation(tx: Tx, actor: Actor, input: OperationInput) {
+// La fecha histórica se recibe del seed interno. Las rutas HTTP usan la hora habitual de confirmación.
+export async function recordOperation(tx: Tx, actor: Actor, input: OperationInput, historicalStockAt?: Date) {
   requireWrite(actor, input.type)
   const date = ensureDate(input.date)
-  if (input.type === 'COMPRA' || input.type === 'VENTA') return trade(tx, actor, input, date)
+  if (input.type === 'COMPRA' || input.type === 'VENTA') return trade(tx, actor, input, date, historicalStockAt)
 
   const linked = input.linkedOperationId ? await getOperation(tx, BigInt(input.linkedOperationId)) : null
   if (linked?.anuladaEn) throw new DomainError('VINCULO_INVALIDO', 'La operación vinculada está anulada.')
@@ -188,7 +189,7 @@ export async function recordOperation(tx: Tx, actor: Actor, input: OperationInpu
 }
 
 // La compensación guarda asientos inversos con referencia al original y restaura inventario según la operación.
-export async function reverseOperation(tx: Tx, actor: Actor, id: bigint, input: z.infer<typeof reversalInput>) {
+export async function reverseOperation(tx: Tx, actor: Actor, id: bigint, input: z.infer<typeof reversalInput>, historicalStockAt?: Date) {
   const row = await getOperation(tx, id)
   requireWrite(actor, row.tipo, row.actorId)
   if (row.anuladaEn) throw new DomainError('OPERACION_ANULADA', 'La operación ya está anulada.')
@@ -202,15 +203,15 @@ export async function reverseOperation(tx: Tx, actor: Actor, id: bigint, input: 
     for (const stock of row.stock) {
       await postStock(tx, { actorId: actor.id, itemId: stock.idItem, kind: 'ANULACION', direction: stock.direccion === 'ENTRADA' ? 'SALIDA' : 'ENTRADA',
         quantity: stock.cantidad, reason: input.reason, operationId: row.id, relatedId: stock.idMovimientoStock,
-        originType: row.tipo === 'COMPRA' ? 'Compra' : 'Venta', permitInactive: true })
+        originType: row.tipo === 'COMPRA' ? 'Compra' : 'Venta', permitInactive: true, at: historicalStockAt })
     }
   }
-  await tx.operacionContable.update({ where: { id }, data: { anuladaEn: new Date(), motivoAnulacion: input.reason, proximoVencimiento: null } })
+  await tx.operacionContable.update({ where: { id }, data: { anuladaEn: historicalStockAt ?? new Date(), motivoAnulacion: input.reason, proximoVencimiento: null } })
   return getOperation(tx, id)
 }
 
 /** Liquida una ocurrencia del recordatorio y conserva el vínculo con la plantilla original. */
-export async function renewExpense(tx: Tx, actor: Actor, id: bigint, input: { date: string; paymentMethod: PaymentInput['paymentMethod'] }) {
+export async function renewExpense(tx: Tx, actor: Actor, id: bigint, input: { date: string; paymentMethod: PaymentInput['paymentMethod']; reference?: string }) {
   const row = await getOperation(tx, id)
   requireWrite(actor, row.tipo, row.actorId)
   if (row.tipo !== 'EGRESO' || row.anuladaEn || !row.frecuencia || !row.proximoVencimiento || !row.movimientos[0]) {

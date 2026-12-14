@@ -50,7 +50,8 @@ function requireState(batch: StoredBatch, ...allowed: ProductionStateName[]) {
   if (!allowed.includes(batch.estado)) throw new DomainError('ESTADO_INVALIDO', `El lote está en estado ${batch.estado}.`)
 }
 
-export async function saveBatch(tx: Tx, actorId: bigint, input: z.infer<typeof batchInput>, batchId?: bigint) {
+export async function saveBatch(tx: Tx, actorId: bigint, input: z.infer<typeof batchInput>, batchId?: bigint,
+  historical?: { code: string; productionAt: Date }) {
   const recipe = await getRecipe(tx, BigInt(input.recipeId), true)
   const data = { fechaProduccion: input.productionDate ? new Date(`${input.productionDate}T12:00:00Z`) : undefined, idReceta: recipe.idReceta, idProducto: recipe.idProducto, cantidadObjetivo: input.targetUnits, observaciones: input.observations ?? '' }
   if (batchId !== undefined) {
@@ -61,8 +62,9 @@ export async function saveBatch(tx: Tx, actorId: bigint, input: z.infer<typeof b
   }
   const now = new Date()
   return tx.produccion.create({ data: {
-    ...data, codigoLote: `LOT-${now.getFullYear()}-${randomUUID().slice(0, 8).toUpperCase()}`, idUsuarioResponsable: actorId,
-    cantidadObtenida: 0, fechaProduccion: data.fechaProduccion ?? now, estado: 'BORRADOR',
+    ...data, codigoLote: historical?.code ?? `LOT-${now.getFullYear()}-${randomUUID().slice(0, 8).toUpperCase()}`,
+    idUsuarioResponsable: actorId, cantidadObtenida: 0,
+    fechaProduccion: historical?.productionAt ?? data.fechaProduccion ?? now, estado: 'BORRADOR',
   } })
 }
 
@@ -99,13 +101,13 @@ export async function startBatch(tx: Tx, batchId: bigint) {
 }
 
 // Durante el cierre la merma de insumos se resta del consumo útil y se registra como salida separada.
-export async function finishBatch(tx: Tx, actorId: bigint, batchId: bigint, input: z.infer<typeof finishInput>) {
+export async function finishBatch(tx: Tx, actorId: bigint, batchId: bigint, input: z.infer<typeof finishInput>, historicalAt?: Date) {
   const { row, model } = await getBatch(tx, batchId)
   requireState(row, 'EN_PRODUCCION', 'CON_MERMA')
   if (input.obtainedUnits === 0 && !input.productWaste && !input.totalLossReason) {
     throw new DomainError('PERDIDA_SIN_CAUSA', 'Indicá el motivo de la pérdida total para cerrar con cero producto apto.')
   }
-  const at = new Date()
+  const at = historicalAt ?? new Date()
   const provided = new Map(input.consumptions?.map((line) => [BigInt(line.itemId), line]))
   if (provided.size !== (input.consumptions?.length ?? 0) || [...provided.keys()].some((key) => !row.consumos.some((line) => line.itemId === key))) {
     throw new DomainError('CONSUMOS_INVALIDOS', 'Solo ingresá una línea por cada insumo de la receta.')

@@ -2,6 +2,7 @@ import { Prisma } from '@prisma/client'
 import type { ErrorRequestHandler } from 'express'
 import { ZodError } from 'zod'
 import { DomainError } from '../domain/errors'
+import { operatingDate } from '../domain/operatingCalendar'
 
 export class HttpError extends Error {
   constructor(public readonly status: number, message: string, public readonly code?: string) {
@@ -43,6 +44,6 @@ export function isoDate(date: Date) {
   return date.toISOString().slice(0, 10)
 }
 
-export function today() {
-  return new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Argentina/Cordoba' }).format(new Date())
+export function today(at = new Date()) {
+  return operatingDate(at)
 }
