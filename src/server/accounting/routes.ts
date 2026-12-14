@@ -114,7 +114,8 @@ export function createAccountingRouter(db: PrismaClient, security: PrismaSecurit
     const rows: (string | number | null)[][] = [
       ['Exportado', new Date().toISOString()],
       ['Desde', info.from ?? 'Todo el histórico', 'Hasta', info.to ?? 'Hoy', 'Tipo', info.type ?? 'Todos', 'Estado', info.status ?? 'Todos',
-        'Categoría', info.categoryId ?? 'Todas', 'Medio', info.paymentMethod ?? 'Todos', 'Referencia', info.reference ?? 'Todas'],
+        'Categoría', info.categoryId ?? 'Todas', 'Medio', info.paymentMethod ?? 'Todos', 'Referencia', info.reference ?? 'Todas',
+        'Operación', info.operationId ?? 'Todas'],
       ['Fecha', 'Operación', 'Tipo', 'Categoría', 'Concepto', 'Importe ARS', 'Medio', 'Estado', 'Referencia', 'Saldo ARS', 'Actor'],
       ...data.rows.map((row) => [row.date, row.operationId, row.type, row.category, row.concept, row.amount, row.paymentMethod,
         row.status, row.reference, row.runningBalance, row.actor]),

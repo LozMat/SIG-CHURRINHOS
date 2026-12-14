@@ -69,7 +69,7 @@ export type Movement = {
   actor: string | null
   origin: OperationType
 }
-export type MovementQuery = Partial<Record<'from' | 'to' | 'type' | 'categoryId' | 'status' | 'paymentMethod' | 'reference', string>>
+export type MovementQuery = Partial<Record<'from' | 'to' | 'type' | 'categoryId' | 'status' | 'paymentMethod' | 'reference' | 'operationId', string>>
 export type AccountingPeriod = { from?: string; to?: string }
 export type MovementResults = { rows: Movement[] } & AccountingTotals
 export type Balance = { id: number; period: string; version: number; generatedAt: string; generatedBy: string; status: string } & AccountingTotals

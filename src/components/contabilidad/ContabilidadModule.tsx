@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react'
-import { accountingApi, type OperationType } from '../../application/accountingApi'
+import { accountingApi, type Operation, type OperationType } from '../../application/accountingApi'
 import type { User } from '../../domain/security'
 import { FormNotice } from '../seguridad/AccountFields'
 import { secondary } from './AccountingControls'
@@ -36,6 +36,7 @@ export default function ContabilidadModule({ currentUser, onDataChange, revision
   ].filter(({ visible }) => visible) as { id: Tab; label: string }[]
   const [tab, setTab] = useState<Tab>(tabs[0]?.id ?? 'balances')
   const [selectedOperation, setSelectedOperation] = useState<number | null>(null)
+  const [movementOperation, setMovementOperation] = useState<Pick<Operation, 'id' | 'type'> | null>(null)
   const [createType, setCreateType] = useState<OperationType | null>(initialView === 'purchase' ? 'COMPRA' : null)
   const [refresh, setRefresh] = useState(0)
   const activeTab = tabs.find(({ id }) => id === tab)?.id ?? tabs[0]?.id
@@ -77,9 +78,11 @@ export default function ContabilidadModule({ currentUser, onDataChange, revision
           onSelectOperation={setSelectedOperation}
           onCreateType={setCreateType}
           onChange={changed}
+          onShowMovements={isAccountant ? ({ id, type }) => { setMovementOperation({ id, type }); setTab('movements') } : undefined}
         />
       </>}
-      {activeTab === 'movements' && <MovementsPanel categories={catalog.data?.categories ?? []} revision={currentRevision} onOpenOperation={showOperation} />}
+      {activeTab === 'movements' && <MovementsPanel key={movementOperation?.id ?? 'all'} categories={catalog.data?.categories ?? []}
+        revision={currentRevision} onOpenOperation={showOperation} operation={movementOperation} onClearOperation={() => setMovementOperation(null)} />}
       {activeTab === 'balances' && <BalancesPanel revision={currentRevision} canGenerate={canGenerate} canSetEquity={canGenerate} onChange={changed} onOpenOperation={canSeeOperations ? showOperation : undefined} />}
       {activeTab === 'dashboard' && <Dashboard area="accounting" revision={currentRevision} />}
     </div>

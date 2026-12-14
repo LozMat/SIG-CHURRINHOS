@@ -1,15 +1,22 @@
 import { useCallback, useState, type FormEvent } from 'react'
-import { accountingApi, accountingMoney, displayAccountingDate, type Category, type Movement, type MovementQuery } from '../../application/accountingApi'
+import { accountingApi, accountingMoney, displayAccountingDate, type Category, type Movement, type MovementQuery, type Operation } from '../../application/accountingApi'
 import { FormNotice } from '../seguridad/AccountFields'
 import Badge from '../ui/Badge'
-import { EmptyRow, Field, LedgerTable, LedgerTotals, PaymentSelect, Select, card, cell, optionalString, paymentLabels, primary, secondary, textLink } from './AccountingControls'
+import { EmptyRow, Field, LedgerTable, LedgerTotals, PaymentSelect, Select, card, cell, operationLabels, optionalString, paymentLabels, primary, secondary, textLink } from './AccountingControls'
 import { useAccountingQuery } from './useAccountingQuery'
 
 const statuses = { CONFIRMADO: 'Confirmado', ANULADO: 'Anulado', COMPENSACION: 'Compensación' }
 
-export default function MovementsPanel({ categories, revision, onOpenOperation }: { categories: Category[]; revision: number; onOpenOperation: (id: number) => void }) {
+export default function MovementsPanel({ categories, revision, onOpenOperation, operation, onClearOperation }: {
+  categories: Category[]
+  revision: number
+  onOpenOperation: (id: number) => void
+  operation: Pick<Operation, 'id' | 'type'> | null
+  onClearOperation: () => void
+}) {
   const [filters, setFilters] = useState<MovementQuery>({})
-  const load = useCallback((signal: AbortSignal) => accountingApi.movements(filters, signal), [filters])
+  const operationId = operation ? String(operation.id) : undefined
+  const load = useCallback((signal: AbortSignal) => accountingApi.movements({ ...filters, operationId }, signal), [filters, operationId])
   const { data, error, loading } = useAccountingQuery(load, revision)
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -22,6 +29,10 @@ export default function MovementsPanel({ categories, revision, onOpenOperation }
     <section className="space-y-4">
       <form className={card} onSubmit={submit}>
         <h2 className="mb-3 text-lg font-bold text-slate-950">Movimientos económicos</h2>
+        {operation && <div className="mb-3 flex flex-wrap items-center gap-3 rounded-md bg-cyan-50 px-3 py-2 text-sm text-slate-800">
+          <p><strong>{operationLabels[operation.type]} #{operation.id}</strong> · Caja de esta operación</p>
+          <button className={textLink} type="button" onClick={onClearOperation}>Ver todos los movimientos</button>
+        </div>}
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <Field label="Desde" name="from" type="date" />
           <Field label="Hasta" name="to" type="date" />
@@ -34,12 +45,12 @@ export default function MovementsPanel({ categories, revision, onOpenOperation }
         <div className="mt-3 flex flex-wrap gap-2">
           <button className={primary} type="submit">Aplicar filtros</button>
           <button className={secondary} type="reset" onClick={() => setFilters({})}>Limpiar</button>
-          <a className={secondary} href={accountingApi.exportMovements(filters)} download>Exportar CSV</a>
+          <a className={secondary} href={accountingApi.exportMovements({ ...filters, operationId })} download>Exportar CSV</a>
         </div>
       </form>
       <FormNotice message={error} error />
       {loading && <p className="text-sm text-slate-500" role="status">Cargando movimientos…</p>}
-      {data && <><LedgerTotals totals={data} /><MovementTable rows={data.rows} onOpenOperation={onOpenOperation} /></>}
+      {data && <><LedgerTotals totals={data} /><MovementTable rows={[...data.rows].reverse()} onOpenOperation={onOpenOperation} /></>}
     </section>
   )
 }
@@ -65,7 +76,12 @@ export function MovementTable({ rows, onOpenOperation }: { rows: Movement[]; onO
         {rows.map((movement) => (
           <tr key={movement.id} className="hover:bg-slate-50">
             <td className={`${cell} whitespace-nowrap`}>{displayAccountingDate(movement.date)}</td>
-            <td className={cell}><button className={`${textLink} text-left`} type="button" onClick={() => setSelected(movement.id)}>{movement.concept}</button></td>
+            <td className={cell}>
+              <button className={`${textLink} text-left`} type="button" onClick={() => setSelected(movement.id)}>{movement.concept}</button>
+              {movement.operationId !== null && <div className="mt-1 text-xs text-slate-500">
+                {operationLabels[movement.origin]} #{movement.operationId}{movement.reference && ` · ${movement.reference}`}
+              </div>}
+            </td>
             <td className={cell}>{movement.category}</td>
             <td className={`${cell} whitespace-nowrap`}>{movement.type === 'INGRESO' ? accountingMoney.format(movement.amount) : '—'}</td>
             <td className={`${cell} whitespace-nowrap`}>{movement.type === 'EGRESO' ? accountingMoney.format(movement.amount) : '—'}</td>

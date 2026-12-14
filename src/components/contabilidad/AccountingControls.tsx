@@ -30,6 +30,7 @@ export function PaymentSelect(props: Omit<ComponentPropsWithoutRef<'select'>, 'c
   return (
     <Select label="Medio de pago" {...props}>
       {!props.required && <option value="">Todos</option>}
+      {props.required && props.defaultValue === '' && <option value="" disabled>Elegí un medio de pago</option>}
       {(Object.entries(paymentLabels) as [PaymentMethod, string][]).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
     </Select>
   )

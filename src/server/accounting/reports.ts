@@ -68,6 +68,7 @@ export async function queryMovements(db: Tx, filters: MovementFilters) {
   const entries = await db.movimientoEconomico.findMany({
     where: {
       fecha: dateFilter(filters.from, filters.to), tipo: filters.type, categoriaId: filters.categoryId, medio: filters.paymentMethod,
+      operacionId: filters.operationId === undefined ? undefined : BigInt(filters.operationId),
       compensacionDeId: filters.status === 'COMPENSACION' ? { not: null } : filters.status ? null : undefined,
       operacion: {
         anuladaEn: filters.status === 'ANULADO' ? { not: null } : filters.status === 'CONFIRMADO' ? null : undefined,

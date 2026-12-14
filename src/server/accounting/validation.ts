@@ -26,7 +26,7 @@ export const paymentInput = z.object({ date, amount: positiveMoney, paymentMetho
 export const reversalInput = z.object({ date, reason: requiredText(300), returnStock: z.boolean().default(false) })
 export const operationFilters = z.object({ from: date.optional(), to: date.optional(), type: operationType.optional() })
 export const movementFilters = z.object({
-  from: date.optional(), to: date.optional(), type: ledgerType.optional(), categoryId: numericId.optional(),
+  from: date.optional(), to: date.optional(), type: ledgerType.optional(), categoryId: numericId.optional(), operationId: numericId.optional(),
   status: z.enum(['CONFIRMADO', 'ANULADO', 'COMPENSACION']).optional(), paymentMethod: paymentMethod.optional(), reference: optionalText(100),
 })
 export const periodFilters = z.object({ from: period.optional(), to: period.optional() })

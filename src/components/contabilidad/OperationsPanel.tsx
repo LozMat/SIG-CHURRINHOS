@@ -19,9 +19,10 @@ interface OperationsPanelProps {
   onSelectOperation: (id: number | null) => void
   onCreateType: (type: OperationType | null) => void
   onChange: () => void
+  onShowMovements?: (operation: Operation) => void
 }
 
-export default function OperationsPanel({ operations, catalog, writableTypes, selectedOperation, createType, onSelectOperation, onCreateType, onChange }: OperationsPanelProps) {
+export default function OperationsPanel({ operations, catalog, writableTypes, selectedOperation, createType, onSelectOperation, onCreateType, onChange, onShowMovements }: OperationsPanelProps) {
   const [type, setType] = useState('')
   const [startDate, setStartDate] = useState('')
   const [endDate, setEndDate] = useState('')
@@ -57,6 +58,7 @@ export default function OperationsPanel({ operations, catalog, writableTypes, se
           canWrite={writableTypes.includes(selected.type)}
           onClose={() => onSelectOperation(null)}
           onChange={onChange}
+          onShowMovements={onShowMovements}
           onRenewed={(operation) => { setNotice(`Egreso recurrente registrado (#${operation.id}).`); onSelectOperation(operation.id) }}
         />
       )}
@@ -89,7 +91,15 @@ export default function OperationsPanel({ operations, catalog, writableTypes, se
   )
 }
 
-function OperationDetails({ operation, catalog, canWrite, onClose, onChange, onRenewed }: { operation: Operation; catalog: AccountingCatalog | null; canWrite: boolean; onClose: () => void; onChange: () => void; onRenewed: (operation: Operation) => void }) {
+function OperationDetails({ operation, catalog, canWrite, onClose, onChange, onRenewed, onShowMovements }: {
+  operation: Operation
+  catalog: AccountingCatalog | null
+  canWrite: boolean
+  onClose: () => void
+  onChange: () => void
+  onRenewed: (operation: Operation) => void
+  onShowMovements?: (operation: Operation) => void
+}) {
   const [action, setAction] = useState<'payment' | 'cancel' | 'renew' | null>(null)
   const { busy, message, error, perform } = useActionFeedback()
   const today = currentAccountingDate()
@@ -110,7 +120,8 @@ function OperationDetails({ operation, catalog, canWrite, onClose, onChange, onR
       }
       setAction(null)
       onChange()
-    }, action === 'payment' ? 'Pago registrado.' : action === 'renew' ? 'Egreso recurrente registrado.' : 'Operación anulada. Las compensaciones pueden consultarse en Movimientos.')
+    }, action === 'payment' ? (operation.type === 'VENTA' ? 'Cobro registrado en caja.' : 'Pago registrado en caja.')
+      : action === 'renew' ? 'Egreso recurrente registrado.' : 'Operación anulada. Las compensaciones pueden consultarse en Movimientos.')
   }
 
   return (
@@ -120,7 +131,10 @@ function OperationDetails({ operation, catalog, canWrite, onClose, onChange, onR
           <h2 className="text-lg font-bold text-slate-950">{operationLabels[operation.type]} #{operation.id}</h2>
           <p className="text-sm text-slate-600">{displayAccountingDate(operation.date)}{operation.party && ` · ${operation.party}`}{operation.concept && ` · ${operation.concept}`}</p>
         </div>
-        <button className={secondary} onClick={onClose} type="button">Cerrar detalle</button>
+        <div className="flex flex-wrap gap-2">
+          {onShowMovements && <button className={secondary} onClick={() => onShowMovements(operation)} type="button">Ver movimientos de esta operación</button>}
+          <button className={secondary} onClick={onClose} type="button">Cerrar detalle</button>
+        </div>
       </div>
       <FormNotice message={message} error={error} />
       <dl className="grid gap-3 text-sm text-slate-700 sm:grid-cols-2 xl:grid-cols-4">
@@ -163,13 +177,14 @@ function OperationDetails({ operation, catalog, canWrite, onClose, onChange, onR
         <form className="rounded-md border border-slate-200 p-3" key={action} onSubmit={submit}>
           <fieldset className="space-y-3" disabled={busy}>
             <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-              <Field label="Fecha" name="date" type="date" required min={action === 'renew' ? operation.nextDueAt ?? undefined : operation.date.slice(0, 10)} defaultValue={today} />
-              {action === 'payment' ? <><Field label="Monto" name="amount" type="number" min="0.01" max={operation.pending} step="0.01" required defaultValue={operation.pending} /><PaymentSelect name="paymentMethod" required /></> : action === 'renew' ? <PaymentSelect name="paymentMethod" required /> : (
+              <Field label={action === 'payment' ? (operation.type === 'VENTA' ? 'Fecha efectiva del cobro' : 'Fecha efectiva del pago') : 'Fecha'}
+                name="date" type="date" required min={action === 'renew' ? operation.nextDueAt ?? undefined : operation.date.slice(0, 10)} defaultValue={today} />
+              {action === 'payment' ? <><Field label="Monto" name="amount" type="number" min="0.01" max={operation.pending} step="0.01" required defaultValue={operation.pending} /><PaymentSelect name="paymentMethod" required defaultValue="" /></> : action === 'renew' ? <PaymentSelect name="paymentMethod" required /> : (
                 <label className="block text-sm font-semibold text-slate-700">Motivo<textarea className={inputClass} name="reason" maxLength={300} required /></label>
               )}
             </div>
             {action === 'cancel' && operation.type === 'VENTA' && <label className="flex items-center gap-2 text-sm text-slate-700"><input type="checkbox" name="returnStock" /> Los productos volvieron al inventario</label>}
-            <div className="flex gap-2"><button className={primary} type="submit">{action === 'payment' ? 'Confirmar pago' : action === 'renew' ? 'Confirmar egreso' : 'Confirmar anulación'}</button><button className={secondary} type="button" onClick={() => setAction(null)}>Volver</button></div>
+            <div className="flex gap-2"><button className={primary} type="submit">{action === 'payment' ? (operation.type === 'VENTA' ? 'Confirmar cobro' : 'Confirmar pago') : action === 'renew' ? 'Confirmar egreso' : 'Confirmar anulación'}</button><button className={secondary} type="button" onClick={() => setAction(null)}>Volver</button></div>
           </fieldset>
         </form>
       )}
