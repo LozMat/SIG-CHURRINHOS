@@ -1,5 +1,5 @@
 import type { MedioPago, Prisma } from '@prisma/client'
-import { recordOperation, recordPayment, renewExpense, reverseOperation } from '../src/server/accounting/operations'
+import { recordOperation, recordPayment, renewExpense, reverseOperation, settlement } from '../src/server/accounting/operations'
 import { operationInput, paymentInput, reversalInput } from '../src/server/accounting/validation'
 import { writeAudit } from '../src/server/security/audit'
 import type { Actor } from '../src/server/security/auth'
@@ -97,8 +97,7 @@ export async function populateShowcase(tx: Tx, actor: Actor, plan: ShowcasePlan)
 
   function scheduleCash(row: Operation, date: string) {
     if (row.condicion !== 'CREDITO') return
-    const remaining = row.movimientos.filter((entry) => entry.categoria.codigo === row.tipo)
-      .reduce((amount, entry) => amount.minus(entry.importe), row.total)
+    const remaining = settlement(row).negated().plus(row.total.toFixed(2))
     const later = addDays(date, draw(4, 15))
     if (later > end || draw(1, 5) === 1) return
     const amount = remaining.mul(draw(1, 3) === 1 ? 1 : draw(32, 79) / 100).toDecimalPlaces(2).toNumber()

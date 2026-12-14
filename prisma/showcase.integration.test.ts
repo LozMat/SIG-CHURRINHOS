@@ -16,8 +16,12 @@ describe.skipIf(!db)('carga histórica en PostgreSQL', () => {
   afterAll(() => db?.$disconnect())
 
   it('reconcilia stock y balances y evita duplicaciones en el segundo uso', async () => {
-    const plan = showcasePlan(today(), 'churrinhos')
+    const plan = showcasePlan(today(), 'carga-' + randomUUID().slice(0, 8))
     const saved = await runShowcase(db!, plan)
+    expect(saved.repeated).toBe(false)
+    expect(await db!.movimientoEconomico.count({ where: {
+      categoria: { codigo: 'ENVIO_COBRADO' }, operacion: { comprobante: { startsWith: plan.prefix } },
+    } })).toBeGreaterThan(0)
     const counts = () => Promise.all([
       db!.operacionContable.count(), db!.movimientoStock.count(), db!.movimientoEconomico.count(),
       db!.balanceMensual.count(), db!.produccion.count(), db!.eventoAuditoria.count(),
