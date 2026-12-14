@@ -11,32 +11,41 @@ import { adjustBatch, cancelBatch, finishBatch, getRecipe, preview, reportWaste,
 import { getItem, itemInclude, postStock, stockStatus } from './repository'
 import { adjustmentInput, batchInput, editItem, finishInput, id, newItem, optionalText, quantity, recipeInput, requiredText, stockMovement } from './validation'
 
-const inventoryPermissions: PermissionCode[] = ['STK_ITEMS_VER', 'STK_ITEMS_GESTIONAR', 'STK_MOVIMIENTOS_REGISTRAR',
-  'STK_AJUSTES_REGISTRAR', 'STK_TRAZABILIDAD_VER', 'PRD_RECETAS_GESTIONAR', 'PRD_LOTES_GESTIONAR', 'PRD_LOTES_VER', 'CON_COMPRAS_REGISTRAR', 'CON_VENTAS_REGISTRAR']
-const productionPermissions: PermissionCode[] = ['PRD_RECETAS_GESTIONAR', 'PRD_LOTES_GESTIONAR', 'PRD_LOTES_VER', 'STK_TRAZABILIDAD_VER']
+const catalogPermissions: PermissionCode[] = ['STK_ITEMS_VER', 'STK_ITEMS_GESTIONAR', 'STK_MOVIMIENTOS_REGISTRAR',
+  'STK_AJUSTES_REGISTRAR', 'STK_TRAZABILIDAD_VER', 'PRD_RECETAS_GESTIONAR', 'PRD_LOTES_GESTIONAR', 'CON_COMPRAS_REGISTRAR', 'CON_VENTAS_REGISTRAR']
+const inventoryPermissions: PermissionCode[] = [...catalogPermissions, 'PRD_LOTES_VER']
+const recipePermissions: PermissionCode[] = ['PRD_RECETAS_GESTIONAR', 'PRD_LOTES_GESTIONAR', 'STK_TRAZABILIDAD_VER']
+const batchPermissions: PermissionCode[] = [...recipePermissions, 'PRD_LOTES_VER']
 const movementPermissions: PermissionCode[] = ['STK_TRAZABILIDAD_VER', 'STK_MOVIMIENTOS_REGISTRAR', 'STK_AJUSTES_REGISTRAR']
 const permits = (actor: Actor, codes: PermissionCode[]) => codes.some((code) => actor.user.effectivePermissions.includes(code))
 
 // Las vistas usan una lectura consistente de los catálogos, saldos e historial autorizado.
 async function readStock(db: PrismaClient, actor: Actor) {
+  const seeCatalog = permits(actor, catalogPermissions)
+  const seeRecipes = permits(actor, recipePermissions)
+  const seeHistory = permits(actor, movementPermissions)
+  const seeBatches = permits(actor, batchPermissions)
   const [items, movements, recipes, batches, units] = await db.$transaction([
-    db.itemInventariable.findMany({ include: itemInclude, orderBy: { codigo: 'asc' } }),
+    db.itemInventariable.findMany({ where: seeCatalog ? {} : { idItem: { in: [] } }, include: itemInclude, orderBy: { codigo: 'asc' } }),
     db.movimientoStock.findMany({
-      where: permits(actor, movementPermissions) ? {} : { idProduccion: { not: null } },
+      where: seeHistory ? {} : seeRecipes ? { idProduccion: { not: null } } : { idMovimientoStock: { in: [] } },
       include: { item: { include: { unidadBase: true } }, usuario: true },
       orderBy: [{ fechaHora: 'desc' }, { idMovimientoStock: 'desc' }],
     }),
     db.receta.findMany({
+      where: seeRecipes ? {} : { idReceta: { in: [] } },
       include: { producto: { include: { item: { include: { unidadBase: true } } } }, detalles: { include: { materiaPrima: { include: { unidadBase: true } } } } },
       orderBy: [{ idProducto: 'asc' }, { version: 'desc' }],
     }),
     db.produccion.findMany({
-      include: { producto: { include: { item: true } }, responsable: true, consumos: true, _count: { select: { movimientos: true } } },
+      where: seeBatches ? {} : { idProduccion: { in: [] } },
+      include: { producto: { include: { item: true } }, receta: { select: { version: true } }, responsable: true,
+        consumos: { include: { item: { select: { nombre: true, unidadBase: { select: { codigo: true } } } } } },
+        _count: { select: { movimientos: true } } },
       orderBy: { fechaCreacion: 'desc' },
     }),
-    db.unidadMedida.findMany({ where: { activa: true }, orderBy: { codigo: 'asc' } }),
+    db.unidadMedida.findMany({ where: seeCatalog ? { activa: true } : { idUnidadMedida: { in: [] } }, orderBy: { codigo: 'asc' } }),
   ], { isolationLevel: 'RepeatableRead' })
-  const seeProduction = permits(actor, productionPermissions)
   return {
     inventory: items.map((item) => {
       const currentStock = Number(item.existencia?.stockActual ?? 0)
@@ -51,27 +60,28 @@ async function readStock(db: PrismaClient, actor: Actor) {
         unitWeight: item.producto ? Number(item.producto.pesoUnitario) : null,
       }
     }),
-    movements: (seeProduction || permits(actor, movementPermissions) ? movements : []).map((row) => ({
+    movements: movements.map((row) => ({
       id: Number(row.idMovimientoStock), itemId: Number(row.idItem), itemCode: row.item.codigo, itemName: row.item.nombre,
       kind: row.tipoMovimiento, direction: row.direccion, quantity: Number(row.cantidad), unitCode: row.item.unidadBase.codigo,
       reason: row.motivo, occurredAt: row.fechaHora, recordedAt: row.registradoEn, userName: row.usuario.nombre, previousBalance: Number(row.saldoAnterior),
       nextBalance: Number(row.saldoPosterior), originType: row.origenTipo, originId: row.origenId === null ? null : Number(row.origenId),
       relatedMovementId: row.idMovimientoRelacionado === null ? null : Number(row.idMovimientoRelacionado), reference: row.referencia,
     })),
-    recipes: (seeProduction ? recipes : []).map((row) => ({
+    recipes: recipes.map((row) => ({
       id: Number(row.idReceta), productId: Number(row.idProducto), productName: row.producto.item.nombre, version: row.version,
       expectedYield: Number(row.rendimientoEsperado), unitCode: row.producto.item.unidadBase.codigo, active: row.activa,
       validFrom: row.fechaVigenciaDesde, validTo: row.fechaVigenciaHasta,
       details: row.detalles.map((line) => ({ itemId: Number(line.idMateriaPrima), quantity: Number(line.cantidadRequerida), unitCode: line.materiaPrima.unidadBase.codigo })),
     })),
-    batches: (seeProduction ? batches : []).map((row) => ({
+    batches: batches.map((row) => ({
       id: Number(row.idProduccion), code: row.codigoLote, productId: Number(row.idProducto), productName: row.producto.item.nombre,
-      recipeId: Number(row.idReceta), targetUnits: Number(row.cantidadObjetivo), obtainedUnits: Number(row.cantidadObtenida),
+      recipeId: Number(row.idReceta), recipeVersion: row.receta.version, targetUnits: Number(row.cantidadObjetivo), obtainedUnits: Number(row.cantidadObtenida),
       productionDate: row.fechaProduccion.toISOString().slice(0, 10),
       productWaste: row.mermaProducto === null ? null : { quantity: Number(row.mermaProducto), reason: row.motivoMermaProducto },
       stateName: row.estado, responsible: row.responsable.nombre, createdAt: row.fechaCreacion, finishedAt: row.fechaFinalizacion,
       movementCount: row._count.movimientos, observations: row.observaciones ?? '', rejectionReason: row.razonRechazo,
-      consumptions: row.consumos.map((line) => ({ itemId: Number(line.itemId), estimated: Number(line.estimado),
+      consumptions: row.consumos.map((line) => ({ itemId: Number(line.itemId), itemName: line.item.nombre,
+        unitCode: line.item.unidadBase.codigo, estimated: Number(line.estimado),
         actual: line.real === null ? null : Number(line.real), waste: line.merma === null ? null : Number(line.merma), reason: line.motivo })),
     })),
     units: units.map((unit) => ({ id: unit.idUnidadMedida, code: unit.codigo, name: unit.nombre, allowsDecimals: unit.permiteDecimal })),
@@ -210,7 +220,7 @@ export function createStockRouter(db: PrismaClient, security: PrismaSecurityServ
   })))
 
   router.get('/recipes/:id/preview', async (req, res) => {
-    await security.requireActor(req, ...productionPermissions)
+    await security.requireActor(req, ...recipePermissions)
     const recipe = await getRecipe(db, id(req.params.id))
     res.json(preview(recipe, quantity.parse(Number(req.query.target))))
   })

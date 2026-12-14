@@ -19,10 +19,11 @@ export type StockBatch = Omit<ProductionBatchRow, 'stateName'> & {
   stateName: ProductionStateName
   productId: number
   recipeId: number
+  recipeVersion: number
   productionDate: string
   observations: string
   rejectionReason: string | null
-  consumptions: { itemId: number; estimated: number; actual: number | null; waste: number | null; reason: string | null }[]
+  consumptions: { itemId: number; itemName: string; unitCode: string; estimated: number; actual: number | null; waste: number | null; reason: string | null }[]
   productWaste?: { quantity: number; reason: string } | null
 }
 

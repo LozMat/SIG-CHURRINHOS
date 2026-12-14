@@ -37,6 +37,7 @@ interface Props {
   movements: InventoryMovement[]
   editable: boolean
   mayAdjust: boolean
+  mayPreview: boolean
   onDataChange: () => void
   preview: (recipeId: number, targetUnits: number) => Promise<ProductionRequirementRow[]>
   create: (input: BatchInput) => Promise<{ id: number; code: string }>
@@ -50,7 +51,7 @@ interface Props {
 }
 
 export default function ProductionBatches({
-  batches, recipes, inventory, movements, editable, mayAdjust, onDataChange, preview, create, update, validate, start, finish, reportWaste, adjust, cancel,
+  batches, recipes, inventory, movements, editable, mayAdjust, mayPreview, onDataChange, preview, create, update, validate, start, finish, reportWaste, adjust, cancel,
 }: Props) {
   const [search, setSearch] = useState('')
   const [state, setState] = useState('')
@@ -100,7 +101,7 @@ export default function ProductionBatches({
         <div className="grid gap-4 px-4 py-4">
           <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-3 xl:grid-cols-6">
             <SummaryDatum label="Estado"><StateBadge value={selected.stateName} /></SummaryDatum>
-            <SummaryDatum label="Receta">{selectedRecipe ? `v${selectedRecipe.version}` : `#${selected.recipeId}`}</SummaryDatum>
+            <SummaryDatum label="Receta">v{selected.recipeVersion}</SummaryDatum>
             <SummaryDatum label="Objetivo">{quantityLabel(selected.targetUnits, selectedRecipe?.unitCode ?? 'kg')}</SummaryDatum>
             <SummaryDatum label="Obtenido">{quantityLabel(selected.obtainedUnits, selectedRecipe?.unitCode ?? 'kg')}</SummaryDatum>
             <SummaryDatum label="Responsable">{selected.responsible}</SummaryDatum>
@@ -202,10 +203,10 @@ export default function ProductionBatches({
             required
           />
         )}
-        {!action && ['BORRADOR', 'RECHAZADO', 'CONFIRMADO'].includes(selected.stateName) && (
+        {!action && mayPreview && ['BORRADOR', 'RECHAZADO', 'CONFIRMADO'].includes(selected.stateName) && (
           <PlanningEstimate batch={selected} preview={preview} />
         )}
-        <BatchTrace batch={selected} inventory={inventory} movements={selectedMovements} />
+        <BatchTrace batch={selected} movements={selectedMovements} />
       </Section>}
       <Section
         actions={editable && <button className={primaryClass} onClick={() => { setCreating(true); setSelectedId(null); setAction(null) }} type="button">Nuevo lote</button>}
@@ -521,20 +522,18 @@ function ReasonForm({
   )
 }
 
-function BatchTrace({ batch, inventory, movements }: { batch: BatchDetail; inventory: InventoryItem[]; movements: InventoryMovement[] }) {
+function BatchTrace({ batch, movements }: { batch: BatchDetail; movements: InventoryMovement[] }) {
   const consumptions = batch.consumptions.filter((line) => line.actual !== null)
   if (!movements.length && !consumptions.length && !batch.productWaste) return null
-  const itemById = new Map(inventory.map((item) => [item.id, item]))
   return (
     <div className="grid gap-3 border-t border-slate-200">
       {consumptions.length > 0 && <>
         <h3 className="px-4 pt-3 text-sm font-bold text-slate-900">Consumos registrados</h3>
         <Table headings={['Insumo', 'Estimado', 'Real', 'Merma incluida', 'Motivo']}>
           {consumptions.map((consumption) => {
-            const item = itemById.get(consumption.itemId)
-            const unit = item?.unit ?? ''
+            const unit = consumption.unitCode
             return <tr key={consumption.itemId}>
-              <td className={cellClass}>{item?.name ?? `Artículo #${consumption.itemId}`}</td>
+              <td className={cellClass}>{consumption.itemName}</td>
               <td className={cellClass}>{quantityLabel(consumption.estimated, unit)}</td>
               <td className={cellClass}>{consumption.actual == null ? '—' : quantityLabel(consumption.actual, unit)}</td>
               <td className={cellClass}>{consumption.waste == null ? '—' : quantityLabel(consumption.waste, unit)}</td>

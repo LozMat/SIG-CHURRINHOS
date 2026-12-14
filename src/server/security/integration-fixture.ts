@@ -4,6 +4,7 @@ import express from 'express'
 import { expect } from 'vitest'
 import { apiError } from '../http'
 import { createPrisma } from '../prisma'
+import { createStockRouter } from '../stock/routes'
 import { PrismaSecurityService } from './auth'
 import type { AccountMailer } from './mail'
 import { createSecurityRouter } from './router'
@@ -18,17 +19,19 @@ export async function startSecurityIntegration(mailer: AccountMailer = async () 
   }
   const db = createPrisma(url.toString())
   const app = express()
-  app.use('/api', express.json(), createSecurityRouter(new PrismaSecurityService(db, mailer), 'http://localhost'))
+  const security = new PrismaSecurityService(db, mailer)
+  app.use('/api', express.json(), createSecurityRouter(security, 'http://localhost'))
+  app.use('/api/stock', createStockRouter(db, security))
   app.use(apiError)
   const server = app.listen(0, '127.0.0.1')
   await once(server, 'listening')
   const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
 
-  function request(path: string, { cookie, body }: { cookie?: string; body?: unknown } = {}) {
+  function request(path: string, { cookie, body, method }: { cookie?: string; body?: unknown; method?: string } = {}) {
     const headers = new Headers()
     if (cookie) headers.set('Cookie', cookie)
     if (body !== undefined) headers.set('Content-Type', 'application/json')
-    return fetch(`${origin}/api${path}`, { headers, method: body === undefined ? 'GET' : 'POST', body: JSON.stringify(body) })
+    return fetch(`${origin}/api${path}`, { headers, method: method ?? (body === undefined ? 'GET' : 'POST'), body: JSON.stringify(body) })
   }
 
   async function login(identifier: string, password = DEMO_PASSWORD) {

@@ -18,7 +18,7 @@ export default function ProduccionModule({ currentUser, snapshot, onDataChange }
   const mayManageRecipes = currentUser.hasPermission('PRD_RECETAS_GESTIONAR')
   const mayAdjust = currentUser.hasPermission('STK_AJUSTES_REGISTRAR')
   const mayTrace = currentUser.hasPermission('STK_TRAZABILIDAD_VER')
-  const maySeeBatches = mayManageBatches || mayAdjust || mayTrace
+  const maySeeBatches = currentUser.hasPermission('PRD_LOTES_VER') || mayManageBatches || mayAdjust || mayTrace
   const [view, setView] = useState<View>(maySeeBatches ? 'lotes' : 'recetas')
   const tabs: { id: View; label: string }[] = []
   if (maySeeBatches) tabs.push({ id: 'lotes', label: 'Lotes' })
@@ -38,6 +38,7 @@ export default function ProduccionModule({ currentUser, snapshot, onDataChange }
         finish={stockApi.finishBatch}
         inventory={snapshot.inventory}
         mayAdjust={mayAdjust}
+        mayPreview={mayManageBatches || mayManageRecipes || mayTrace}
         movements={snapshot.movements}
         onDataChange={onDataChange}
         preview={stockApi.preview}
