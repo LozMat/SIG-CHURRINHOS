@@ -1,0 +1,22 @@
+{
+  "remote.portsAttributes": {
+    "3001": {
+      "label": "API Express"
+    },
+    "5173": {
+      "label": "SIG-Churrinhos (web alternativo)"
+    },
+    "8443": {
+      "label": "SIG-Churrinhos (web)"
+    },
+    "51025": {
+      "label": "Mailpit (SMTP)"
+    },
+    "55432": {
+      "label": "PostgreSQL"
+    },
+    "58025": {
+      "label": "Mailpit (bandeja web)"
+    }
+  }
+}

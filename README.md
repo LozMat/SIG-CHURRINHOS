@@ -56,6 +56,8 @@ Para elegir otro puerto web, usá `PORT=5173 npm run dev`. En PowerShell, asign�
 
 La aplicación queda en [localhost:8443](http://localhost:8443) y Mailpit en [localhost:58025](http://localhost:58025). Para cargar la actividad histórica, ejecutá `npm.cmd run db:seed:showcase` después del seed inicial.
 
+Al abrir esta carpeta con VS Code Remote Tunnels, la pestaña **Puertos** muestra el nombre de cada servicio cuando reenviás su puerto. Las etiquetas se definen en [`.vscode/settings.json`](.vscode/settings.json).
+
 ## Datos de demostración
 
 `npm run db:seed:demo` carga usuarios, roles, permisos, catálogo, stock inicial, recetas, un lote finalizado, operaciones contables y un balance. La carga se puede repetir. Todas estas cuentas locales usan **`SigDemo!2026`**.
