@@ -4,21 +4,21 @@ Esta guía reúne las clases, los patrones y las rutas que podés abrir durante 
 
 ## Diagramas del PDF
 
-Las páginas corresponden al número visible en el [PDF de SIG-Churrinhos](../src/imports/SIG_Churrinhos.pdf).
+Las páginas son las físicas del [Trabajo de Diploma v1.1](../src/imports/SIG_Churrinhos.pdf) y del [anexo de diagramas](../src/imports/SIG_Churrinhos_Diagramas.pdf). El anexo reúne 18 diagramas después de la portada.
 
-| Grupo | Página | Artefacto | Estado en el PDF |
+| Grupo | Diagramas | Diploma v1.1 | Anexo |
 | --- | --- | --- | --- |
-| Comportamiento del caso CORE | 21 | Diagrama de actividad de gestión de producción por lote | Incluido |
-| Comportamiento del caso CORE | 22 | Diagrama de estados del lote de producción | Incluido |
-| Dominio | 26 | Diagrama de dominio conceptual actualizado | Espacio reservado |
-| Casos de uso | 26, 33 y 43 | Seguridad, Stock y Producción, y Contable | Espacios reservados |
-| Interacciones | 54 | Secuencias de Iniciar sesión y Producción por lote | Espacios reservados |
-| Diseño | 54 | Diagrama de clases de diseño | Espacio reservado |
-| Persistencia | 55 | Diagrama entidad–relación implementado | Espacio reservado |
+| Dominio conceptual | Seguridad, Contabilidad y Stock | 21–23 | 2–4 |
+| Diseño de clases | Seguridad, Contabilidad y Stock | 24–26 | 5–7 |
+| Dominio del CORE | Producción por lote | 27 | 8 |
+| Secuencias | Iniciar sesión y gestionar producción por lote | 28–29 | 9–10 |
+| Comportamiento del CORE | Actividad y transición de estados | 32–33 | 11–12 |
+| Casos de uso | Seguridad, Stock y Producción, y Contabilidad | 40, 48 y 61 | 13–15 |
+| Persistencia | DER general, Contabilidad, Seguridad y Stock y Producción | Referenciados en 74 y 76 | 16–19 |
 
-G14 también menciona diagramas de robustez si se adopta ICONIX y recomienda una secuencia de Compra o Venta para la segunda instancia. El [diagrama de arquitectura del repositorio](../ARCHITECTURE.md#estructura-y-ejecución) muestra la relación entre React, Express, Prisma y PostgreSQL.
+El diploma también incluye el prototipado general en la p. 20 y los prototipos de planificación, validación, ejecución y cierre del lote en las pp. 36–37. El [diagrama de arquitectura del repositorio](../ARCHITECTURE.md#estructura-y-ejecución) muestra la relación entre React, Express, Prisma y PostgreSQL.
 
-En el flujo actual, validar y arrancar un lote comprueban disponibilidad. El cierre registra el consumo real, la merma y el ingreso de producto. El código también permite anular un lote finalizado o ajustado mediante compensaciones. Esa transición queda fuera del dibujo de la página 22. [Ciclo del lote](../src/server/stock/production.ts#L71) · [Estados](../src/domain/stock.ts#L330)
+En el flujo actual, validar y arrancar un lote comprueban disponibilidad. El cierre registra el consumo real, la merma de insumos y el ingreso de producto apto. Los lotes finalizados o ajustados se pueden anular mediante compensaciones, como muestra el diagrama de estados actualizado. [Ciclo del lote](../src/server/stock/production.ts#L71) · [Estados](../src/domain/stock.ts#L330)
 
 ## Clases principales
 

@@ -1,6 +1,6 @@
 # Arquitectura de SIG-Churrinhos
 
-SIG-Churrinhos es un monolito modular con una SPA React servida desde el mismo origen que la API Express. En desarrollo, Vite reenvía `/api` a Express. El proceso HTTP usa Prisma para PostgreSQL y Nodemailer para SMTP. La separación por capas sigue el diseño lógico de N05 y el código en memoria conserva el entorno del PMV, parte de los datos iniciales y sus pruebas. [Arquitectura del repositorio](../ARCHITECTURE.md) · [Configuración](../package.json) · [N05, p. 53](../src/imports/SIG_Churrinhos.pdf#page=53)
+SIG-Churrinhos es un monolito modular con una SPA React servida desde el mismo origen que la API Express. En desarrollo, Vite reenvía `/api` a Express. El proceso HTTP usa Prisma para PostgreSQL y Nodemailer para SMTP. La separación por capas sigue el diseño lógico de N05 y el código en memoria conserva el entorno del PMV, parte de los datos iniciales y sus pruebas. [Arquitectura del repositorio](../ARCHITECTURE.md) · [Configuración](../package.json) · [N05, p. 72](../src/imports/SIG_Churrinhos.pdf#page=72)
 
 | Capa | Responsabilidad | Ubicación |
 | --- | --- | --- |
@@ -28,4 +28,4 @@ El esquema agrupa compra, venta, ingreso y egreso en `OperacionContable` con su 
 
 Cada versión del balance guarda los movimientos que generaron sus totales. La última versión figura como desactualizada si hay movimientos del mes que quedaron fuera de ella. El balance general usa el patrimonio inicial más los ingresos menos los egresos de las últimas versiones seleccionadas. Los indicadores de caja consultan los movimientos del período y calculan el saldo acumulado sin patrimonio inicial. Las donas contables usan importes brutos para mostrar una composición positiva. [Reportes](../src/server/accounting/reports.ts) · [Indicadores](../src/server/dashboard/routes.ts)
 
-El anexo verificable del repositorio contiene el diagrama de arquitectura en Mermaid y la tabla de tecnologías concretas. La guía de defensa identifica los artefactos pendientes de G14 y las evidencias de cada requisito. [Diagrama y tecnologías](../ARCHITECTURE.md#estructura-y-ejecución) · [Guía de defensa](defensa.md) · [Verificación histórica](verification.md)
+El repositorio incluye un diagrama de arquitectura en Mermaid, la tabla de tecnologías y el anexo académico de diagramas. La guía de defensa identifica las verificaciones y evidencias pendientes. [Diagrama y tecnologías](../ARCHITECTURE.md#estructura-y-ejecución) · [Guía de defensa](defensa.md) · [Anexo de diagramas](../src/imports/SIG_Churrinhos_Diagramas.pdf) · [Verificación histórica](verification.md)

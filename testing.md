@@ -1,6 +1,6 @@
 # Pruebas manuales de SIG-Churrinhos
 
-Guía para verificar Seguridad, Stock, Producción y Contabilidad en una instalación de demostración. Los resultados de cada caso son esperados. Registrá el resultado observado al ejecutar el recorrido. Las referencias `PT-*` corresponden al [plan mínimo del PDF local, p. 55](src/imports/SIG_Churrinhos.pdf#page=55).
+Guía para verificar Seguridad, Stock, Producción y Contabilidad en una instalación de demostración. Los resultados de cada caso son esperados. Registrá el resultado observado al ejecutar el recorrido. Las referencias `PT-*` corresponden al [plan mínimo del PDF local, p. 74](src/imports/SIG_Churrinhos.pdf#page=74).
 
 ## Preparar el entorno
 
@@ -60,7 +60,7 @@ Las seis cuentas de una base demo nueva usan la contraseña **`SigDemo!2026`**. 
 
 ### Seguridad
 
-Probá las operaciones que cambian credenciales, permisos o política con una cuenta sintética, por ejemplo `qa01` y `qa01@example.test`. Mailpit debe capturar los mensajes de esa dirección. [Casos de uso de Seguridad, N01](src/imports/SIG_Churrinhos.pdf#page=26)
+Probá las operaciones que cambian credenciales, permisos o política con una cuenta sintética, por ejemplo `qa01` y `qa01@example.test`. Mailpit debe capturar los mensajes de esa dirección. [Casos de uso de Seguridad, N01](src/imports/SIG_Churrinhos.pdf#page=40)
 
 | Caso | Pasos | Resultado esperado |
 | --- | --- | --- |
@@ -88,7 +88,7 @@ Probá las operaciones que cambian credenciales, permisos o política con una cu
 
 ### Datos de prueba
 
-Como `admin` o `stock`, creá en **Stock → Materias primas** los artículos `QA01-HAR` (Harina de prueba) y `QA01-AZU` (Azúcar de prueba), ambos en kg, con stock mínimo 1 kg. En **Stock → Productos**, creá `QA01-PRO` (Churrinhos de prueba), unidad kg, presentación Bolsa, sabor Prueba, peso unitario de 0,250 kg y stock mínimo 1 kg. Usá costo de referencia 0 para estos artículos. [Stock y Producción, N02](src/imports/SIG_Churrinhos.pdf#page=33)
+Como `admin` o `stock`, creá en **Stock → Materias primas** los artículos `QA01-HAR` (Harina de prueba) y `QA01-AZU` (Azúcar de prueba), ambos en kg, con stock mínimo 1 kg. En **Stock → Productos**, creá `QA01-PRO` (Churrinhos de prueba), unidad kg, presentación Bolsa, sabor Prueba, peso unitario de 0,250 kg y stock mínimo 1 kg. Usá costo de referencia 0 para estos artículos. [Stock y Producción, N02](src/imports/SIG_Churrinhos.pdf#page=48)
 
 ### STK-01 · Catálogo y carga inicial
 
@@ -152,7 +152,7 @@ Cubre CU-STK-03, CU-STK-06 y CU-STK-10.
 
 ## Segunda devolución · Contabilidad, Compras, Ventas, Caja y Balances
 
-Como `admin` o `contable`, usá **Contabilidad → Operaciones**. Elegí un mes pasado completo sin movimientos, llamado **M**, y un mes anterior vacío, llamado **M0**. Registrá las operaciones principales con fecha del primer día de M y medio **Transferencia**. Usá la misma fecha para cobros, pagos y anulación en esta secuencia. Separá los casos de otros meses para conservar los totales esperados. [Casos de Contabilidad, N03](src/imports/SIG_Churrinhos.pdf#page=43)
+Como `admin` o `contable`, usá **Contabilidad → Operaciones**. Elegí un mes pasado completo sin movimientos, llamado **M**, y un mes anterior vacío, llamado **M0**. Registrá las operaciones principales con fecha del primer día de M y medio **Transferencia**. Usá la misma fecha para cobros, pagos y anulación en esta secuencia. Separá los casos de otros meses para conservar los totales esperados. [Casos de Contabilidad, N03](src/imports/SIG_Churrinhos.pdf#page=60)
 
 Prepará dos artículos distintos de los usados en Producción. La materia prima `QA01-COM` empieza en 0 kg. El producto `QA01-VTA` empieza con una carga inicial de 5 kg. Usá referencias distintas por caso, por ejemplo `QA01-COMPRA`, `QA01-VENTA`, `QA01-INGRESO` y `QA01-EGRESO`. El historial de stock registra el momento de confirmación aunque la operación tenga una fecha contable anterior. Para conciliar ambos, buscá por código o referencia.
 

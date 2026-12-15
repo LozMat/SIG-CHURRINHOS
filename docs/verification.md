@@ -1,6 +1,6 @@
 # Verificación de los entregables SIG Churrinhos
 
-Registro histórico de verificación de los entregables. Las ejecuciones indicadas corresponden a revisiones anteriores. La edición de 57 páginas del repositorio ubica G02 en la p. 9, N00 en la p. 19, N01 en la p. 26, N02 en la p. 33, N03 en la p. 43 y el plan mínimo en la p. 55. Para la preparación y las pruebas actuales consultá la guía vigente. [PDF del repositorio](../src/imports/SIG_Churrinhos.pdf) · [Guía de pruebas](../testing.md) · [Defensa](defensa.md)
+Registro histórico de verificación de los entregables. Las ejecuciones indicadas corresponden a revisiones anteriores. La edición anterior de 57 páginas ubica G02 en la p. 9, N00 en la p. 19, N01 en la p. 26, N02 en la p. 33, N03 en la p. 43 y el plan mínimo en la p. 55. Para la preparación y las pruebas actuales consultá la guía vigente. [PDF vigente, edición 1.1](../src/imports/SIG_Churrinhos.pdf) · [Guía de pruebas](../testing.md) · [Defensa](defensa.md)
 
 ## Pendientes del primer entregable detectados en el PMV
 
@@ -38,7 +38,7 @@ El dashboard reúne existencias y alertas de productos e insumos, producción y 
 
 ## Pruebas de aceptación
 
-| Identificador del plan mínimo, p. 55 en el PDF local | Resultado esperado | Comprobación histórica |
+| Identificador del plan mínimo, p. 55 en la edición anterior | Resultado esperado | Comprobación histórica |
 | --- | --- | --- |
 | PT-SEG-01 a PT-SEG-03 | Credenciales válidas, bloqueo por fallos y rechazo directo de operaciones sin permisos | Prueba HTTP contra PostgreSQL. Se comprobó también la asignación de roles y la autorización de auditoría y sesiones. |
 | PT-STK-01 y PT-STK-02 | Carga inicial coherente y rechazo de salida sin saldo | Prueba HTTP contra PostgreSQL. Se verificaron la unicidad de la carga y la integridad del saldo ante salidas simultáneas. |

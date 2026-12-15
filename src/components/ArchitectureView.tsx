@@ -28,8 +28,8 @@ const patterns = [
 ]
 
 const academicSections = [
-  ['Primera devolución', 'G02 define el alcance en la página 9. N00 introduce Producción en la página 19, N01 presenta Seguridad en la 26 y N02 presenta Stock y Producción en la 33.'],
-  ['Segunda devolución', 'N03 presenta los casos de Contabilidad desde la página 43. N05 describe la arquitectura propuesta desde la página 53 y el plan mínimo de pruebas está en la 55.'],
+  ['Primera devolución', 'G02 define el alcance en la página 9. El caso CORE de Producción empieza en la página 30, N01 presenta Seguridad en la 40 y N02 presenta Stock y Producción en la 48.'],
+  ['Segunda devolución', 'En la edición 1.1, N03 presenta Contabilidad desde la página 60, N05 describe la arquitectura propuesta desde la 72 y el plan mínimo de pruebas está en la 74. El PDF de diagramas reúne los modelos de los módulos y del caso CORE.'],
 ]
 
 export default function ArchitectureView() {

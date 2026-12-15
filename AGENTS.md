@@ -7,7 +7,7 @@ Sistema de gestión interna de seguridad, stock, producción por lote y contabil
 - Consultá los recorridos, las reglas y el estado verificado en [ARCHITECTURE.md](ARCHITECTURE.md).
 - Usá [ROADMAP.md](ROADMAP.md) para el orden de trabajo propuesto y [TODO.md](TODO.md) para la evidencia y el criterio de cierre de cada pendiente.
 - Revisá [DECISIONS.md](DECISIONS.md) antes de cambiar persistencia, autorización, unidades, fechas o reglas contables.
-- Usá el [README](README.md) para preparar el entorno y las secciones G02 y N00–N06 del [PDF](src/imports/SIG_Churrinhos.pdf) para contrastar requisitos. [docs/verification.md](docs/verification.md) conserva la aceptación histórica. Varias referencias a páginas difieren de la paginación del PDF disponible.
+- Usá el [README](README.md) para preparar el entorno y G02, el caso CORE y N01–N06 del [Trabajo de Diploma v1.1](src/imports/SIG_Churrinhos.pdf) para contrastar requisitos. El [anexo de diagramas](src/imports/SIG_Churrinhos_Diagramas.pdf) y el [showcase técnico](docs/showcase.md#diagramas-del-pdf) ubican los artefactos. [docs/verification.md](docs/verification.md) conserva la aceptación histórica.
 
 ## Principios de desarrollo
 
@@ -64,7 +64,7 @@ Reutilizá `postStock` y la transacción compartida con la operación de origen.
 
 ## Entorno y verificación
 
-El [README](README.md#ejecutar-en-desarrollo) detalla el arranque desde una base local. Usá Node.js 22 LTS desde 22.12. Esta revisión usó 22.23.1. La API requiere PostgreSQL y usa SMTP para los flujos de correo. `npm ci` genera el cliente Prisma. `npm run dev` inicia Vite en `http://localhost:8443` y la API local en el puerto 3001. Si el puerto web está ocupado, usá `PORT=5173 npm run dev`. Usá el seed demo sobre una base de demostración.
+El [README](README.md#ejecutar-en-desarrollo) detalla el arranque desde una base local. Usá Node.js 22 LTS desde 22.12. El flujo por defecto es GNU/Linux. En Windows nativo, validá Node, npm y Docker Desktop en modo de contenedores Linux con el [script de PowerShell](scripts/setup-windows.ps1). En WSL, seguí el flujo de GNU/Linux. La API requiere PostgreSQL y usa SMTP para los flujos de correo. `npm ci` genera el cliente Prisma. `npm run dev` inicia Vite en `http://localhost:8443` y la API local en el puerto 3001. Si el puerto web está ocupado, usá `PORT=5173 npm run dev`. Usá el seed demo sobre una base de demostración.
 
 ```bash
 npm run typecheck
