@@ -4,9 +4,13 @@ Sistema de gestión de stock, producción por lote y contabilidad para el empren
 
 ## Ejecutar en desarrollo
 
-Requiere Node.js 22.12 o superior y npm. Para iniciar PostgreSQL y Mailpit localmente, usá Docker con Compose o Podman, que viene incluido en Bazzite.
+El flujo por defecto es **GNU/Linux**. Si clonás y ejecutás el proyecto con herramientas nativas de Windows, seguí [Windows con Git y PowerShell](#windows-con-git-y-powershell). Si trabajás dentro de WSL, usá el flujo de GNU/Linux con Git, Node y npm dentro de la distribución.
 
-Si todavía no tenés `.env`, crealo con `cp .env.example .env` o, en PowerShell, con `Copy-Item .env.example .env`. Ejecutá cada paso después de que termine correctamente el anterior.
+### GNU/Linux
+
+Usá Node.js 22 LTS desde 22.12 con npm. Para iniciar PostgreSQL y Mailpit localmente, usá Docker con Compose o Podman, que viene incluido en Bazzite.
+
+Si todavía no tenés `.env`, crealo con `cp .env.example .env`. Ejecutá cada paso después de que termine correctamente el anterior.
 
 ```bash
 npm run dev:services
@@ -25,6 +29,32 @@ Si ya tenés una instancia de PostgreSQL y un servidor SMTP, podés empezar en `
 - PostgreSQL en `localhost:55432` y API interna en `localhost:3001`.
 
 Para elegir otro puerto web, usá `PORT=5173 npm run dev`. En PowerShell, asigná `$env:PORT=5173` antes de ejecutar el comando. Si publicás la aplicación, configurá `APP_URL` con su URL HTTPS para los enlaces de correo y la cookie segura.
+
+### Windows con Git y PowerShell
+
+1. Si todavía no tenés Git, instalalo con `winget install --id Git.Git --exact --source winget` o descargá el [instalador de Git para Windows](https://git-scm.com/download/win). Abrí una terminal nueva después de instalarlo.
+2. Cloná el repositorio y ejecutá el [validador de Windows](scripts/setup-windows.ps1) desde su raíz.
+
+   ```powershell
+   git clone https://github.com/LozMat/SIG-CHURRINHOS.git
+   Set-Location SIG-CHURRINHOS
+   powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\setup-windows.ps1
+   ```
+
+3. Si faltan Node o Docker, agregá `-Install` al comando del validador. WinGet descarga los instaladores de Node.js 22 y Docker Desktop según lo que falte. Si ya tenés una versión de Node incompatible, seleccioná una compatible y volvé a validar. Si WinGet no está disponible, instalá [Node.js 22 con el MSI para Windows](https://nodejs.org/en/download) y [Docker Desktop](https://docs.docker.com/desktop/setup/install/windows-install/) desde sus sitios oficiales.
+4. Tras instalar, abrí Docker Desktop con el motor de contenedores Linux. Seguí la [configuración de WSL 2 de Docker](https://docs.docker.com/desktop/features/wsl/) si Docker te pide habilitarla. Abrí una terminal nueva en el repositorio y ejecutá el validador de nuevo. Comprueba Node, npm, Compose y la conexión al motor. Si ya tenés PostgreSQL y SMTP configurados en `.env`, pasale `-ExternalServices` y empezá el bloque siguiente en `npm.cmd ci` después de preparar `.env`.
+5. Ejecutá estos comandos en orden. `npm.cmd` permite usar npm desde PowerShell aunque la política de scripts impida ejecutar `npm.ps1`.
+
+   ```powershell
+   if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+   npm.cmd run dev:services
+   npm.cmd ci
+   npm.cmd run db:migrate
+   npm.cmd run db:seed:demo
+   npm.cmd run dev
+   ```
+
+La aplicación queda en [localhost:8443](http://localhost:8443) y Mailpit en [localhost:58025](http://localhost:58025). Para cargar la actividad histórica, ejecutá `npm.cmd run db:seed:showcase` después del seed inicial.
 
 ## Datos de demostración
 
