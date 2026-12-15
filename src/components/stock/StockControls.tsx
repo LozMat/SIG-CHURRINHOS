@@ -37,7 +37,7 @@ export function Table({ headings, children, empty }: { headings: string[]; child
     <div className="overflow-auto">
       <table className="w-full text-left text-sm">
         <thead className="bg-slate-50 text-xs font-semibold text-slate-600">
-          <tr>{headings.map((heading) => <th className={cellClass} key={heading} scope="col">{heading}</th>)}</tr>
+          <tr>{headings.map((heading) => <th data-pdf-omit={heading === 'Acciones' ? true : undefined} className={cellClass} key={heading} scope="col">{heading}</th>)}</tr>
         </thead>
         <tbody className="divide-y divide-slate-100 [.dark_&]:divide-slate-700">
           {empty ? <tr><td className={`${cellClass} text-slate-500`} colSpan={headings.length}>{empty}</td></tr> : children}

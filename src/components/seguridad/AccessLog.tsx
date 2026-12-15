@@ -1,4 +1,6 @@
-import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react'
+import { PdfButton } from '../ui/PdfReport'
+import { loadReportPages } from './loadReportPages'
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { securityApi, type AuditIdentity, type AuditQuery, type SecurityAuditEvent } from '../../application/securityApi'
 import { formatDate } from '../../lib/format'
 import Badge from '../ui/Badge'
@@ -11,9 +13,11 @@ interface AccessLogProps {
 }
 
 const pageSize = 50
+const operatingDay = new Intl.DateTimeFormat('es-AR', { timeZone: 'America/Argentina/Cordoba', dateStyle: 'short' })
 
 export default function AccessLog({ suggestions, users, revision }: AccessLogProps) {
   const filterId = useId()
+  const reportSource = useRef<HTMLDivElement>(null)
   const [filters, setFilters] = useState<AuditQuery>({})
   const [page, setPage] = useState(1)
   const [events, setEvents] = useState<SecurityAuditEvent[]>([])
@@ -63,7 +67,21 @@ export default function AccessLog({ suggestions, users, revision }: AccessLogPro
     <section className="rounded-lg border border-slate-200 bg-white">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-4 py-3">
         <h2 className="text-sm font-black uppercase tracking-wide text-slate-900">Registro de auditoría</h2>
-        <a className={secondaryButton} href={securityApi.exportAudit(filters)} download>Exportar CSV</a>
+        <div className="flex flex-wrap items-start gap-2">
+          <a className={secondaryButton} href={securityApi.exportAudit(filters)} download>Exportar CSV</a>
+          <PdfButton title="Registro de auditoría" source={reportSource} metadata={[
+            filters.userId && `Usuario: ${filters.userId === '0' ? 'No identificado' : userNames.get(Number(filters.userId)) ?? '#' + filters.userId}`,
+            filters.module && `Módulo: ${filters.module}`, filters.action && `Acción: ${eventLabel(filters.action)}`,
+            filters.result && `Resultado: ${filters.result}`, filters.entity && `Entidad: ${filters.entity}`,
+            filters.entityId && `Registro afectado: #${filters.entityId}`,
+            filters.from && `Desde ${operatingDay.format(new Date(filters.from))}`,
+            filters.until && `Hasta ${operatingDay.format(new Date(Date.parse(filters.until) - 1))}`,
+          ]} loadRows={async (signal) => {
+            const rows = await loadReportPages((page, size, request) => securityApi.audit(filters, page, size, request), signal)
+            return rows.map((event) => [formatDate(event.occurredAt), actorName(event, userNames), event.module,
+              eventLabel(event.action), entityName(event, userNames), event.result, event.detail, event.ipAddress])
+          }} empty="No hay eventos para los filtros aplicados." />
+        </div>
       </div>
       <form className="space-y-3 border-b border-slate-200 px-4 py-3" onSubmit={apply}>
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -96,7 +114,7 @@ export default function AccessLog({ suggestions, users, revision }: AccessLogPro
         <FormNotice message={error} error />
         {loading && <p className="text-xs text-slate-500" role="status">Cargando registros…</p>}
       </div>
-      <div className="overflow-auto">
+      <div ref={reportSource} className="overflow-auto">
         <table className="w-full min-w-[1000px] text-sm">
           <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
             <tr>{['Fecha', 'Usuario', 'Módulo', 'Acción', 'Entidad afectada', 'Resultado', 'Detalle', 'IP'].map((item) => <th key={item} className="px-4 py-3">{item}</th>)}</tr>
@@ -109,8 +127,7 @@ export default function AccessLog({ suggestions, users, revision }: AccessLogPro
                 <td className="px-4 py-3 text-slate-600">{event.module}</td>
                 <td className="px-4 py-3 text-slate-600">{eventLabel(event.action)}</td>
                 <td className="px-4 py-3 text-slate-600">
-                  {event.affectedEntity === 'Usuario' && event.affectedEntityId !== null ? userNames.get(event.affectedEntityId) ?? `Usuario #${event.affectedEntityId}` : event.affectedEntity}
-                  {event.affectedEntity !== 'Usuario' && event.affectedEntityId !== null && ` #${event.affectedEntityId}`}
+                  {entityName(event, userNames)}
                 </td>
                 <td className="px-4 py-3"><Badge tone={event.result === 'OK' ? 'success' : event.result === 'RECHAZADO' ? 'warning' : 'danger'}>{event.result}</Badge></td>
                 <td className="px-4 py-3 text-slate-600">{event.detail}</td>
@@ -144,6 +161,12 @@ function FilterSelect({ children, label, name }: { children: ReactNode; label: s
 
 function actorName(event: SecurityAuditEvent, userNames: Map<number, string>) {
   return event.userName ?? (event.userId ? userNames.get(event.userId) ?? `Usuario #${event.userId}` : 'No identificado')
+}
+
+function entityName(event: SecurityAuditEvent, userNames: Map<number, string>) {
+  if (event.affectedEntityId === null) return event.affectedEntity
+  if (event.affectedEntity === 'Usuario') return userNames.get(event.affectedEntityId) ?? `Usuario #${event.affectedEntityId}`
+  return `${event.affectedEntity} #${event.affectedEntityId}`
 }
 
 function eventLabel(action: string) {

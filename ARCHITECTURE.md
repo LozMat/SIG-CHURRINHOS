@@ -61,6 +61,10 @@ Cada lote conserva la versión de receta usada. La validación calcula insumos y
 
 Los balances mensuales guardan totales y referencias a movimientos de origen por versión. Si se incorporan movimientos del mismo mes, la última versión figura como desactualizada. El balance general agrega las últimas versiones generadas de los meses del intervalo y el patrimonio inicial. El panel general y las pestañas de indicadores consultan sus agregados en el servidor, según los permisos y sin tomar una página de las grillas como fuente. Los rangos se interpretan con el calendario operativo de Córdoba y la fecha civil cuando corresponde. [Reportes](src/server/accounting/reports.ts) · [Consulta de indicadores](src/server/dashboard/routes.ts) · [Calendario](src/domain/operatingCalendar.ts) · [Dashboard](src/components/Dashboard.tsx)
 
+### Exportación de reportes
+
+El frontend prepara una vista de impresión con los datos autorizados de cada panel o grilla. Incluye los filtros aplicados, la fecha de emisión en hora de Córdoba, los gráficos y los totales de la vista cuando corresponden. Auditoría y sesiones recorren las páginas de sus consultas HTTP. El navegador genera el PDF desde el diálogo de impresión. [Componente de exportación](src/components/ui/PdfReport.tsx) · [Paginación de Seguridad](src/components/seguridad/loadReportPages.ts)
+
 ### Límites y patrones
 
 - El detalle de Composite, State, fábrica de movimientos, Strategy, Repository y Unit of Work identifica sus participantes en el flujo activo. `transact` usa aislamiento serializable y reintenta conflictos informados por Prisma o por el adaptador PostgreSQL. Las mutaciones de stock y contabilidad registran su evento de éxito en la misma transacción. [Patrones](docs/architecture.md#patrones-comprobados-en-el-flujo-activo) · [Prisma](src/server/prisma.ts)

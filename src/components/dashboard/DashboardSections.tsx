@@ -50,7 +50,7 @@ export default function DashboardSections({ data, area, onNavigate }: {
 function SectionHeading({ title, onOpen }: { title: string; onOpen?: () => void }) {
   return <div className="flex items-center justify-between gap-3">
     <h2 className="text-lg font-bold text-slate-950">{title}</h2>
-    {onOpen && <button className="rounded px-2 py-1 text-sm font-semibold text-cyan-700 hover:underline" onClick={onOpen} type="button">Abrir {title.toLowerCase()}</button>}
+    {onOpen && <button data-pdf-omit className="rounded px-2 py-1 text-sm font-semibold text-cyan-700 hover:underline" onClick={onOpen} type="button">Abrir {title.toLowerCase()}</button>}
   </div>
 }
 
@@ -159,7 +159,7 @@ function InventoryComparison({ items }: { items: NonNullable<StockData['items']>
   const pages = Math.max(1, Math.ceil(matching.length / perPage))
   const current = Math.min(page, pages)
   const slice = matching.slice((current - 1) * perPage, current * perPage)
-  return <Bars title="Stock actual frente al mínimo" caption={unit ? `Artículos activos en ${unit}.` : undefined}
+  return <><Bars title="Stock actual frente al mínimo" caption={unit ? `Artículos activos en ${unit}.` : undefined}
     labels={slice.map(({ name, code }) => `${name} · ${code}`)} horizontal format={(value) => quantity(value, unit)} series={[
       { name: 'Stock actual', color: tones.cyan, values: slice.map(({ current }) => current) },
       { name: 'Stock mínimo', color: tones.amber, values: slice.map(({ minimum }) => minimum) },
@@ -169,6 +169,17 @@ function InventoryComparison({ items }: { items: NonNullable<StockData['items']>
       {pages > 1 && <><button aria-label="Artículos anteriores" className="rounded border border-slate-300 px-2 py-1 disabled:opacity-40" type="button" disabled={current === 1} onClick={() => setPage(current - 1)}>‹</button>
         <span>{current} / {pages}</span><button aria-label="Artículos siguientes" className="rounded border border-slate-300 px-2 py-1 disabled:opacity-40" type="button" disabled={current === pages} onClick={() => setPage(current + 1)}>›</button></>}
     </div>} />
+    {pages > 1 && <section hidden data-pdf-only>
+      <h2>Comparación completa de existencias en {unit}</h2>
+      <table>
+        <thead><tr><th>Artículo</th><th>Código</th><th>Stock actual</th><th>Stock mínimo</th></tr></thead>
+        <tbody>{matching.map((item) => <tr key={item.code}>
+          <td>{item.name}</td><td>{item.code}</td>
+          <td>{quantity(item.current, unit)}</td><td>{quantity(item.minimum, unit)}</td>
+        </tr>)}</tbody>
+      </table>
+    </section>}
+  </>
 }
 
 function ProductionPanel({ data, detailed }: { data: ProductionData; detailed: boolean }) {

@@ -1,3 +1,4 @@
+import { PdfReport } from '../ui/PdfReport'
 import { useState, type FormEvent } from 'react'
 import type { ManualMovementForm, StockMovementRow } from '../../application/stockApi'
 import DateInput from '../ui/DateInput'
@@ -131,42 +132,46 @@ export default function InventoryMovements({
             <Field label="Desde"><DateInput className={fieldClass} max={to || undefined} onChange={(event) => setFrom(event.target.value)} value={from} /></Field>
             <Field label="Hasta"><DateInput className={fieldClass} min={from || undefined} onChange={(event) => setTo(event.target.value)} value={to} /></Field>
           </div>
-          <Table
-            empty={filtered.length ? undefined : 'No se encontraron movimientos para estos filtros.'}
-            headings={['Fecha del movimiento', 'Artículo', 'Tipo', 'Cantidad', 'Saldo anterior', 'Saldo posterior', 'Origen', 'Usuario y motivo', ...(mayAdjust ? ['Acciones'] : [])]}
-          >
-            {filtered.map((movement) => (
-              <tr className="hover:bg-slate-50" key={movement.id}>
-                <td className={`${cellClass} whitespace-nowrap`}>
-                  {dateLabel(movement.occurredAt)}
-                  {dateInputValue(movement.occurredAt) !== dateInputValue(movement.recordedAt) && (
-                    <span className="mt-1 block text-xs text-slate-500">Registrado {dateLabel(movement.recordedAt)}</span>
-                  )}
-                </td>
-                <td className={cellClass}>
-                  <span className="block font-semibold text-slate-900">{movement.itemName}</span>
-                  <span className="font-mono text-xs text-slate-500">{movement.itemCode}</span>
-                </td>
-                <td className={cellClass}>{movementKindLabel(movement.kind)}</td>
-                <td className={`${cellClass} whitespace-nowrap font-semibold`}>
-                  {movement.direction === 'ENTRADA' ? '+' : '−'}{quantityLabel(movement.quantity, movement.unitCode)}
-                </td>
-                <td className={`${cellClass} whitespace-nowrap`}>{movement.previousBalance == null ? '—' : quantityLabel(movement.previousBalance, movement.unitCode)}</td>
-                <td className={`${cellClass} whitespace-nowrap`}>{movement.nextBalance == null ? '—' : quantityLabel(movement.nextBalance, movement.unitCode)}</td>
-                <td className={cellClass}>
-                  {movementReference(movement)}
-                  <span className="block font-mono text-xs text-slate-500">Mov. #{movement.id}</span>
-                </td>
-                <td className={cellClass}>
-                  <span className="block font-semibold">{movement.userName}</span>
-                  <span className="text-xs text-slate-500">{movement.reason}</span>
-                </td>
-                {mayAdjust && <td className={cellClass}>
-                  {canCorrectManually(movement) && <button className={secondaryClass} onClick={() => { setSelected(movement); setShowForm(true) }} type="button">Corregir</button>}
-                </td>}
-              </tr>
-            ))}
-          </Table>
+          <PdfReport className="px-4 pb-3" title="Trazabilidad de stock"
+            metadata={[`${filtered.length} movimientos`, !!searchText && `Búsqueda: ${search.trim()}`,
+              !!kind && `Tipo: ${movementKindLabel(kind)}`, !!from && `Desde ${dateLabel(from)}`, !!to && `Hasta ${dateLabel(to)}`]}>
+            <Table
+              empty={filtered.length ? undefined : 'No se encontraron movimientos para estos filtros.'}
+              headings={['Fecha del movimiento', 'Artículo', 'Tipo', 'Cantidad', 'Saldo anterior', 'Saldo posterior', 'Origen', 'Usuario y motivo', ...(mayAdjust ? ['Acciones'] : [])]}
+            >
+              {filtered.map((movement) => (
+                <tr className="hover:bg-slate-50" key={movement.id}>
+                  <td className={`${cellClass} whitespace-nowrap`}>
+                    {dateLabel(movement.occurredAt)}
+                    {dateInputValue(movement.occurredAt) !== dateInputValue(movement.recordedAt) && (
+                      <span className="mt-1 block text-xs text-slate-500">Registrado {dateLabel(movement.recordedAt)}</span>
+                    )}
+                  </td>
+                  <td className={cellClass}>
+                    <span className="block font-semibold text-slate-900">{movement.itemName}</span>
+                    <span className="font-mono text-xs text-slate-500">{movement.itemCode}</span>
+                  </td>
+                  <td className={cellClass}>{movementKindLabel(movement.kind)}</td>
+                  <td className={`${cellClass} whitespace-nowrap font-semibold`}>
+                    {movement.direction === 'ENTRADA' ? '+' : '−'}{quantityLabel(movement.quantity, movement.unitCode)}
+                  </td>
+                  <td className={`${cellClass} whitespace-nowrap`}>{movement.previousBalance == null ? '—' : quantityLabel(movement.previousBalance, movement.unitCode)}</td>
+                  <td className={`${cellClass} whitespace-nowrap`}>{movement.nextBalance == null ? '—' : quantityLabel(movement.nextBalance, movement.unitCode)}</td>
+                  <td className={cellClass}>
+                    {movementReference(movement)}
+                    <span className="block font-mono text-xs text-slate-500">Mov. #{movement.id}</span>
+                  </td>
+                  <td className={cellClass}>
+                    <span className="block font-semibold">{movement.userName}</span>
+                    <span className="text-xs text-slate-500">{movement.reason}</span>
+                  </td>
+                  {mayAdjust && <td data-pdf-omit className={cellClass}>
+                    {canCorrectManually(movement) && <button className={secondaryClass} onClick={() => { setSelected(movement); setShowForm(true) }} type="button">Corregir</button>}
+                  </td>}
+                </tr>
+              ))}
+            </Table>
+          </PdfReport>
         </>}
       </Section>
     </div>

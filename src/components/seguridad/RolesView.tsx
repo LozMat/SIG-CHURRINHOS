@@ -1,3 +1,4 @@
+import { PdfReport } from '../ui/PdfReport'
 import { useState, type FormEvent } from 'react'
 import type { RoleInput, SecurityRole } from '../../application/securityApi'
 import type { Permission, PermissionCode } from '../../domain/security'
@@ -92,21 +93,23 @@ export default function RolesView({ roles, permissions, canManage, onSaveRole, o
             </div>
             {canManage && <button className={accountButton} disabled={busy} type="button" onClick={() => setEditing('new')}>Crear rol</button>}
           </div>
-          <div className="overflow-auto">
-            <table className="w-full min-w-[620px] text-sm">
-              <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
-                <tr>
-                  <th className="px-4 py-3">Permiso</th>
-                  {roles.map((role) => <th className="px-4 py-3 text-center" key={role.id}>{role.name}</th>)}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {[...grouped].map(([module, modulePermissions]) => (
-                  <PermissionGroup key={module} module={module} permissions={modulePermissions} roles={roles} />
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <PdfReport className="px-4 py-2" title="Permisos efectivos por rol" metadata={[`${roles.length} roles`]}>
+            <div className="overflow-auto">
+              <table className="w-full min-w-[620px] text-sm">
+                <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
+                  <tr>
+                    <th className="px-4 py-3">Permiso</th>
+                    {roles.map((role) => <th className="px-4 py-3 text-center" key={role.id}>{role.name}</th>)}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {[...grouped].map(([module, modulePermissions]) => (
+                    <PermissionGroup key={module} module={module} permissions={modulePermissions} roles={roles} />
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </PdfReport>
         </section>
 
         <section className={panelStyle}>

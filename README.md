@@ -104,6 +104,12 @@ En PowerShell, asigná `$env:NODE_ENV='development'` y `$env:DB_RESET_TARGET='lo
 - El límite de descuento sobre productos es 5% para Vendedor y 15% con el permiso general de gestión contable. El permiso especial de autorización habilita hasta 100%.
 - Cada mes muestra un solo balance, actualizado a partir de sus movimientos de origen. Los cierres anteriores preservan su trazabilidad. En un egreso recurrente podés elegir el primer vencimiento. En meses más cortos se usa el último día y luego se recupera el día elegido.
 
+## Reportes PDF
+
+Usá **Exportar PDF** en el panel de gestión, en las pestañas de indicadores o en las tablas de los módulos. En el diálogo de impresión, elegí **Guardar como PDF**. Los reportes incluyen la fecha de emisión en hora de Córdoba y los filtros aplicados. Los indicadores incluyen los gráficos y sus valores. Las planillas y los balances incluyen los totales de la vista, y el detalle del balance mensual identifica la versión.
+
+Los reportes de auditoría y sesiones consultan todas las páginas autorizadas. El de auditoría usa los filtros aplicados con el botón **Aplicar filtros**. En los gráficos con selector de unidad se usa la unidad seleccionada.
+
 ## Compilar y verificar
 
 ```bash

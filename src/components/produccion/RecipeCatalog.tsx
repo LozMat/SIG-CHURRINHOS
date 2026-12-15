@@ -1,3 +1,4 @@
+import { PdfReport } from '../ui/PdfReport'
 import { useState, type FormEvent } from 'react'
 import { stockApi, type StockRecipe } from '../../application/stockApi'
 import Badge from '../ui/Badge'
@@ -59,22 +60,26 @@ export default function RecipeCatalog({ inventory, units, recipes, editable, onS
             Incluir versiones anteriores
           </label>
         </div>
-        <Table
-          empty={filtered.length ? undefined : 'No hay recetas para estos filtros.'}
-          headings={['Producto', 'Versión', 'Rendimiento', 'Vigencia', 'Acciones']}
-        >
-          {filtered.map((recipe) => (
-            <RecipeTableRows
-              editable={editable && itemById.get(recipe.productId)?.active === true}
-              expanded={openRecipe === recipe.id}
-              itemById={itemById}
-              key={recipe.id}
-              onNewVersion={() => setForm(recipe)}
-              onToggle={() => setOpenRecipe((current) => current === recipe.id ? null : recipe.id)}
-              recipe={recipe}
-            />
-          ))}
-        </Table>
+        <PdfReport className="px-4 pb-3" title="Recetas versionadas"
+          metadata={[`${filtered.length} recetas · ${showHistory ? 'Incluye versiones anteriores' : 'Solo versiones vigentes'}`,
+            !!search.trim() && `Producto: ${search.trim()}`]}>
+          <Table
+            empty={filtered.length ? undefined : 'No hay recetas para estos filtros.'}
+            headings={['Producto', 'Versión', 'Rendimiento', 'Vigencia', 'Acciones']}
+          >
+            {filtered.map((recipe) => (
+              <RecipeTableRows
+                editable={editable && itemById.get(recipe.productId)?.active === true}
+                expanded={openRecipe === recipe.id}
+                itemById={itemById}
+                key={recipe.id}
+                onNewVersion={() => setForm(recipe)}
+                onToggle={() => setOpenRecipe((current) => current === recipe.id ? null : recipe.id)}
+                recipe={recipe}
+              />
+            ))}
+          </Table>
+        </PdfReport>
       </Section>
     </div>
   )
@@ -101,7 +106,7 @@ function RecipeTableRows({
           {dateLabel(recipe.validFrom)}{recipe.validTo ? ` → ${dateLabel(recipe.validTo)}` : ''}
         </span>}
       </td>
-      <td className={cellClass}>
+      <td data-pdf-omit className={cellClass}>
         <div className="flex flex-wrap gap-2">
           <button aria-expanded={expanded} className={secondaryClass} onClick={onToggle} type="button">{expanded ? 'Ocultar insumos' : 'Ver insumos'}</button>
           {editable && <button className={secondaryClass} onClick={onNewVersion} type="button">Crear nueva versión</button>}

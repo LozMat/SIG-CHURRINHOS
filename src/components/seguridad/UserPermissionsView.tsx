@@ -1,3 +1,4 @@
+import { PdfReport } from '../ui/PdfReport'
 import { useState } from 'react'
 import type { UpdateUserAccessInput } from '../../application/securityApi'
 import type { RoleSummary, UserListItem } from '../../application/services'
@@ -35,57 +36,59 @@ export default function UserPermissionsView({
           <h2 className="text-sm font-black uppercase tracking-wide text-slate-900">Acceso efectivo por usuario</h2>
           <p className="mt-1 text-xs text-slate-500">Los permisos efectivos reúnen las asignaciones directas y los permisos de todos los roles del usuario.</p>
         </div>
-        <div className="overflow-auto">
-          <table className="w-full min-w-[960px] text-sm">
-            <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
-              <tr>
-                <th className="px-4 py-3" scope="col">Usuario</th>
-                <th className="px-4 py-3" scope="col">Módulos habilitados</th>
-                <th className="px-4 py-3" scope="col">Roles asignados</th>
-                <th className="px-4 py-3" scope="col">Permisos directos</th>
-                <th className="px-4 py-3" scope="col">Herencia y acceso efectivo</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {users.map((user) => (
-                <tr className="align-top hover:bg-slate-50" key={user.id}>
-                  <th className="min-w-40 px-4 py-3 text-left font-normal" scope="row">
-                    {canEdit(user) ? (
-                      <button className="text-left font-semibold text-cyan-700 underline decoration-cyan-600/50 underline-offset-2 hover:decoration-current"
-                        aria-label={`Editar accesos de @${user.username}`}
-                        onClick={() => { setMessage(''); setEditing(user) }} type="button">{user.name}</button>
-                    ) : <div className="font-semibold text-slate-900">{user.name}</div>}
-                    <div className="text-xs text-slate-500">@{user.username}</div>
-                  </th>
-                  <td className="px-4 py-3">
-                    <div className="flex flex-wrap gap-1">
-                      {visibleModulesFor(user, modules).map((module) => <Badge key={module.id} tone="success">{module.label}</Badge>)}
-                    </div>
-                  </td>
-                  <td className="px-4 py-3">
-                    <div className="flex flex-wrap gap-2">
-                      {user.roleAssignments.length === 0 && <span className="text-xs text-slate-500">Sin roles</span>}
-                      {user.roleAssignments.map((role) => <Badge key={role.id}>{role.name}</Badge>)}
-                    </div>
-                  </td>
-                  <td className="px-4 py-3">
-                    <div className="flex flex-wrap gap-2">
-                      {user.directPermissions.length === 0 && <span className="text-xs text-slate-500">Sin permisos directos</span>}
-                      {user.directPermissions.map((code) => <Badge key={code} tone="info">{code}</Badge>)}
-                    </div>
-                  </td>
-                  <td className="px-4 py-3">
-                    <PermissionDetails label="Permisos heredados" codes={[
-                      ...new Set(user.roleAssignments.flatMap(({ id }) => permissionsByRole.get(id) ?? [])),
-                    ]} />
-                    <PermissionDetails label="Permisos efectivos" codes={user.effectivePermissions} />
-                  </td>
+        <PdfReport className="px-4 py-2" title="Acceso efectivo por usuario" metadata={[`${users.length} cuentas`]}>
+          <div className="overflow-auto">
+            <table className="w-full min-w-[960px] text-sm">
+              <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
+                <tr>
+                  <th className="px-4 py-3" scope="col">Usuario</th>
+                  <th className="px-4 py-3" scope="col">Módulos habilitados</th>
+                  <th className="px-4 py-3" scope="col">Roles asignados</th>
+                  <th className="px-4 py-3" scope="col">Permisos directos</th>
+                  <th className="px-4 py-3" scope="col">Herencia y acceso efectivo</th>
                 </tr>
-              ))}
-              {users.length === 0 && <tr><td className="px-4 py-6 text-center text-slate-500" colSpan={5}>Sin usuarios para mostrar.</td></tr>}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {users.map((user) => (
+                  <tr className="align-top hover:bg-slate-50" key={user.id}>
+                    <th className="min-w-40 px-4 py-3 text-left font-normal" scope="row">
+                      {canEdit(user) ? (
+                        <button className="text-left font-semibold text-cyan-700 underline decoration-cyan-600/50 underline-offset-2 hover:decoration-current"
+                          aria-label={`Editar accesos de @${user.username}`}
+                          onClick={() => { setMessage(''); setEditing(user) }} type="button">{user.name}</button>
+                      ) : <div className="font-semibold text-slate-900">{user.name}</div>}
+                      <div className="text-xs text-slate-500">@{user.username}</div>
+                    </th>
+                    <td className="px-4 py-3">
+                      <div className="flex flex-wrap gap-1">
+                        {visibleModulesFor(user, modules).map((module) => <Badge key={module.id} tone="success">{module.label}</Badge>)}
+                      </div>
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="flex flex-wrap gap-2">
+                        {user.roleAssignments.length === 0 && <span className="text-xs text-slate-500">Sin roles</span>}
+                        {user.roleAssignments.map((role) => <Badge key={role.id}>{role.name}</Badge>)}
+                      </div>
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="flex flex-wrap gap-2">
+                        {user.directPermissions.length === 0 && <span className="text-xs text-slate-500">Sin permisos directos</span>}
+                        {user.directPermissions.map((code) => <Badge key={code} tone="info">{code}</Badge>)}
+                      </div>
+                    </td>
+                    <td className="px-4 py-3">
+                      <PermissionDetails label="Permisos heredados" codes={[
+                        ...new Set(user.roleAssignments.flatMap(({ id }) => permissionsByRole.get(id) ?? [])),
+                      ]} />
+                      <PermissionDetails label="Permisos efectivos" codes={user.effectivePermissions} />
+                    </td>
+                  </tr>
+                ))}
+                {users.length === 0 && <tr><td className="px-4 py-6 text-center text-slate-500" colSpan={5}>Sin usuarios para mostrar.</td></tr>}
+              </tbody>
+            </table>
+          </div>
+        </PdfReport>
       </section>
       {editing && canEdit(editing) && (
         <UserAccessEditor key={editing.id} user={editing} roles={roles} permissions={permissions} actorPermissions={actorPermissions}

@@ -1,3 +1,4 @@
+import { PdfReport } from '../ui/PdfReport'
 import { useState } from 'react'
 import type { MonthlyStockCategory } from '../../application/services'
 import { listMonthlyStockSheets, stockApi, type StockSnapshot } from '../../application/stockApi'
@@ -68,7 +69,9 @@ export default function StockModule({ currentUser, snapshot, revision, onDataCha
 
       {view === 'planilla' && <>
         <Tabs active={sheet} onSelect={setSheet} options={sheetOptions} />
-        <MonthlyStockSheet sheets={listMonthlyStockSheets(snapshot, sheet)} />
+        <PdfReport title="Planillas mensuales de stock" metadata={[sheetOptions.find(({ id }) => id === sheet)?.label]}>
+          <MonthlyStockSheet sheets={listMonthlyStockSheets(snapshot, sheet)} />
+        </PdfReport>
       </>}
       {view === 'dashboard' && <Dashboard area="stock" revision={revision} />}
       {(view === 'productos' || view === 'materias-primas') && (

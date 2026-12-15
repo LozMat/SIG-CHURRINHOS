@@ -1,3 +1,4 @@
+import { PdfReport } from '../ui/PdfReport'
 import { useState, type FormEvent } from 'react'
 import type { AccountIdentity, SecurityUser } from '../../application/securityApi'
 import type { UserStatus } from '../../domain/security'
@@ -110,62 +111,64 @@ export default function UsersTable({ users, currentUserId, canManage, onInviteUs
           </div>
         </div>
 
-        <div className="overflow-auto">
-          <table className="w-full min-w-[880px] text-sm">
-            <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
-              <tr>
-                <th className="px-4 py-3">Usuario</th>
-                <th className="px-4 py-3">Correo</th>
-                <th className="px-4 py-3">Roles</th>
-                <th className="px-4 py-3">Estado</th>
-                <th className="px-4 py-3">Último acceso</th>
-                {canManage && <th className="px-4 py-3 text-right">Acciones</th>}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {visibleUsers.map((user) => (
-                <tr key={user.id} className="hover:bg-slate-50">
-                  <td className="px-4 py-3">
-                    <div className="font-semibold text-slate-900">{user.name}</div>
-                    <div className="text-xs text-slate-500">@{user.username}</div>
-                  </td>
-                  <td className="px-4 py-3 text-slate-600">
-                    {user.email}
-                    {user.emailVerifiedAt !== undefined && <div className="mt-1 text-xs text-slate-500">{user.emailVerifiedAt ? 'Verificado' : 'Pendiente de verificación'}</div>}
-                  </td>
-                  <td className="px-4 py-3"><div className="flex flex-wrap gap-1">{user.roles.map((role) => <Badge key={role}>{role}</Badge>)}</div></td>
-                  <td className="px-4 py-3"><Badge tone={user.status === 'ACTIVO' ? 'success' : user.status === 'BLOQUEADO' ? 'danger' : 'warning'}>{user.status}</Badge></td>
-                  <td className="px-4 py-3 text-slate-600">{formatDate(user.lastAccessAt)}</td>
-                  {canManage && (
-                    <td className="px-4 py-3">
-                      <div className="flex justify-end gap-2">
-                        <button className={secondaryButton} disabled={busy} onClick={() => openAction({ kind: 'edit', userId: user.id })}
-                          aria-label={`Editar a @${user.username}`} type="button">Editar</button>
-                        {user.id !== currentUserId && (
-                          <button
-                            className={secondaryButton}
-                            disabled={busy}
-                            onClick={() => openAction({ kind: user.status === 'BLOQUEADO' ? 'unlock' : user.status === 'INACTIVO' ? 'activate' : 'deactivate', userId: user.id })}
-                            type="button"
-                          >
-                            {user.status === 'BLOQUEADO' ? 'Desbloquear' : user.status === 'INACTIVO' ? 'Reactivar' : 'Inactivar'}
-                          </button>
-                        )}
-                        {user.id !== currentUserId && user.status !== 'INACTIVO' && (
-                          <button className={secondaryButton} disabled={busy} type="button" onClick={() => {
-                            if (!window.confirm(`¿Cerrar las sesiones de ${user.name} y enviarle un enlace para restablecer su contraseña?`)) return
-                            void perform(() => onResetPassword(user.id), 'Enlace de restablecimiento enviado.')
-                          }}>Restablecer contraseña</button>
-                        )}
-                      </div>
-                    </td>
-                  )}
+        <PdfReport className="px-4 py-2" title="Usuarios" metadata={[`${visibleUsers.length} de ${users.length} cuentas · Estado ${status || 'cualquiera'}`]}>
+          <div className="overflow-auto">
+            <table className="w-full min-w-[880px] text-sm">
+              <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
+                <tr>
+                  <th className="px-4 py-3">Usuario</th>
+                  <th className="px-4 py-3">Correo</th>
+                  <th className="px-4 py-3">Roles</th>
+                  <th className="px-4 py-3">Estado</th>
+                  <th className="px-4 py-3">Último acceso</th>
+                  {canManage && <th data-pdf-omit className="px-4 py-3 text-right">Acciones</th>}
                 </tr>
-              ))}
-              {visibleUsers.length === 0 && <tr><td colSpan={canManage ? 6 : 5} className="px-4 py-6 text-center text-slate-500">Sin usuarios para el estado seleccionado.</td></tr>}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {visibleUsers.map((user) => (
+                  <tr key={user.id} className="hover:bg-slate-50">
+                    <td className="px-4 py-3">
+                      <div className="font-semibold text-slate-900">{user.name}</div>
+                      <div className="text-xs text-slate-500">@{user.username}</div>
+                    </td>
+                    <td className="px-4 py-3 text-slate-600">
+                      {user.email}
+                      {user.emailVerifiedAt !== undefined && <div className="mt-1 text-xs text-slate-500">{user.emailVerifiedAt ? 'Verificado' : 'Pendiente de verificación'}</div>}
+                    </td>
+                    <td className="px-4 py-3"><div className="flex flex-wrap gap-1">{user.roles.map((role) => <Badge key={role}>{role}</Badge>)}</div></td>
+                    <td className="px-4 py-3"><Badge tone={user.status === 'ACTIVO' ? 'success' : user.status === 'BLOQUEADO' ? 'danger' : 'warning'}>{user.status}</Badge></td>
+                    <td className="px-4 py-3 text-slate-600">{formatDate(user.lastAccessAt)}</td>
+                    {canManage && (
+                      <td data-pdf-omit className="px-4 py-3">
+                        <div className="flex justify-end gap-2">
+                          <button className={secondaryButton} disabled={busy} onClick={() => openAction({ kind: 'edit', userId: user.id })}
+                            aria-label={`Editar a @${user.username}`} type="button">Editar</button>
+                          {user.id !== currentUserId && (
+                            <button
+                              className={secondaryButton}
+                              disabled={busy}
+                              onClick={() => openAction({ kind: user.status === 'BLOQUEADO' ? 'unlock' : user.status === 'INACTIVO' ? 'activate' : 'deactivate', userId: user.id })}
+                              type="button"
+                            >
+                              {user.status === 'BLOQUEADO' ? 'Desbloquear' : user.status === 'INACTIVO' ? 'Reactivar' : 'Inactivar'}
+                            </button>
+                          )}
+                          {user.id !== currentUserId && user.status !== 'INACTIVO' && (
+                            <button className={secondaryButton} disabled={busy} type="button" onClick={() => {
+                              if (!window.confirm(`¿Cerrar las sesiones de ${user.name} y enviarle un enlace para restablecer su contraseña?`)) return
+                              void perform(() => onResetPassword(user.id), 'Enlace de restablecimiento enviado.')
+                            }}>Restablecer contraseña</button>
+                          )}
+                        </div>
+                      </td>
+                    )}
+                  </tr>
+                ))}
+                {visibleUsers.length === 0 && <tr><td colSpan={canManage ? 6 : 5} className="px-4 py-6 text-center text-slate-500">Sin usuarios para el estado seleccionado.</td></tr>}
+              </tbody>
+            </table>
+          </div>
+        </PdfReport>
       </section>
     </div>
   )

@@ -180,6 +180,13 @@ En los formularios de compra y venta, elegí un artículo en kg y escribí `1,12
 | PAN-03 · `vendedor` y cuenta solo `PRD_LOTES_VER`, base con o sin historia | 1. Revisá el Panel general con ambas cuentas. 2. Solicitá `/api/dashboard?area=accounting&from=2026-09-01&to=2026-11-30`. Vendedor puede consultar sus indicadores de inventario y la cuenta de Lotes puede consultar producción. La consulta contable directa debe devolver 403. | Secciones visibles de cada cuenta y estado HTTP directo. |
 | DB-01 · Base exclusiva `sig_churrinhos_reset_test`, operador de terminal | 1. Autorizá destino y cancelá en el primer prompt. Comprobá que los datos siguen presentes. 2. Confirmá, guardá el inventario inicial de registros y creá una operación sintética. 3. Confirmá otra vez. Verificá las seis cuentas, sus roles, el catálogo, un lote y el balance inicial. La segunda reinicialización elimina la operación agregada, restablece las secuencias y conserva el historial de migraciones. | URL sin credenciales, mensajes de salida y comparación del estado inicial. |
 
+## Reportes PDF
+
+1. En **Stock → Indicadores**, seleccioná un período, cambiá la unidad si hay varias y elegí **Exportar PDF → Guardar como PDF**. Contrastá el período, los gráficos y las tablas de valores con el panel.
+2. Filtrá un catálogo de Stock y exportalo. Comprobá que el PDF cite el filtro, incluya todas las filas coincidentes y omita la columna de acciones.
+3. Como auditor, aplicá un filtro que devuelva más de 50 eventos. Exportá desde la segunda página de la grilla y cotejá el PDF con el CSV del mismo filtro. Verificá que estén todos los eventos y que se repita el encabezado de la tabla en las páginas siguientes.
+4. Exportá el detalle mensual de CON-06. Contrastá el mes, la versión, los totales y los movimientos con el detalle en pantalla.
+
 ## Diferencias conocidas y registro de resultados
 
 - **T03 · Precisión de importes.** Prepará una línea de 1,005 kg a ARS 1,00 por kg. El importe esperado con la regla contable es ARS 1,01. Se registró que la vista previa muestra ARS 1,00 en este caso.

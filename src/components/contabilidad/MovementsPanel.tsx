@@ -1,3 +1,4 @@
+import { PdfReport } from '../ui/PdfReport'
 import { useCallback, useState, type FormEvent } from 'react'
 import { accountingApi, accountingMoney, displayAccountingDate, type Category, type Movement, type MovementQuery, type Operation } from '../../application/accountingApi'
 import { FormNotice } from '../seguridad/AccountFields'
@@ -50,7 +51,18 @@ export default function MovementsPanel({ categories, revision, onOpenOperation, 
       </form>
       <FormNotice message={error} error />
       {loading && <p className="text-sm text-slate-500" role="status">Cargando movimientos…</p>}
-      {data && <><LedgerTotals totals={data} /><MovementTable rows={[...data.rows].reverse()} onOpenOperation={onOpenOperation} /></>}
+      {data && <PdfReport title="Movimientos económicos" disabled={loading} metadata={[
+        `${data.rows.length} movimientos`, !!operation && `${operationLabels[operation.type]} #${operation.id}`,
+        !!filters.from && `Desde ${displayAccountingDate(filters.from)}`, !!filters.to && `Hasta ${displayAccountingDate(filters.to)}`,
+        filters.type && `Tipo: ${filters.type === 'INGRESO' ? 'Ingreso' : 'Egreso'}`,
+        filters.categoryId && `Categoría: ${categories.find(({ id }) => String(id) === filters.categoryId)?.name ?? filters.categoryId}`,
+        filters.status && `Estado: ${statuses[filters.status as keyof typeof statuses] ?? filters.status}`,
+        filters.paymentMethod && `Medio de pago: ${paymentLabels[filters.paymentMethod as keyof typeof paymentLabels] ?? filters.paymentMethod}`,
+        filters.reference && `Referencia: ${filters.reference}`,
+      ]}>
+        <LedgerTotals totals={data} />
+        <MovementTable rows={[...data.rows].reverse()} onOpenOperation={onOpenOperation} />
+      </PdfReport>}
     </section>
   )
 }
@@ -61,7 +73,7 @@ export function MovementTable({ rows, onOpenOperation }: { rows: Movement[]; onO
   return (
     <div className="space-y-3">
       {active && (
-        <div className={`${card} text-sm text-slate-700`}>
+        <div data-pdf-omit className={`${card} text-sm text-slate-700`}>
           <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-bold text-slate-950">Movimiento #{active.id} · {active.concept}</h3><button className={secondary} type="button" onClick={() => setSelected(null)}>Cerrar detalle</button></div>
           <dl className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <div><dt className="text-xs text-slate-500">Usuario</dt><dd>{active.actor ?? '—'}</dd></div>

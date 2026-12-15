@@ -1,3 +1,4 @@
+import { PdfReport } from '../ui/PdfReport'
 import { useState, type FormEvent } from 'react'
 import type { ItemForm, StockInventoryRow, StockSnapshot } from '../../application/stockApi'
 import Badge from '../ui/Badge'
@@ -96,38 +97,42 @@ export default function InventoryCatalog({ kind, items, units, editable, onSave,
             Solo alertas de stock
           </label>
         </div>
-        <Table
-          empty={filtered.length ? undefined : 'No hay artículos para estos filtros.'}
-          headings={['Artículo', rawMaterial ? 'Proveedor' : 'Presentación', 'Existencia', 'Mínimo', 'Costo de referencia', 'Estado', ...(onHistory || editable ? ['Acciones'] : [])]}
-        >
-          {filtered.map((item) => {
-            const status = statuses[item.status]
-            return (
-              <tr className="hover:bg-slate-50" key={item.id}>
-                <td className={cellClass}>
-                  <span className="block font-semibold text-slate-900">{item.name}</span>
-                  <span className="font-mono text-xs text-slate-500">{item.code}</span>
-                </td>
-                <td className={cellClass}>
-                  {rawMaterial ? item.habitualSupplier || '—' : item.presentation || '—'}
-                  {!rawMaterial && item.flavor && <span className="block text-xs text-slate-500">{item.flavor}</span>}
-                </td>
-                <td className={`${cellClass} whitespace-nowrap font-semibold`}>{quantityLabel(item.currentStock, item.unit)}</td>
-                <td className={`${cellClass} whitespace-nowrap`}>{quantityLabel(item.minimumStock, item.unit)}</td>
-                <td className={`${cellClass} whitespace-nowrap`}>{cost.format(item.referenceCost)}</td>
-                <td className={cellClass}>
-                  {item.active ? <Badge tone={status?.tone}>{status?.label ?? item.status}</Badge> : <Badge>Inactivo</Badge>}
-                </td>
-                {(onHistory || editable) && <td className={cellClass}>
-                  <div className="flex gap-2">
-                    {onHistory && <button className={secondaryClass} onClick={() => onHistory(item.code)} type="button">Historial</button>}
-                    {editable && <button className={secondaryClass} onClick={() => setEditing(item)} type="button">Editar</button>}
-                  </div>
-                </td>}
-              </tr>
-            )
-          })}
-        </Table>
+        <PdfReport className="px-4 pb-3" title={rawMaterial ? 'Materias primas' : 'Productos terminados'}
+          metadata={[`${filtered.length} artículos · Estado ${state === 'active' ? 'activo' : state === 'inactive' ? 'inactivo' : 'cualquiera'}`,
+            !!filter.trim() && `Búsqueda: ${filter.trim()}`, alertsOnly && 'Solo alertas de stock']}>
+          <Table
+            empty={filtered.length ? undefined : 'No hay artículos para estos filtros.'}
+            headings={['Artículo', rawMaterial ? 'Proveedor' : 'Presentación', 'Existencia', 'Mínimo', 'Costo de referencia', 'Estado', ...(onHistory || editable ? ['Acciones'] : [])]}
+          >
+            {filtered.map((item) => {
+              const status = statuses[item.status]
+              return (
+                <tr className="hover:bg-slate-50" key={item.id}>
+                  <td className={cellClass}>
+                    <span className="block font-semibold text-slate-900">{item.name}</span>
+                    <span className="font-mono text-xs text-slate-500">{item.code}</span>
+                  </td>
+                  <td className={cellClass}>
+                    {rawMaterial ? item.habitualSupplier || '—' : item.presentation || '—'}
+                    {!rawMaterial && item.flavor && <span className="block text-xs text-slate-500">{item.flavor}</span>}
+                  </td>
+                  <td className={`${cellClass} whitespace-nowrap font-semibold`}>{quantityLabel(item.currentStock, item.unit)}</td>
+                  <td className={`${cellClass} whitespace-nowrap`}>{quantityLabel(item.minimumStock, item.unit)}</td>
+                  <td className={`${cellClass} whitespace-nowrap`}>{cost.format(item.referenceCost)}</td>
+                  <td className={cellClass}>
+                    {item.active ? <Badge tone={status?.tone}>{status?.label ?? item.status}</Badge> : <Badge>Inactivo</Badge>}
+                  </td>
+                  {(onHistory || editable) && <td data-pdf-omit className={cellClass}>
+                    <div className="flex gap-2">
+                      {onHistory && <button className={secondaryClass} onClick={() => onHistory(item.code)} type="button">Historial</button>}
+                      {editable && <button className={secondaryClass} onClick={() => setEditing(item)} type="button">Editar</button>}
+                    </div>
+                  </td>}
+                </tr>
+              )
+            })}
+          </Table>
+        </PdfReport>
       </Section>
     </div>
   )

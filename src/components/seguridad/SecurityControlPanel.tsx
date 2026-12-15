@@ -1,4 +1,6 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { PdfButton } from '../ui/PdfReport'
+import { loadReportPages } from './loadReportPages'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import type { SecurityPolicy } from '../../application/securityPolicy'
 import { securityApi, type SecuritySession } from '../../application/securityApi'
 import { formatDate } from '../../lib/format'
@@ -25,6 +27,7 @@ const policyFields: Record<keyof SecurityPolicy, { label: string; minimum: numbe
 const pageSize = 50
 
 export default function SecurityControlPanel({ canManage, policy, sessions, revision, onUpdatePolicy, onRevokeSession }: SecurityControlPanelProps) {
+  const reportSource = useRef<HTMLDivElement>(null)
   const { busy, message, error, perform } = useActionFeedback()
   const [page, setPage] = useState(1)
   const [olderSessions, setOlderSessions] = useState<SecuritySession[]>([])
@@ -82,11 +85,18 @@ export default function SecurityControlPanel({ canManage, policy, sessions, revi
             <h2 className="text-sm font-black uppercase tracking-wide text-slate-900">Sesiones</h2>
             <p className="mt-1 text-xs text-slate-500">Página {page} · {rows.length} sesiones</p>
           </div>
-          <Badge tone={activeSessions > 0 ? 'success' : 'neutral'}>{activeSessions} activas en esta página</Badge>
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge tone={activeSessions > 0 ? 'success' : 'neutral'}>{activeSessions} activas en esta página</Badge>
+            <PdfButton title="Sesiones" source={reportSource} loadRows={async (signal) => {
+              const all = await loadReportPages(securityApi.sessions, signal)
+              return all.map((session) => [`${session.userName} (@${session.username})`, formatDate(session.startedAt),
+                formatDate(session.expiresAt), session.closedAt ? formatDate(session.closedAt) : '—', sessionStatus(session), session.ipAddress])
+            }} empty="Sin sesiones registradas." />
+          </div>
         </div>
         {page > 1 && sessionError && <div className="p-3"><FormNotice message={sessionError} error /></div>}
         {page > 1 && loading && <p className="p-3 text-sm text-slate-500" role="status">Cargando sesiones…</p>}
-        <div className="overflow-auto">
+        <div ref={reportSource} className="overflow-auto">
           <table className="w-full min-w-[730px] text-sm">
             <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
               <tr>
@@ -96,7 +106,7 @@ export default function SecurityControlPanel({ canManage, policy, sessions, revi
                 <th className="px-4 py-3">Cierre</th>
                 <th className="px-4 py-3">Estado</th>
                 <th className="px-4 py-3">IP</th>
-                {canManage && <th className="px-4 py-3">Acción</th>}
+                {canManage && <th data-pdf-omit className="px-4 py-3">Acción</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -109,9 +119,9 @@ export default function SecurityControlPanel({ canManage, policy, sessions, revi
                   <td className="px-4 py-3 text-slate-600">{formatDate(session.startedAt)}</td>
                   <td className="px-4 py-3 text-slate-600">{formatDate(session.expiresAt)}</td>
                   <td className="px-4 py-3 text-slate-600">{session.closedAt ? formatDate(session.closedAt) : '—'}</td>
-                  <td className="px-4 py-3"><Badge tone={session.valid ? 'success' : session.active ? 'warning' : 'neutral'}>{session.valid ? 'Activa' : session.active ? 'Vencida' : 'Cerrada'}</Badge></td>
+                  <td className="px-4 py-3"><Badge tone={session.valid ? 'success' : session.active ? 'warning' : 'neutral'}>{sessionStatus(session)}</Badge></td>
                   <td className="px-4 py-3 text-slate-500">{session.ipAddress}</td>
-                  {canManage && <td className="px-4 py-3">{session.valid && (
+                  {canManage && <td data-pdf-omit className="px-4 py-3">{session.valid && (
                     <button className={secondaryButton} disabled={busy} onClick={() => void perform(() => onRevokeSession(session.id), 'Sesión cerrada.')} type="button">Cerrar sesión</button>
                   )}</td>}
                 </tr>
@@ -127,4 +137,8 @@ export default function SecurityControlPanel({ canManage, policy, sessions, revi
       </section>
     </div>
   )
+}
+
+function sessionStatus(session: SecuritySession) {
+  return session.valid ? 'Activa' : session.active ? 'Vencida' : 'Cerrada'
 }

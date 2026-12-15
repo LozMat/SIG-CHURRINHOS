@@ -1,3 +1,4 @@
+import { PdfReport } from './ui/PdfReport'
 import { lazy, Suspense, useCallback, useState, type FormEvent } from 'react'
 import { displayAccountingDate } from '../application/accountingApi'
 import { loadDashboard } from '../application/dashboardApi'
@@ -5,6 +6,10 @@ import type { DashboardArea } from '../domain/dashboard'
 import { presetDateRange, type DateRange, type RangePreset } from '../domain/operatingCalendar'
 import { useAccountingQuery } from './contabilidad/useAccountingQuery'
 import DateInput from './ui/DateInput'
+
+const reportTitles: Record<DashboardArea, string> = {
+  general: 'Panel de gestión', stock: 'Indicadores de stock', production: 'Indicadores de producción', accounting: 'Indicadores de contabilidad',
+}
 
 const Sections = lazy(() => import('./dashboard/DashboardSections'))
 
@@ -79,5 +84,10 @@ function DashboardResult({ area, range, onNavigate, retry }: DashboardProps & { 
   if (error) return <p role="alert" className="rounded-md border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">
     {error} <button className="ml-2 font-semibold underline" onClick={retry} type="button">Reintentar</button>
   </p>
-  return data ? <Suspense fallback={loading}><Sections area={area} data={data} onNavigate={onNavigate} /></Suspense> : loading
+  return data ? <Suspense fallback={loading}>
+    <PdfReport title={reportTitles[area]} dashboard disabled={!data.stock && !data.production && !data.accounting}
+      metadata={[`Período del ${displayAccountingDate(range.from)} al ${displayAccountingDate(range.to)}`]}>
+      <Sections area={area} data={data} onNavigate={onNavigate} />
+    </PdfReport>
+  </Suspense> : loading
 }

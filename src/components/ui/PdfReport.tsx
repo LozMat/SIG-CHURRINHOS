@@ -1,0 +1,61 @@
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { printReport, replaceReportRows, snapshotReport } from '../../lib/printReport'
+
+type Options = {
+  title: string
+  metadata?: (string | undefined | false)[]
+  disabled?: boolean
+  dashboard?: boolean
+}
+
+type PdfButtonProps = Options & {
+  source: RefObject<HTMLElement | null>
+  loadRows?: (signal: AbortSignal) => Promise<(string | number | null)[][]>
+  empty?: string
+}
+
+export function PdfButton({ source, disabled, loadRows, empty = 'Sin registros para esta consulta.', ...report }: PdfButtonProps) {
+  const active = useRef<AbortController | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  useEffect(() => () => active.current?.abort(), [])
+
+  async function exportPdf() {
+    if (!source.current || active.current) return
+    const request = new AbortController()
+    active.current = request
+    setBusy(true)
+    setError('')
+    try {
+      const content = snapshotReport(source.current)
+      if (loadRows) {
+        const rows = await loadRows(request.signal)
+        replaceReportRows(content, rows, empty)
+      }
+      if (!request.signal.aborted) await printReport(content, report)
+    } catch (caught) {
+      if (!request.signal.aborted) setError(caught instanceof Error ? caught.message : 'No se pudo preparar el PDF.')
+    } finally {
+      active.current = null
+      if (!request.signal.aborted) setBusy(false)
+    }
+  }
+
+  return <div>
+    <button className="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+      disabled={disabled || busy} type="button" onClick={() => void exportPdf()}>
+      {busy ? 'Preparando PDF…' : 'Exportar PDF'}
+    </button>
+    {error && <p className="mt-1 text-sm text-rose-700" role="alert">{error}</p>}
+  </div>
+}
+
+export function PdfReport({ children, className, ...options }: Options & { children: ReactNode; className?: string }) {
+  const source = useRef<HTMLDivElement>(null)
+  return <>
+    <div className={`flex flex-wrap items-start justify-end gap-2 ${className ?? ''}`}>
+      <PdfButton source={source} {...options} />
+    </div>
+    <div ref={source}>{children}</div>
+  </>
+}

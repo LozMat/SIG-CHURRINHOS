@@ -1,3 +1,4 @@
+import { PdfReport } from '../ui/PdfReport'
 import { useCallback, useState, type FormEvent } from 'react'
 import { accountingApi, accountingMoney, currentAccountingDate, type AccountingPeriod, type Balance } from '../../application/accountingApi'
 import { exportCsv } from '../../lib/csv'
@@ -59,6 +60,10 @@ export default function BalancesPanel({ revision, canGenerate, canSetEquity, onC
 
   const snapshot = details.data?.id === selectedId ? details.data : null
   const currentGeneral = general.data
+  const periodFilters = [
+    filters.from && `Desde ${filters.from.split('-').reverse().join('/')}`,
+    filters.to && `Hasta ${filters.to.split('-').reverse().join('/')}`,
+  ]
 
   return (
     <section className="space-y-4">
@@ -90,21 +95,28 @@ export default function BalancesPanel({ revision, canGenerate, canSetEquity, onC
       <FormNotice message={activeQuery.error || (selectedId ? details.error : '')} error />
       {activeQuery.loading && <p className="text-sm text-slate-500" role="status">Cargando balances…</p>}
       {view === 'general' && currentGeneral && (
-        <div className="space-y-4">
+        <>
           <h2 className="text-lg font-bold text-slate-950">Balance general simplificado</h2>
-          {currentGeneral.initialEquity === null && <p className="text-sm text-slate-600">Patrimonio inicial sin definir. El resumen utiliza un valor de {accountingMoney.format(0)}.</p>}
-          {!currentGeneral.periodCount && <p className="text-sm text-slate-600">No existen balances mensuales generados para consultar.</p>}
-          {currentGeneral.periodCount > 0 && (
-            <LedgerTotals totals={currentGeneral} extra={[
-              { label: 'Patrimonio inicial', value: accountingMoney.format(currentGeneral.initialEquity ?? 0) },
-              { label: 'Saldo general', value: accountingMoney.format(currentGeneral.balance ?? 0) },
-              { label: 'Períodos incluidos', value: String(currentGeneral.periodCount) },
-            ]} />
-          )}
-          <BalanceTable balances={currentGeneral.balances} onSelect={setSelectedId} />
-        </div>
+          <PdfReport title="Balance general simplificado" metadata={periodFilters} disabled={activeQuery.loading}>
+            <div className="space-y-4">
+              {currentGeneral.initialEquity === null && <p className="text-sm text-slate-600">Patrimonio inicial sin definir. El resumen utiliza un valor de {accountingMoney.format(0)}.</p>}
+              {!currentGeneral.periodCount && <p className="text-sm text-slate-600">No existen balances mensuales generados para consultar.</p>}
+              {currentGeneral.periodCount > 0 && (
+                <LedgerTotals totals={currentGeneral} extra={[
+                  { label: 'Patrimonio inicial', value: accountingMoney.format(currentGeneral.initialEquity ?? 0) },
+                  { label: 'Saldo general', value: accountingMoney.format(currentGeneral.balance ?? 0) },
+                  { label: 'Períodos incluidos', value: String(currentGeneral.periodCount) },
+                ]} />
+              )}
+              <BalanceTable balances={currentGeneral.balances} onSelect={setSelectedId} />
+            </div>
+          </PdfReport>
+        </>
       )}
-      {view === 'history' && history.data && <BalanceTable balances={history.data} onSelect={setSelectedId} />}
+      {view === 'history' && history.data && <PdfReport title="Balances mensuales"
+        metadata={[...periodFilters, `${history.data.length} versiones`]} disabled={activeQuery.loading}>
+        <BalanceTable balances={history.data} onSelect={setSelectedId} />
+      </PdfReport>}
       {selectedId && !snapshot && details.loading && <p className="text-sm text-slate-500" role="status">Cargando versión del balance…</p>}
       {snapshot && (
         <section className="space-y-4" aria-label="Detalle de balance">
@@ -120,24 +132,28 @@ export default function BalancesPanel({ revision, canGenerate, canSetEquity, onC
               <button className={secondary} onClick={() => setSelectedId(null)} type="button">Cerrar detalle</button>
             </div>
           </div>
-          <LedgerTotals totals={snapshot} />
-          <div className={card}>
-            <h3 className="mb-3 text-sm font-bold text-slate-950">Desglose por categoría</h3>
-            {snapshot.totalsByCategory.length > 0 ? (
-              <dl className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{snapshot.totalsByCategory.map(({ name, type, amount }) => (
-                <div className="rounded-md border border-slate-200 p-3" key={`${type}-${name}`}><dt className="text-sm text-slate-600">{name} <Badge tone={type === 'INGRESO' ? 'success' : 'warning'}>{type}</Badge></dt><dd className="mt-1 font-bold text-slate-950">{accountingMoney.format(amount)}</dd></div>
-              ))}</dl>
-            ) : <p className="text-sm text-slate-500">El período no registra movimientos.</p>}
-          </div>
-          {snapshot.totalsByOrigin.length > 0 && (
-            <div className="space-y-2">
-              <h3 className="text-sm font-bold text-slate-950">Desglose por origen</h3>
-              <LedgerTable headings={['Origen', 'Ingresos', 'Egresos', 'Resultado']}>
-                {snapshot.totalsByOrigin.map(({ origin, income, expenses, result }) => <tr key={origin}><td className={cell}>{operationLabels[origin]}</td><td className={cell}>{accountingMoney.format(income)}</td><td className={cell}>{accountingMoney.format(expenses)}</td><td className={cell}>{accountingMoney.format(result)}</td></tr>)}
-              </LedgerTable>
+          <PdfReport title={`Balance mensual · ${snapshot.period.split('-').reverse().join('/')} · Versión ${snapshot.version}`}
+            metadata={[`Balance generado el ${formatDate(new Date(snapshot.generatedAt))} por ${snapshot.generatedBy}`,
+              `Estado: ${snapshot.status} · ${snapshot.rows.length} movimientos`]} disabled={details.loading}>
+            <LedgerTotals totals={snapshot} />
+            <div className={card}>
+              <h3 className="mb-3 text-sm font-bold text-slate-950">Desglose por categoría</h3>
+              {snapshot.totalsByCategory.length > 0 ? (
+                <dl className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{snapshot.totalsByCategory.map(({ name, type, amount }) => (
+                  <div className="rounded-md border border-slate-200 p-3" key={`${type}-${name}`}><dt className="text-sm text-slate-600">{name} <Badge tone={type === 'INGRESO' ? 'success' : 'warning'}>{type}</Badge></dt><dd className="mt-1 font-bold text-slate-950">{accountingMoney.format(amount)}</dd></div>
+                ))}</dl>
+              ) : <p className="text-sm text-slate-500">El período no registra movimientos.</p>}
             </div>
-          )}
-          <MovementTable rows={snapshot.rows} onOpenOperation={onOpenOperation} />
+            {snapshot.totalsByOrigin.length > 0 && (
+              <div className="space-y-2">
+                <h3 className="text-sm font-bold text-slate-950">Desglose por origen</h3>
+                <LedgerTable headings={['Origen', 'Ingresos', 'Egresos', 'Resultado']}>
+                  {snapshot.totalsByOrigin.map(({ origin, income, expenses, result }) => <tr key={origin}><td className={cell}>{operationLabels[origin]}</td><td className={cell}>{accountingMoney.format(income)}</td><td className={cell}>{accountingMoney.format(expenses)}</td><td className={cell}>{accountingMoney.format(result)}</td></tr>)}
+                </LedgerTable>
+              </div>
+            )}
+            <MovementTable rows={snapshot.rows} onOpenOperation={onOpenOperation} />
+          </PdfReport>
         </section>
       )}
     </section>

@@ -1,0 +1,48 @@
+:root {
+  color: #172b3a;
+  background: white;
+  font: 10pt/1.4 Arial, sans-serif;
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+
+body { margin: 0; }
+
+.report-header {
+  padding: 0 0 3mm;
+  margin-bottom: 5mm;
+  border-bottom: 2px solid #0e7490;
+  break-inside: avoid;
+}
+
+.report-header p { margin: 1mm 0; }
+.report-brand { color: #0e7490; font-weight: bold; }
+h1 { font-size: 19pt; margin: 1mm 0 2mm; }
+h2 { font-size: 13pt; margin: 3mm 0 1.5mm; }
+h3 { font-size: 11pt; margin: 2mm 0 1mm; }
+h2, h3, summary, section > header { break-after: avoid; }
+p { margin: 1mm 0; }
+table { border-collapse: collapse; table-layout: fixed; width: 100%; margin-bottom: 4mm; font-size: 9pt; }
+thead { display: table-header-group; }
+tr, li, dl > div { break-inside: avoid; }
+th, td { text-align: left; vertical-align: top; padding: 1.4mm; border: 1px solid #cbd5e1; overflow-wrap: anywhere; }
+thead th { background: #eaf3f6; }
+td button, th button { border: 0; background: transparent; color: inherit; font: inherit; text-align: inherit; padding: 0; }
+th .block, td .block { display: block; }
+td .flex > span, th .flex > span { display: inline-block; margin-inline-end: 1.5mm; }
+td ul, th ul { padding-inline-start: 4mm; }
+td pre, th pre { white-space: pre-wrap; }
+.stock-sheet-total-cell { background: #eaf3f6; font-weight: bold; }
+
+dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2mm; margin: 2mm 0 4mm; }
+dl > div { border: 1px solid #cbd5e1; padding: 2mm; overflow-wrap: anywhere; }
+dt { font-weight: bold; }
+dd { margin: 0.5mm 0 0; }
+
+.report-dashboard section { border-top: 1px solid #cbd5e1; margin: 4mm 0; }
+.report-dashboard ul { margin: 2mm 0; padding-inline-start: 5mm; }
+.report-dashboard li > span + span { margin-inline-start: 1.5mm; }
+.report-dashboard [aria-label='Series del gráfico'] { display: flex; flex-wrap: wrap; gap: 4mm; list-style: none; padding: 0; }
+.report-dashboard [aria-hidden='true'] { display: inline-block; width: 2.5mm; height: 2.5mm; margin-inline-end: 1mm; }
+.report-dashboard img { display: block; width: auto; max-width: 100%; height: auto; max-height: 115mm; margin: 2mm auto; object-fit: contain; break-inside: avoid; }
+.report-dashboard details { margin: 2mm 0; }

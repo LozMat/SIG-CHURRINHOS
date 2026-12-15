@@ -1,3 +1,4 @@
+import { PdfReport } from '../ui/PdfReport'
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import type { ProductionRequirementRow } from '../../application/services'
 import { stockApi, type BatchForm, type FinishBatchForm, type StockBatch } from '../../application/stockApi'
@@ -222,24 +223,28 @@ export default function ProductionBatches({
             </select>
           </Field>
         </div>
-        <Table
-          empty={filtered.length ? undefined : 'No hay lotes para estos filtros.'}
-          headings={['Lote', 'Producto', 'Fecha prevista', 'Estado', 'Objetivo', 'Obtenido', 'Responsable', 'Cierre', 'Acciones']}
-        >
-          {filtered.map((batch) => (
-            <tr className="hover:bg-slate-50" key={batch.id}>
-              <td className={`${cellClass} whitespace-nowrap font-mono text-xs`}>{batch.code}</td>
-              <td className={`${cellClass} font-semibold text-slate-900`}>{batch.productName}</td>
-              <td className={`${cellClass} whitespace-nowrap`}>{dateLabel(batch.productionDate)}</td>
-              <td className={cellClass}><StateBadge value={batch.stateName} /></td>
-              <td className={cellClass}>{numberFormatter.format(batch.targetUnits)}</td>
-              <td className={cellClass}>{numberFormatter.format(batch.obtainedUnits)}</td>
-              <td className={cellClass}>{batch.responsible}</td>
-              <td className={`${cellClass} whitespace-nowrap`}>{dateLabel(batch.finishedAt)}</td>
-              <td className={cellClass}><button className={secondaryClass} onClick={() => chooseBatch(batch.id)} type="button">Ver lote</button></td>
-            </tr>
-          ))}
-        </Table>
+        <PdfReport className="px-4 pb-3" title="Lotes de producción"
+          metadata={[`${filtered.length} lotes`, !!search.trim() && `Búsqueda: ${search.trim()}`,
+            !!state && `Estado: ${batchStateLabels[state] ?? state}`]}>
+          <Table
+            empty={filtered.length ? undefined : 'No hay lotes para estos filtros.'}
+            headings={['Lote', 'Producto', 'Fecha prevista', 'Estado', 'Objetivo', 'Obtenido', 'Responsable', 'Cierre', 'Acciones']}
+          >
+            {filtered.map((batch) => (
+              <tr className="hover:bg-slate-50" key={batch.id}>
+                <td className={`${cellClass} whitespace-nowrap font-mono text-xs`}>{batch.code}</td>
+                <td className={`${cellClass} font-semibold text-slate-900`}>{batch.productName}</td>
+                <td className={`${cellClass} whitespace-nowrap`}>{dateLabel(batch.productionDate)}</td>
+                <td className={cellClass}><StateBadge value={batch.stateName} /></td>
+                <td className={cellClass}>{numberFormatter.format(batch.targetUnits)}</td>
+                <td className={cellClass}>{numberFormatter.format(batch.obtainedUnits)}</td>
+                <td className={cellClass}>{batch.responsible}</td>
+                <td className={`${cellClass} whitespace-nowrap`}>{dateLabel(batch.finishedAt)}</td>
+                <td data-pdf-omit className={cellClass}><button className={secondaryClass} onClick={() => chooseBatch(batch.id)} type="button">Ver lote</button></td>
+              </tr>
+            ))}
+          </Table>
+        </PdfReport>
       </Section>
     </div>
   )
@@ -527,41 +532,44 @@ function BatchTrace({ batch, movements }: { batch: BatchDetail; movements: Inven
   const consumptions = batch.consumptions.filter((line) => line.actual !== null)
   if (!movements.length && !consumptions.length && !batch.productWaste) return null
   return (
-    <div className="grid gap-3 border-t border-slate-200">
-      {consumptions.length > 0 && <>
-        <h3 className="px-4 pt-3 text-sm font-bold text-slate-900">Consumos registrados</h3>
-        <Table headings={['Insumo', 'Estimado', 'Real', 'Merma incluida', 'Motivo']}>
-          {consumptions.map((consumption) => {
-            const unit = consumption.unitCode
-            return <tr key={consumption.itemId}>
-              <td className={cellClass}>{consumption.itemName}</td>
-              <td className={cellClass}>{quantityLabel(consumption.estimated, unit)}</td>
-              <td className={cellClass}>{consumption.actual == null ? '—' : quantityLabel(consumption.actual, unit)}</td>
-              <td className={cellClass}>{consumption.waste == null ? '—' : quantityLabel(consumption.waste, unit)}</td>
-              <td className={cellClass}>{consumption.reason || '—'}</td>
-            </tr>
-          })}
-        </Table>
-      </>}
-      {batch.productWaste && <p className="px-4 text-sm text-slate-700">Producto descartado · {quantityLabel(batch.productWaste.quantity, 'kg')} · {batch.productWaste.reason}</p>}
-      {movements.length > 0 && <>
-        <h3 className="px-4 pt-3 text-sm font-bold text-slate-900">Movimientos del lote</h3>
-        <Table headings={['Fecha', 'Artículo', 'Movimiento', 'Cantidad', 'Saldo posterior', 'Motivo']}>
-          {movements.map((movement) => (
-            <tr key={movement.id}>
-              <td className={`${cellClass} whitespace-nowrap`}>{dateLabel(movement.occurredAt)}</td>
-              <td className={cellClass}>{movement.itemName}</td>
-              <td className={cellClass}>
-                {movementKindLabel(movement.kind)}
-                <span className="block text-xs text-slate-500">#{movement.id}{movement.relatedMovementId ? ` · Origen #${movement.relatedMovementId}` : ''}</span>
-              </td>
-              <td className={cellClass}>{movement.direction === 'ENTRADA' ? '+' : '−'}{quantityLabel(movement.quantity, movement.unitCode)}</td>
-              <td className={cellClass}>{movement.nextBalance == null ? '—' : quantityLabel(movement.nextBalance, movement.unitCode)}</td>
-              <td className={cellClass}>{movement.reason}</td>
-            </tr>
-          ))}
-        </Table>
-      </>}
-    </div>
+    <PdfReport className="px-4 py-2" title={`Trazabilidad del lote ${batch.code}`}
+      metadata={[batch.productName, `Receta v${batch.recipeVersion}`, `Fecha prevista ${dateLabel(batch.productionDate ?? batch.createdAt)}`]}>
+      <div className="grid gap-3 border-t border-slate-200">
+        {consumptions.length > 0 && <>
+          <h3 className="px-4 pt-3 text-sm font-bold text-slate-900">Consumos registrados</h3>
+          <Table headings={['Insumo', 'Estimado', 'Real', 'Merma incluida', 'Motivo']}>
+            {consumptions.map((consumption) => {
+              const unit = consumption.unitCode
+              return <tr key={consumption.itemId}>
+                <td className={cellClass}>{consumption.itemName}</td>
+                <td className={cellClass}>{quantityLabel(consumption.estimated, unit)}</td>
+                <td className={cellClass}>{consumption.actual == null ? '—' : quantityLabel(consumption.actual, unit)}</td>
+                <td className={cellClass}>{consumption.waste == null ? '—' : quantityLabel(consumption.waste, unit)}</td>
+                <td className={cellClass}>{consumption.reason || '—'}</td>
+              </tr>
+            })}
+          </Table>
+        </>}
+        {batch.productWaste && <p className="px-4 text-sm text-slate-700">Producto descartado · {quantityLabel(batch.productWaste.quantity, 'kg')} · {batch.productWaste.reason}</p>}
+        {movements.length > 0 && <>
+          <h3 className="px-4 pt-3 text-sm font-bold text-slate-900">Movimientos del lote</h3>
+          <Table headings={['Fecha', 'Artículo', 'Movimiento', 'Cantidad', 'Saldo posterior', 'Motivo']}>
+            {movements.map((movement) => (
+              <tr key={movement.id}>
+                <td className={`${cellClass} whitespace-nowrap`}>{dateLabel(movement.occurredAt)}</td>
+                <td className={cellClass}>{movement.itemName}</td>
+                <td className={cellClass}>
+                  {movementKindLabel(movement.kind)}
+                  <span className="block text-xs text-slate-500">#{movement.id}{movement.relatedMovementId ? ` · Origen #${movement.relatedMovementId}` : ''}</span>
+                </td>
+                <td className={cellClass}>{movement.direction === 'ENTRADA' ? '+' : '−'}{quantityLabel(movement.quantity, movement.unitCode)}</td>
+                <td className={cellClass}>{movement.nextBalance == null ? '—' : quantityLabel(movement.nextBalance, movement.unitCode)}</td>
+                <td className={cellClass}>{movement.reason}</td>
+              </tr>
+            ))}
+          </Table>
+        </>}
+      </div>
+    </PdfReport>
   )
 }

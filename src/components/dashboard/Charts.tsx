@@ -17,7 +17,7 @@ export function Panel({ title, caption, children, controls }: { title: string; c
   return <section className="min-w-0 rounded-lg border border-slate-200 bg-white p-4 sm:p-5">
     <header className="mb-4 flex flex-wrap items-start justify-between gap-3">
       <div><h2 className="font-bold text-slate-950">{title}</h2>{caption && <p className="mt-1 text-xs leading-relaxed text-slate-500">{caption}</p>}</div>
-      {controls}
+      {controls && <div data-pdf-omit>{controls}</div>}
     </header>
     {children}
   </section>

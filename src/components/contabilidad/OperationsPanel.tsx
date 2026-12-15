@@ -1,3 +1,4 @@
+import { PdfReport } from '../ui/PdfReport'
 import { useState, type FormEvent } from 'react'
 import {
   accountingApi, accountingMoney, currentAccountingDate, displayAccountingDate, type AccountingCatalog,
@@ -69,23 +70,27 @@ export default function OperationsPanel({ operations, catalog, writableTypes, se
           <Field label="Desde" type="date" value={startDate} max={endDate || undefined} onChange={(event) => setStartDate(event.target.value)} />
           <Field label="Hasta" type="date" value={endDate} min={startDate || undefined} onChange={(event) => setEndDate(event.target.value)} />
         </div>
-        <LedgerTable headings={['Fecha', 'Operación', 'Concepto / contraparte', 'Total', 'Pagado o cobrado', 'Pendiente', 'Estado']}>
-          {visible.map((operation) => (
-            <tr className="hover:bg-slate-50" key={operation.id}>
-              <td className={cell}>{displayAccountingDate(operation.date)}</td>
-              <td className={cell}><button className={textLink} type="button" onClick={() => { onCreateType(null); onSelectOperation(operation.id) }}>{operationLabels[operation.type]} #{operation.id}</button></td>
-              <td className={cell}>{operation.party ?? operation.concept ?? operation.reference ?? '—'}</td>
-              <td className={`${cell} whitespace-nowrap font-semibold`}>{accountingMoney.format(operation.total)}</td>
-              <td className={`${cell} whitespace-nowrap`}>{accountingMoney.format(operation.paid)}</td>
-              <td className={`${cell} whitespace-nowrap`}>{accountingMoney.format(operation.pending)}</td>
-              <td className={cell}>
-                <Badge tone={operation.cancelledAt ? 'danger' : operation.pending > 0 ? 'warning' : 'success'}>{operation.cancelledAt ? 'Anulada' : operation.pending > 0 ? 'Pendiente' : 'Saldada'}</Badge>
-                {operation.nextDueAt && !operation.cancelledAt && <div className="mt-1"><Badge tone={operation.nextDueAt <= today ? 'warning' : 'info'}>{operation.nextDueAt < today ? 'Vencido' : 'Próximo'} {displayAccountingDate(operation.nextDueAt)}</Badge></div>}
-              </td>
-            </tr>
-          ))}
-          {visible.length === 0 && <EmptyRow columns={7}>No hay operaciones para los filtros seleccionados.</EmptyRow>}
-        </LedgerTable>
+        <PdfReport title="Historial de operaciones"
+          metadata={[`${visible.length} operaciones`, !!type && `Operación: ${operationLabels[type as OperationType]}`,
+            !!startDate && `Desde ${displayAccountingDate(startDate)}`, !!endDate && `Hasta ${displayAccountingDate(endDate)}`]}>
+          <LedgerTable headings={['Fecha', 'Operación', 'Concepto / contraparte', 'Total', 'Pagado o cobrado', 'Pendiente', 'Estado']}>
+            {visible.map((operation) => (
+              <tr className="hover:bg-slate-50" key={operation.id}>
+                <td className={cell}>{displayAccountingDate(operation.date)}</td>
+                <td className={cell}><button className={textLink} type="button" onClick={() => { onCreateType(null); onSelectOperation(operation.id) }}>{operationLabels[operation.type]} #{operation.id}</button></td>
+                <td className={cell}>{operation.party ?? operation.concept ?? operation.reference ?? '—'}</td>
+                <td className={`${cell} whitespace-nowrap font-semibold`}>{accountingMoney.format(operation.total)}</td>
+                <td className={`${cell} whitespace-nowrap`}>{accountingMoney.format(operation.paid)}</td>
+                <td className={`${cell} whitespace-nowrap`}>{accountingMoney.format(operation.pending)}</td>
+                <td className={cell}>
+                  <Badge tone={operation.cancelledAt ? 'danger' : operation.pending > 0 ? 'warning' : 'success'}>{operation.cancelledAt ? 'Anulada' : operation.pending > 0 ? 'Pendiente' : 'Saldada'}</Badge>
+                  {operation.nextDueAt && !operation.cancelledAt && <div className="mt-1"><Badge tone={operation.nextDueAt <= today ? 'warning' : 'info'}>{operation.nextDueAt < today ? 'Vencido' : 'Próximo'} {displayAccountingDate(operation.nextDueAt)}</Badge></div>}
+                </td>
+              </tr>
+            ))}
+            {visible.length === 0 && <EmptyRow columns={7}>No hay operaciones para los filtros seleccionados.</EmptyRow>}
+          </LedgerTable>
+        </PdfReport>
       </section>
     </div>
   )
@@ -137,36 +142,39 @@ function OperationDetails({ operation, catalog, canWrite, onClose, onChange, onR
         </div>
       </div>
       <FormNotice message={message} error={error} />
-      <dl className="grid gap-3 text-sm text-slate-700 sm:grid-cols-2 xl:grid-cols-4">
-        <Detail label="Total" value={accountingMoney.format(operation.total)} />
-        <Detail label="Pagado o cobrado" value={accountingMoney.format(operation.paid)} />
-        <Detail label="Pendiente" value={accountingMoney.format(operation.pending)} />
-        {operation.reference && <Detail label="Comprobante" value={operation.reference} />}
-        {operation.condition && <Detail label="Condición" value={operation.condition === 'CREDITO' ? 'Crédito' : 'Contado'} />}
-        {operation.cancelledAt && <Detail label="Anulada el" value={displayAccountingDate(operation.cancelledAt)} />}
-        {operation.cancellationReason && <Detail label="Motivo de anulación" value={operation.cancellationReason} />}
-        {operation.linkedOperationId && <Detail label="Operación vinculada" value={`#${operation.linkedOperationId}`} />}
-        {operation.notes && <Detail label="Observaciones" value={operation.notes} />}
-        {operation.frequency && <Detail label="Frecuencia" value={operation.frequency.toLocaleLowerCase('es-AR')} />}
-        {operation.firstDueAt && <Detail label="Primer vencimiento" value={displayAccountingDate(operation.firstDueAt)} />}
-        {operation.nextDueAt && <Detail label="Próximo vencimiento" value={displayAccountingDate(operation.nextDueAt)} />}
-        {operation.discount && <Detail label={operation.discount.type === 'PORCENTAJE' ? `Descuento (${operation.discount.value}%)` : 'Descuento'} value={accountingMoney.format(operation.discount.amount)} />}
-        {operation.shipping && <Detail label="Envío cobrado / costo" value={`${accountingMoney.format(operation.shipping.charged)} / ${accountingMoney.format(operation.shipping.cost)}`} />}
-        {operation.shipping?.address && <Detail label="Dirección de envío" value={operation.shipping.address} />}
-      </dl>
-      {operation.details.length > 0 && (
-        <LedgerTable headings={['Ítem', 'Cantidad', 'Precio', 'Impuestos / extras', 'Subtotal']}>
-          {operation.details.map((line, index) => (
-            <tr key={index}>
-              <td className={cell}>{line.concept ?? catalog?.items.find(({ id }) => id === line.itemId)?.name ?? `Artículo #${line.itemId}`}</td>
-              <td className={cell}>{numberFormatter.format(line.quantity)}</td>
-              <td className={cell}>{accountingMoney.format(line.price)}</td>
-              <td className={cell}>{accountingMoney.format(line.extras ?? 0)}</td>
-              <td className={cell}>{accountingMoney.format(line.subtotal)}</td>
-            </tr>
-          ))}
-        </LedgerTable>
-      )}
+      <PdfReport title={`${operationLabels[operation.type]} #${operation.id}`}
+        metadata={[displayAccountingDate(operation.date), operation.party ?? undefined, operation.concept ?? undefined]}>
+        <dl className="grid gap-3 text-sm text-slate-700 sm:grid-cols-2 xl:grid-cols-4">
+          <Detail label="Total" value={accountingMoney.format(operation.total)} />
+          <Detail label="Pagado o cobrado" value={accountingMoney.format(operation.paid)} />
+          <Detail label="Pendiente" value={accountingMoney.format(operation.pending)} />
+          {operation.reference && <Detail label="Comprobante" value={operation.reference} />}
+          {operation.condition && <Detail label="Condición" value={operation.condition === 'CREDITO' ? 'Crédito' : 'Contado'} />}
+          {operation.cancelledAt && <Detail label="Anulada el" value={displayAccountingDate(operation.cancelledAt)} />}
+          {operation.cancellationReason && <Detail label="Motivo de anulación" value={operation.cancellationReason} />}
+          {operation.linkedOperationId && <Detail label="Operación vinculada" value={`#${operation.linkedOperationId}`} />}
+          {operation.notes && <Detail label="Observaciones" value={operation.notes} />}
+          {operation.frequency && <Detail label="Frecuencia" value={operation.frequency.toLocaleLowerCase('es-AR')} />}
+          {operation.firstDueAt && <Detail label="Primer vencimiento" value={displayAccountingDate(operation.firstDueAt)} />}
+          {operation.nextDueAt && <Detail label="Próximo vencimiento" value={displayAccountingDate(operation.nextDueAt)} />}
+          {operation.discount && <Detail label={operation.discount.type === 'PORCENTAJE' ? `Descuento (${operation.discount.value}%)` : 'Descuento'} value={accountingMoney.format(operation.discount.amount)} />}
+          {operation.shipping && <Detail label="Envío cobrado / costo" value={`${accountingMoney.format(operation.shipping.charged)} / ${accountingMoney.format(operation.shipping.cost)}`} />}
+          {operation.shipping?.address && <Detail label="Dirección de envío" value={operation.shipping.address} />}
+        </dl>
+        {operation.details.length > 0 && (
+          <LedgerTable headings={['Ítem', 'Cantidad', 'Precio', 'Impuestos / extras', 'Subtotal']}>
+            {operation.details.map((line, index) => (
+              <tr key={index}>
+                <td className={cell}>{line.concept ?? catalog?.items.find(({ id }) => id === line.itemId)?.name ?? `Artículo #${line.itemId}`}</td>
+                <td className={cell}>{numberFormatter.format(line.quantity)}</td>
+                <td className={cell}>{accountingMoney.format(line.price)}</td>
+                <td className={cell}>{accountingMoney.format(line.extras ?? 0)}</td>
+                <td className={cell}>{accountingMoney.format(line.subtotal)}</td>
+              </tr>
+            ))}
+          </LedgerTable>
+        )}
+      </PdfReport>
       {canWrite && !operation.cancelledAt && (
         <div className="flex flex-wrap gap-2">
           {operation.pending > 0 && <button type="button" className={action === 'payment' ? primary : secondary} disabled={busy} onClick={() => setAction('payment')}>{operation.type === 'VENTA' ? 'Registrar cobro' : 'Registrar pago'}</button>}
