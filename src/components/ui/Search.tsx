@@ -1,10 +1,12 @@
 import { useEffect, useState, useId, useRef } from 'react'
+import { normalizeSearch } from '../../lib/search'
 import { api } from '../../lib/api'
 import { inputClass, secondary } from '../contabilidad/AccountingControls'
 import type { fields } from '../../domain/policy'
 
 export type Option = {
   id: number
+  description?: string
   name: string
   code: string
   price?: number | null
@@ -19,7 +21,9 @@ export type Option = {
 }
 type Page = { rows: Option[]; more: boolean; columns: (keyof typeof fields)[] }
 type Props = {
-  entity: 'clients' | 'products' | 'materials'
+  entity: 'clients' | 'products' | 'materials' | 'local'
+  options?: Option[]
+  consume?: boolean
   label: string
   value?: Option
   onChange: (value?: Option) => void
@@ -30,6 +34,8 @@ type Props = {
 }
 export default function Search({
   entity,
+  options,
+  consume,
   label,
   value,
   onChange,
@@ -40,7 +46,7 @@ export default function Search({
 }: Props) {
   const [q, setQuery] = useState('')
   const [page, setPage] = useState(0)
-  const [data, setData] = useState<Page>()
+  const [result, setData] = useState<Page>()
   const [active, setActive] = useState(-1)
   const [open, setOpen] = useState(false)
   const [retry, setRetry] = useState(0)
@@ -48,7 +54,7 @@ export default function Search({
   const input = useRef<HTMLInputElement>(null)
   const id = useId()
   useEffect(() => {
-    if (!open) return
+    if (!open || entity === 'local') return
     const controller = new AbortController()
     setData(undefined)
     setError('')
@@ -72,16 +78,19 @@ export default function Search({
   useEffect(() => {
     if (active >= 0) document.getElementById(id + '-' + active)?.scrollIntoView({ block: 'nearest' })
   }, [active, id])
-  const empty = (o: Option) => entity === 'products' && Number(o.stock) <= 0
+  const data = options && open ? localPage(options, q, page) : result
+  const empty = (o: Option) => (entity === 'products' || consume) && Number(o.stock) <= 0
   function choose(row: Option) {
     onChange(row)
     setOpen(false)
     setQuery('')
+    setActive(-1)
     setPage(0)
     setData(undefined)
   }
   function go(p: number) {
     setPage(p)
+    setActive(-1)
     setData(undefined)
     input.current?.focus()
   }
@@ -89,7 +98,12 @@ export default function Search({
     <div
       className="relative min-w-0 text-sm"
       onBlur={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false)
+        if (!e.currentTarget.contains(e.relatedTarget)) {
+          setOpen(false)
+          setActive(-1)
+          setQuery('')
+          setPage(0)
+        }
       }}
     >
       <label htmlFor={id} className="font-semibold text-slate-700">
@@ -120,6 +134,9 @@ export default function Search({
           }}
           onKeyDown={(e) => {
             if (e.key === 'Escape' || e.key === 'Tab') {
+              setQuery('')
+              setActive(-1)
+              setPage(0)
               setOpen(false)
               return
             }
@@ -183,7 +200,7 @@ export default function Search({
           <ul id={id + '-list'} role="listbox">
             {data?.rows.map((row, index) => {
               const out = empty(row)
-              const low = entity === 'products' && Number(row.stock) <= Number(row.minimum)
+              const low = (entity === 'products' || consume) && Number(row.stock) <= Number(row.minimum)
               return (
                 <li key={row.id}>
                   <button
@@ -239,4 +256,32 @@ export default function Search({
       )}
     </div>
   )
+}
+
+function localPage(options: Option[], query: string, page: number): Page {
+  const term = normalizeSearch(query)
+  const matches = options
+    .map((option) => {
+      const parts = [
+        option.name,
+        option.code,
+        option.description ?? '',
+        String(option.id),
+        option.unit ?? '',
+        String(option.stock ?? ''),
+      ].map(normalizeSearch)
+      return { option, exact: parts.includes(term), hit: parts.some((p) => p.includes(term)) }
+    })
+    .filter((row) => row.hit)
+    .sort(
+      (a, b) =>
+        Number(b.exact) - Number(a.exact) ||
+        a.option.name.localeCompare(b.option.name, 'es-AR') ||
+        a.option.id - b.option.id,
+    )
+  return {
+    rows: matches.slice(page * 20, page * 20 + 20).map((row) => row.option),
+    columns: options.some((o) => o.stock !== undefined) ? ['name', 'code', 'stock', 'unit'] : ['name', 'code'],
+    more: matches.length > (page + 1) * 20,
+  }
 }

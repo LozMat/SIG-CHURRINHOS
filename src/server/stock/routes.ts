@@ -27,6 +27,7 @@ async function readStock(db: PrismaClient, actor: Actor) {
   const seeRecipes = permits(actor, recipePermissions)
   const seeHistory = permits(actor, movementPermissions)
   const seeBatches = permits(actor, batchPermissions)
+  const {policy}=await readPolicy(db)
   const [items, movements, recipes, batches, units] = await db.$transaction([
     db.itemInventariable.findMany({ where: seeCatalog ? {} : { idItem: { in: [] } }, include: itemInclude, orderBy: { codigo: 'asc' } }),
     db.movimientoStock.findMany({
@@ -49,7 +50,7 @@ async function readStock(db: PrismaClient, actor: Actor) {
     db.unidadMedida.findMany({ where: seeCatalog ? { activa: true } : { idUnidadMedida: { in: [] } }, orderBy: { codigo: 'asc' } }),
   ], { isolationLevel: 'RepeatableRead' })
   return {
-    approval:seeBatches&&(await readPolicy(db)).policy.approval,
+    negative:seeCatalog&&policy.negative,approval:seeBatches&&policy.approval,
     inventory: items.map((item) => {
       const currentStock = Number(item.existencia?.stockActual ?? 0)
       const minimumStock = Number(item.stockMinimo)
@@ -71,7 +72,7 @@ async function readStock(db: PrismaClient, actor: Actor) {
       relatedMovementId: row.idMovimientoRelacionado === null ? null : Number(row.idMovimientoRelacionado), reference: row.referencia,
     })),
     recipes: recipes.map((row) => ({
-      id: Number(row.idReceta), productId: Number(row.idProducto), productName: row.producto.item.nombre, version: row.version,
+      id: Number(row.idReceta), productCode:row.producto.item.codigo,productId: Number(row.idProducto), productName: row.producto.item.nombre, version: row.version,
       expectedYield: Number(row.rendimientoEsperado), unitCode: row.producto.item.unidadBase.codigo, active: row.activa,
       validFrom: row.fechaVigenciaDesde, validTo: row.fechaVigenciaHasta,
       details: row.detalles.map((line) => ({ itemId: Number(line.idMateriaPrima), quantity: Number(line.cantidadRequerida), unitCode: line.materiaPrima.unidadBase.codigo })),

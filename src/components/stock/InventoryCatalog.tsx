@@ -1,3 +1,4 @@
+import { matches } from '../../lib/search'
 import { PdfReport } from '../ui/PdfReport'
 import { useState, type FormEvent } from 'react'
 import type { ItemForm, StockInventoryRow, StockSnapshot } from '../../application/stockApi'
@@ -41,7 +42,7 @@ export default function InventoryCatalog({ kind, items, units, editable, onSave,
   const filtered = items.filter((item) => {
     const text = [item.name, item.code, item.habitualSupplier, item.flavor].join(' ').toLocaleLowerCase()
     return item.kind === kind
-      && text.includes(filter.trim().toLocaleLowerCase())
+      && matches(filter,text,item.description)
       && (state === 'all' || item.active === (state === 'active'))
       && (!alertsOnly || (item.active && item.status !== 'NORMAL'))
   })

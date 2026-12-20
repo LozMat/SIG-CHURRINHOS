@@ -1,3 +1,5 @@
+import Search from '../ui/Search'
+import {matches} from '../../lib/search'
 import { PdfReport } from '../ui/PdfReport'
 import { useState, type FormEvent } from 'react'
 import type { ManualMovementForm, StockMovementRow } from '../../application/stockApi'
@@ -37,6 +39,7 @@ export function movementKindLabel(kind: string) {
 }
 
 interface Props {
+  negative?:boolean
   items: InventoryItem[]
   units: InventoryUnit[]
   movements: InventoryMovement[]
@@ -50,7 +53,7 @@ interface Props {
 }
 
 export default function InventoryMovements({
-  items, units, movements, initialSearch, mayRegister, mayAdjust, mayViewHistory, onSave, onCancelMovement, onDataChange,
+  negative,items, units, movements, initialSearch, mayRegister, mayAdjust, mayViewHistory, onSave, onCancelMovement, onDataChange,
 }: Props) {
   const [search, setSearch] = useState(initialSearch)
   const [kind, setKind] = useState('')
@@ -65,14 +68,14 @@ export default function InventoryMovements({
     ...(mayAdjust && onCancelMovement ? ['ANULACION' as const] : []),
   ]
   const kindOptions = [...new Set(movements.map((movement) => movement.kind))]
-  const searchText = search.trim().toLocaleLowerCase()
+
   // Saldo anterior y posterior corresponden al orden registrado, incluso al informar una fecha anterior.
   const sorted = [...movements].sort((left, right) => right.id - left.id)
   const filtered = sorted.filter((movement) => {
     const reference = movementReference(movement)
     const text = [movement.itemCode, movement.itemName, movement.reason, movement.id, reference].join(' ').toLocaleLowerCase()
     const date = dateInputValue(movement.occurredAt)
-    return (!kind || movement.kind === kind) && (!from || date >= from) && (!to || date <= to) && text.includes(searchText)
+    return (!kind || movement.kind === kind) && (!from || date >= from) && (!to || date <= to) && matches(search,text,movement.userName)
   })
 
   function download() {
@@ -92,6 +95,7 @@ export default function InventoryMovements({
       {showForm && availableKinds.length > 0 && (
         <MovementForm
           items={items}
+          negative={negative}
           kinds={availableKinds}
           movements={sorted}
           onClose={() => { setShowForm(false); setSelected(null) }}
@@ -133,7 +137,7 @@ export default function InventoryMovements({
             <Field label="Hasta"><DateInput className={fieldClass} min={from || undefined} onChange={(event) => setTo(event.target.value)} value={to} /></Field>
           </div>
           <PdfReport className="px-4 pb-3" title="Trazabilidad de stock"
-            metadata={[`${filtered.length} movimientos`, !!searchText && `Búsqueda: ${search.trim()}`,
+            metadata={[`${filtered.length} movimientos`, !!search.trim() && `Búsqueda: ${search.trim()}`,
               !!kind && `Tipo: ${movementKindLabel(kind)}`, !!from && `Desde ${dateLabel(from)}`, !!to && `Hasta ${dateLabel(to)}`]}>
             <Table
               empty={filtered.length ? undefined : 'No se encontraron movimientos para estos filtros.'}
@@ -189,12 +193,13 @@ function canCorrectManually(movement: InventoryMovement) {
 
 // Corrections always preserve a source movement and show direction before the user confirms.
 function MovementForm({
-  items, units, movements, kinds, selected, onSave, onClose, pending,
+  items, units, movements, kinds, selected, onSave, onClose, pending, negative,
 }: {
   items: InventoryItem[]
   units: InventoryUnit[]
   movements: InventoryMovement[]
   kinds: OperationKind[]
+  negative?:boolean
   selected: InventoryMovement | null
   onSave: (input: MovementInput, cancellation: boolean) => Promise<void>
   onClose: () => void
@@ -250,12 +255,9 @@ function MovementForm({
               {kinds.map((value) => <option key={value} value={value}>{value === 'ANULACION' ? 'Anular movimiento' : movementLabels[value]}</option>)}
             </select>
           </Field>
-          <Field label="Artículo">
-            <select className={fieldClass} onChange={(event) => { setItemId(event.target.value); setRelatedId('') }} required value={itemId}>
-              <option value="">Seleccioná un artículo</option>
-              {eligibleItems.map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.code} · {candidate.name}</option>)}
-            </select>
-          </Field>
+          <Search label="Artículo" required entity="local" value={item} consume={kind==='SALIDA_MANUAL'||kind==='MERMA'}
+            options={eligibleItems.map(i=>({...i,stock:i.currentStock,minimum:i.minimumStock}))} allowNegative={negative}
+            onChange={entry=>{setItemId(String(entry?.id??''));setRelatedId('')}}/>
           {correction && <Field label="Movimiento original">
             <select className={fieldClass} onChange={(event) => setRelatedId(event.target.value)} required value={relatedId}>
               <option value="">Seleccioná el movimiento</option>

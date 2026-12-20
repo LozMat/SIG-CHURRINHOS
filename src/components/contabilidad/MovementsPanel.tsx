@@ -16,14 +16,14 @@ export default function MovementsPanel({ categories, revision, onOpenOperation, 
   onClearOperation: () => void
 }) {
   const [filters, setFilters] = useState<MovementQuery>({})
-  const operationId = operation ? String(operation.id) : undefined
+  const operationId = operation ? String(operation.id) : filters.operationId
   const load = useCallback((signal: AbortSignal) => accountingApi.movements({ ...filters, operationId }, signal), [filters, operationId])
   const { data, error, loading } = useAccountingQuery(load, revision)
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
-    setFilters({ from: optionalString(form, 'from'), to: optionalString(form, 'to'), type: optionalString(form, 'type'), categoryId: optionalString(form, 'categoryId'), status: optionalString(form, 'status'), paymentMethod: optionalString(form, 'paymentMethod'), reference: optionalString(form, 'reference') })
+    setFilters({operationId:optionalString(form,'operationId'), from: optionalString(form, 'from'), to: optionalString(form, 'to'), type: optionalString(form, 'type'), categoryId: optionalString(form, 'categoryId'), status: optionalString(form, 'status'), paymentMethod: optionalString(form, 'paymentMethod'), reference: optionalString(form, 'reference') })
   }
 
   return (
@@ -35,6 +35,7 @@ export default function MovementsPanel({ categories, revision, onOpenOperation, 
           <button className={textLink} type="button" onClick={onClearOperation}>Ver todos los movimientos</button>
         </div>}
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          {!operation&&<Field label="N.º de operación" name="operationId" type="number" min="1"/>}
           <Field label="Desde" name="from" type="date" />
           <Field label="Hasta" name="to" type="date" />
           <Select label="Tipo" name="type"><option value="">Todos</option><option value="INGRESO">Ingreso</option><option value="EGRESO">Egreso</option></Select>

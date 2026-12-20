@@ -64,6 +64,7 @@ export default function OperationForm({ type, catalog, operations, onSave, onClo
   const { busy, message, error, perform } = useActionFeedback()
   const isTrade = type === 'COMPRA' || type === 'VENTA'
   const isSale = type === 'VENTA'
+  const [linked,setLinked]=useState<Option>()
   const [customer, setCustomer] = useState<Option>()
   const [creating, setCreating] = useState(false)
   const [supplier, setSupplier] = useState<string>()
@@ -120,7 +121,7 @@ export default function OperationForm({ type, catalog, operations, onSave, onClo
         data.concept = optionalString(form, 'concept')
         data.categoryId = optionalNumber(form, 'categoryId')
         data.amount = Number(amount)
-        data.linkedOperationId = optionalNumber(form, 'linkedOperationId')
+        data.linkedOperationId=linked?.id
         data.frequency = optionalString(form, 'frequency') as Frequency | undefined
         data.firstDueDate = optionalString(form, 'firstDueDate')
       }
@@ -387,17 +388,9 @@ export default function OperationForm({ type, catalog, operations, onSave, onClo
               />
             )}
             {type === 'INGRESO' && (
-              <Select label="Operación vinculada" name="linkedOperationId">
-                <option value="">Ninguna</option>
-                {operations
-                  .filter((operation) => !operation.cancelledAt)
-                  .map((operation) => (
-                    <option key={operation.id} value={operation.id}>
-                      #{operation.id} · {operationLabels[operation.type]} ·{' '}
-                      {operation.party ?? operation.concept ?? operation.reference ?? ''}
-                    </option>
-                  ))}
-              </Select>
+              <Search entity="local" label="Operación vinculada" value={linked} onChange={setLinked} placeholder="Ninguna"
+               options={operations.filter(o=>!o.cancelledAt).map(o=>({id:o.id,code:'#'+o.id,name:operationLabels[o.type]+' · '+(o.party??o.concept??o.reference??''),description:o.reference??''}))}/>
+
             )}
             {isSale && (
               <Select

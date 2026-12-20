@@ -1,4 +1,5 @@
 import { PdfReport } from '../ui/PdfReport'
+import { matches } from '../../lib/search'
 import { useState } from 'react'
 import type { UpdateUserAccessInput } from '../../application/securityApi'
 import type { RoleSummary, UserListItem } from '../../application/services'
@@ -21,6 +22,8 @@ interface UserPermissionsViewProps {
 export default function UserPermissionsView({
   users, roles, permissions, modules, currentUser, canManage, onSaveAccess,
 }: UserPermissionsViewProps) {
+  const [query,setQuery]=useState('')
+  const filtered=users.filter(u=>matches(query,u.name,u.username,u.email))
   const [editing, setEditing] = useState<UserListItem | null>(null)
   const [message, setMessage] = useState('')
   const actorPermissions = new Set(currentUser.accessTree().collectPermissions().map((permission) => permission.code))
@@ -36,7 +39,8 @@ export default function UserPermissionsView({
           <h2 className="text-sm font-black uppercase tracking-wide text-slate-900">Acceso efectivo por usuario</h2>
           <p className="mt-1 text-xs text-slate-500">Los permisos efectivos reúnen las asignaciones directas y los permisos de todos los roles del usuario.</p>
         </div>
-        <PdfReport className="px-4 py-2" title="Acceso efectivo por usuario" metadata={[`${users.length} cuentas`]}>
+        <input type="search" className="m-3 rounded border p-2" aria-label="Buscar usuario" placeholder="Buscar usuario" value={query} onChange={e=>setQuery(e.target.value)}/>
+        <PdfReport className="px-4 py-2" title="Acceso efectivo por usuario" metadata={[`${filtered.length} cuentas`]}>
           <div className="overflow-auto">
             <table className="w-full min-w-[960px] text-sm">
               <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
@@ -49,7 +53,7 @@ export default function UserPermissionsView({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {users.map((user) => (
+                {filtered.map((user) => (
                   <tr className="align-top hover:bg-slate-50" key={user.id}>
                     <th className="min-w-40 px-4 py-3 text-left font-normal" scope="row">
                       {canEdit(user) ? (

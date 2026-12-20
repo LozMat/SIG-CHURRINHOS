@@ -90,7 +90,7 @@ export default function StockModule({ currentUser, snapshot, revision, onDataCha
         />
       )}
       {view === 'movimientos' && (
-        <InventoryMovements
+        <InventoryMovements negative={snapshot.negative}
           initialSearch={historyQuery}
           items={snapshot.inventory}
           key={historyQuery}

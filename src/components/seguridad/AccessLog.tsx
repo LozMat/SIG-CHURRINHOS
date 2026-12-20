@@ -1,3 +1,4 @@
+import Search,{type Option} from '../ui/Search'
 import { PdfButton } from '../ui/PdfReport'
 import { loadReportPages } from './loadReportPages'
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
@@ -18,6 +19,7 @@ const operatingDay = new Intl.DateTimeFormat('es-AR', { timeZone: 'America/Argen
 export default function AccessLog({ suggestions, users, revision }: AccessLogProps) {
   const filterId = useId()
   const reportSource = useRef<HTMLDivElement>(null)
+  const [actor,setActor]=useState<Option>()
   const [filters, setFilters] = useState<AuditQuery>({})
   const [page, setPage] = useState(1)
   const [events, setEvents] = useState<SecurityAuditEvent[]>([])
@@ -83,12 +85,11 @@ export default function AccessLog({ suggestions, users, revision }: AccessLogPro
           }} empty="No hay eventos para los filtros aplicados." />
         </div>
       </div>
-      <form className="space-y-3 border-b border-slate-200 px-4 py-3" onSubmit={apply}>
+      <form onReset={()=>setActor(undefined)} className="space-y-3 border-b border-slate-200 px-4 py-3" onSubmit={apply}>
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          <FilterSelect label="Usuario que realizó la acción" name="userId">
-            <option value="">Todos</option><option value="0">No identificado</option>
-            {users.map((user) => <option key={user.id} value={user.id}>{user.name} (@{user.username})</option>)}
-          </FilterSelect>
+          <input type="hidden" name="userId" value={actor?.id??''}/>
+          <Search entity="local" label="Usuario que realizó la acción" placeholder="Todos" value={actor} onChange={setActor}
+            options={[{id:0,name:'No identificado',code:'0'},...users.map(u=>({id:u.id,name:u.name,code:'@'+u.username}))]}/>
           <FilterSelect label="Módulo" name="module">
             <option value="">Todos</option>
             {['CLIENTES', 'VARIABLES', 'SEGURIDAD', 'STOCK', 'PRODUCCION', 'CONTABILIDAD'].map((item) => <option key={item} value={item}>{item}</option>)}

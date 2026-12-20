@@ -1,4 +1,5 @@
 import { PdfReport } from '../ui/PdfReport'
+import { matches } from '../../lib/search'
 import { useState, type FormEvent } from 'react'
 import type { RoleInput, SecurityRole } from '../../application/securityApi'
 import type { Permission, PermissionCode } from '../../domain/security'
@@ -15,6 +16,7 @@ interface RolesViewProps {
 }
 
 export default function RolesView({ roles, permissions, canManage, onSaveRole, onDeleteRole }: RolesViewProps) {
+  const [filter,setFilter]=useState('')
   const [editing, setEditing] = useState<number | 'new' | null>(null)
   const { busy, message, error, perform } = useActionFeedback()
   const activeRole = roles.find((role) => role.id === editing)
@@ -49,12 +51,13 @@ export default function RolesView({ roles, permissions, canManage, onSaveRole, o
               <AccountField label="Nombre" name="name" required maxLength={120} defaultValue={activeRole?.name} />
               <AccountField label="Descripción" name="description" maxLength={250} defaultValue={activeRole?.description} />
             </div>
+            <input type="search" className="w-full rounded border p-2" aria-label="Buscar rol o permiso" placeholder="Buscar rol o permiso" value={filter} onChange={e=>setFilter(e.target.value)}/>
             {roles.some((role) => role.id !== activeRole?.id) && (
               <fieldset className="rounded-md border border-slate-200 p-3">
                 <legend className="px-1 text-sm font-bold text-slate-700">Roles que integra</legend>
                 <div className="flex flex-wrap gap-3">
                   {roles.filter((role) => role.id !== activeRole?.id).map((role) => (
-                    <label className="flex items-center gap-2 text-sm text-slate-700" key={role.id}>
+                    <label hidden={!matches(filter,role.name,role.description,role.id)} className="flex items-center gap-2 text-sm text-slate-700" key={role.id}>
                       <input type="checkbox" name="childRole" value={role.id} defaultChecked={activeRole?.childRoleIds?.includes(role.id) ?? activeRole?.childRoles.includes(role.name)} />
                       {role.name}
                     </label>
@@ -66,7 +69,7 @@ export default function RolesView({ roles, permissions, canManage, onSaveRole, o
               <legend className="px-1 text-sm font-bold text-slate-700">Permisos directos</legend>
               <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
                 {permissions.map((permission) => (
-                  <label className="flex items-start gap-2 rounded-md border border-slate-200 p-2 text-sm" key={permission.code}>
+                  <label hidden={!matches(filter,permission.name,permission.code,permission.description)} className="flex items-start gap-2 rounded-md border border-slate-200 p-2 text-sm" key={permission.code}>
                     <input className="mt-1" type="checkbox" name="permission" value={permission.code} defaultChecked={(activeRole?.directPermissionCodes ?? activeRole?.permissionCodes)?.includes(permission.code)} />
                     <span>
                       <span className="block font-semibold text-slate-900">{permission.name}</span>

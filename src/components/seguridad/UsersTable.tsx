@@ -1,4 +1,5 @@
 import { PdfReport } from '../ui/PdfReport'
+import {matches} from '../../lib/search'
 import { useState, type FormEvent } from 'react'
 import type { AccountIdentity, SecurityUser } from '../../application/securityApi'
 import type { UserStatus } from '../../domain/security'
@@ -33,7 +34,8 @@ export default function UsersTable({ users, currentUserId, canManage, onInviteUs
   const [status, setStatus] = useState<UserStatus | ''>('')
   const { busy, message, error, perform, clear } = useActionFeedback()
   const account = action && action.kind !== 'invite' ? users.find((user) => user.id === action.userId) : undefined
-  const visibleUsers = status ? users.filter((user) => user.status === status) : users
+  const [query,setQuery]=useState('')
+  const visibleUsers=users.filter(u=>(!status||u.status===status)&&matches(query,u.name,u.email,u.username))
   const dialogOpen = canManage && action && (action.kind === 'invite' || account)
 
   function openAction(nextAction: UserAction | null) {
@@ -97,6 +99,7 @@ export default function UsersTable({ users, currentUserId, canManage, onInviteUs
             <p className="mt-1 text-xs text-slate-500">{visibleUsers.length} de {users.length} cuentas</p>
           </div>
           <div className="flex flex-wrap items-end gap-3">
+            <input type="search" className="rounded border p-2" placeholder="Buscar usuario" aria-label="Buscar usuario" value={query} onChange={e=>setQuery(e.target.value)}/>
             <label className="block space-y-1 text-xs font-semibold text-slate-700">
               Estado
               <select className="block rounded-md border border-slate-300 bg-white px-3 py-2 text-sm" value={status}

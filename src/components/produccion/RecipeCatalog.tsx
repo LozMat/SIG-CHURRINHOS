@@ -1,3 +1,5 @@
+import Search from '../ui/Search'
+import {matches} from '../../lib/search'
 import { PdfReport } from '../ui/PdfReport'
 import { useState, type FormEvent } from 'react'
 import { stockApi, type StockRecipe } from '../../application/stockApi'
@@ -27,7 +29,7 @@ export default function RecipeCatalog({ inventory, units, recipes, editable, onS
   const [openRecipe, setOpenRecipe] = useState<number | null>(null)
   const operation = useOperation(onDataChange)
   const filtered = recipes
-    .filter((recipe) => (showHistory || recipe.active) && recipe.productName.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()))
+    .filter((recipe) => (showHistory || recipe.active) && matches(search,recipe.productName,recipe.productCode,recipe.version))
     .sort((a, b) => a.productName.localeCompare(b.productName) || b.version - a.version)
   const itemById = new Map(inventory.map((item) => [item.id, item]))
 
@@ -170,14 +172,10 @@ function RecipeForm({
     <Section title={base ? `Nueva versión de ${base.productName}` : 'Nueva receta de producción'}>
       <form className="grid gap-4 p-4" onSubmit={submit}>
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Producto">
-            <select className={fieldClass} disabled={!!base} onChange={(event) => setProductId(Number(event.target.value))} required value={productId || ''}>
-              <option value="">Seleccioná un producto</option>
-              {products.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-            </select>
-          </Field>
+          {base?<strong>{base.productName}</strong>:<Search entity="local" label="Producto" required
+            options={products} value={product} onChange={entry=>setProductId(entry?.id??0)}/>}
           <Field label={`Rendimiento base${product ? ` (${product.unit})` : ''}`}>
-            <input className={fieldClass} defaultValue={base?.expectedYield} min="0.001" name="expectedYield" required step="0.001" type="number" />
+            <input className={fieldClass} defaultValue={base?.expectedYield} min={product?.unit==='u'?1:0.001} name="expectedYield" required step={product?.unit==='u'?1:0.001} type="number" />
           </Field>
         </div>
         <fieldset className="grid gap-2 rounded-md border border-slate-200 p-3">
@@ -201,12 +199,8 @@ function RecipeForm({
             )
           })}
           <div className="grid items-end gap-2 sm:grid-cols-[1fr_auto]">
-            <Field label="Agregar insumo">
-              <select className={fieldClass} onChange={(event) => setNextIngredient(Number(event.target.value))} value={nextIngredient || ''}>
-                <option value="">Seleccioná una materia prima</option>
-                {unselected.map((item) => <option key={item.id} value={item.id}>{item.name} ({item.unit})</option>)}
-              </select>
-            </Field>
+            <Search entity="local" label="Agregar insumo" options={unselected.map(i=>({...i,stock:i.currentStock}))}
+              value={unselected.find(i=>i.id===nextIngredient)} onChange={entry=>setNextIngredient(entry?.id??0)}/>
             <button
               className={secondaryClass}
               disabled={!nextIngredient}

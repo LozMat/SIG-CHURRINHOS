@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react'
 import { getVisibleModulesForUser, resolveDefaultModuleForUser } from './application/navigation'
 import { getAuthLink, securityApi, toDomainUser, type SecurityUser } from './application/securityApi'
 import { emptyStock, stockApi, type StockSnapshot } from './application/stockApi'
@@ -8,13 +8,14 @@ import Header from './components/Header'
 import LoginScreen from './components/LoginScreen'
 import Sidebar from './components/Sidebar'
 import Customers from './components/Customers'
-import Variables from './components/Variables'
 import ContabilidadModule from './components/contabilidad/ContabilidadModule'
 import ProduccionModule from './components/produccion/ProduccionModule'
 import AccountPasswordForm from './components/seguridad/AccountPasswordForm'
 import SeguridadModule from './components/seguridad/SeguridadModule'
 import StockModule from './components/stock/StockModule'
 import { moduleCatalog, type AppModule } from './config/modules'
+
+const Variables=lazy(()=>import('./components/Variables'))
 
 export default function App() {
   const [authLink, setAuthLink] = useState(getAuthLink)
@@ -119,7 +120,7 @@ function Workspace({ account, revision, onRefresh, onLogout, sessionError }: {
       case 'seguridad':
         return <SeguridadModule currentUser={currentUser} onDataChange={onRefresh} revision={revision} />
       case 'clientes': return <Customers user={currentUser} />
-      case 'variables': return <Variables user={currentUser} />
+      case 'variables': return <Suspense fallback={<p>Cargando variables…</p>}><Variables user={currentUser} /></Suspense>
       case 'stock':
         return <StockModule currentUser={currentUser} snapshot={stock ?? emptyStock} revision={revision} onDataChange={onRefresh} onPurchase={canPurchase ? () => {
           navigate('contabilidad')

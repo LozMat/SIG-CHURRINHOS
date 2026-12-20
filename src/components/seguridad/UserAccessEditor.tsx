@@ -1,3 +1,4 @@
+import { matches } from '../../lib/search'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import type { UpdateUserAccessInput } from '../../application/securityApi'
 import type { RoleSummary, UserListItem } from '../../application/services'
@@ -22,6 +23,7 @@ const moduleLabels = { CLIENTES: 'Clientes', VARIABLES: 'Variables internas', SE
 export default function UserAccessEditor({ user, roles, permissions, actorPermissions, onSave, onCancel }: UserAccessEditorProps) {
   const expectedRoleIds = user.roleAssignments.map(({ id }) => id)
   const expectedPermissionCodes = user.directPermissions
+  const [filter,setFilter]=useState('')
   const [roleIds, setRoleIds] = useState(expectedRoleIds)
   const [permissionCodes, setPermissionCodes] = useState(expectedPermissionCodes)
   const [review, setReview] = useState(false)
@@ -32,9 +34,9 @@ export default function UserAccessEditor({ user, roles, permissions, actorPermis
   const permissionLabel = (code: PermissionCode) => `${permissionName(code)} (${code})`
   const roleName = (id: number) => roles.find((role) => role.id === id)?.name ?? user.roleAssignments.find((role) => role.id === id)?.name ?? `Rol #${id}`
   const mayDelegateRole = (role: RoleSummary) => role.permissionCodes.every((permission) => actorPermissions.has(permission))
-  const availableRoles = roles.filter((role) => mayDelegateRole(role) || expectedRoleIds.includes(role.id))
+  const availableRoles = roles.filter(r=>matches(filter,r.name,r.description,r.id)).filter((role) => mayDelegateRole(role) || expectedRoleIds.includes(role.id))
     .sort((left, right) => Number(expectedRoleIds.includes(right.id)) - Number(expectedRoleIds.includes(left.id)))
-  const availablePermissions = permissions.filter((permission) => actorPermissions.has(permission.code) || expectedPermissionCodes.includes(permission.code))
+  const availablePermissions = permissions.filter(p=>matches(filter,p.code,p.name,p.description)).filter((permission) => actorPermissions.has(permission.code) || expectedPermissionCodes.includes(permission.code))
 
   useEffect(() => {
     if (review) reviewTitle.current?.focus()
@@ -73,6 +75,7 @@ export default function UserAccessEditor({ user, roles, permissions, actorPermis
           </section>
         ) : (
           <div className="grid items-start gap-4 md:grid-cols-2">
+            <input type="search" className="md:col-span-2 rounded border p-2" aria-label="Buscar rol o permiso" placeholder="Buscar rol o permiso" value={filter} onChange={e=>setFilter(e.target.value)}/>
             <fieldset className="min-w-0 rounded-md border border-slate-200 px-3 pb-3">
               <legend className="px-1 text-sm font-bold">Roles</legend>
               <p className="mb-2 text-xs text-slate-600">Los roles seleccionados aportan sus permisos al usuario.</p>

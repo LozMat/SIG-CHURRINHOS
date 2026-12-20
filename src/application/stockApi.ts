@@ -16,7 +16,7 @@ export type StockInventoryRow = Omit<InventoryRow, 'kind' | 'updatedAt' | 'refer
 }
 
 export type StockMovementRow = MovementRow & { itemId: number; recordedAt: Date; relatedMovementId: number | null; reference: string | null }
-export type StockRecipe = RecipeRow & { validFrom: Date; validTo: Date | null; details: { itemId: number; quantity: number; unitCode: string }[] }
+export type StockRecipe = RecipeRow & { productCode?:string; validFrom: Date; validTo: Date | null; details: { itemId: number; quantity: number; unitCode: string }[] }
 export type StockBatch = Omit<ProductionBatchRow, 'stateName'> & {
   unit:string; approved:boolean; revision:number;estimate?:number;extraordinary:boolean;deviation:boolean;cost?:number
   stateName: ProductionStateName
@@ -31,6 +31,7 @@ export type StockBatch = Omit<ProductionBatchRow, 'stateName'> & {
 }
 
 export interface StockSnapshot {
+  negative?:boolean
   approval?:boolean
   inventory: StockInventoryRow[]
   movements: StockMovementRow[]
@@ -93,7 +94,7 @@ export const stockApi = {
   async snapshot(): Promise<StockSnapshot> {
     const wire = await api<WireSnapshot>(base)
     return {
-      approval:wire.approval,
+      approval:wire.approval,negative:wire.negative,
       inventory: wire.inventory.map((row) => ({ ...row, updatedAt: asDate(row.updatedAt) })),
       movements: wire.movements.map((row) => ({ ...row, occurredAt: new Date(row.occurredAt!), recordedAt: new Date(row.recordedAt!) })),
       recipes: wire.recipes.map((row) => ({ ...row, validFrom: new Date(row.validFrom!), validTo: asDate(row.validTo) })),

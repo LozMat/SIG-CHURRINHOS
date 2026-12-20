@@ -1,3 +1,5 @@
+import Search from '../ui/Search'
+import {matches} from '../../lib/search'
 import FinishForm from './FinishForm'
 import { PdfReport } from '../ui/PdfReport'
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
@@ -71,7 +73,7 @@ export default function ProductionBatches({
     (!from||batch.productionDate>=from)&&(!to||batch.productionDate<=to)
     &&(!lossOnly||batch.productWaste||batch.consumptions.some(c=>c.waste))
     && (!state || batch.stateName === state)
-    && `${batch.code} ${batch.productName} ${batch.responsible} ${batch.productWaste?.reason??""} ${batch.consumptions.map(c=>c.reason).join(" ")}`.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())
+    && matches(search,`${batch.code} ${batch.productName} ${batch.responsible} ${batch.productWaste?.reason??""} ${batch.consumptions.map(c=>c.reason).join(" ")}`)
   ))
   const selectedMovements = movements.filter((movement) => selected && movement.originId === selected.id && movement.originType === 'Produccion')
   const activeProducts = new Set(inventory.filter((item) => item.active).map((item) => item.id))
@@ -332,12 +334,10 @@ function PlanForm({
   const form = <>
     <form className="grid gap-3 p-4" onSubmit={submit}>
       <div className="grid gap-3 sm:grid-cols-3">
-        <Field label="Producto y receta">
-          <select className={fieldClass} onChange={event=>{const id=Number(event.target.value);setRecipeId(id);setQuantity(String(recipes.find(r=>r.id===id)?.expectedYield??''))}} required value={recipeId || ''}>
-            <option value="">Seleccioná una receta vigente</option>
-            {recipes.map((entry) => <option key={entry.id} value={entry.id}>{entry.productName} · v{entry.version}</option>)}
-          </select>
-        </Field>
+        <Search entity="local" label="Producto y receta" required
+          options={recipes.map(r=>({id:r.id,name:r.productName,code:'v'+r.version,description:r.productCode}))}
+          value={recipe&&{id:recipe.id,name:recipe.productName,code:'v'+recipe.version}}
+          onChange={entry=>{setRecipeId(entry?.id??0);setQuantity(String(recipes.find(r=>r.id===entry?.id)?.expectedYield??''))}}/>
         <Field label={`Cantidad objetivo (${recipe?.unitCode ?? 'kg'})`}>
           <input className={fieldClass} min={recipe?.unitCode==='u'?1:0.001} onChange={(event) => setQuantity(event.target.value)} required step={recipe?.unitCode==='u'?1:0.001} type="number" value={quantity} />
         </Field>
