@@ -59,7 +59,8 @@ it.skipIf(!database)('restaura el mismo estado inicial dos veces y revierte una 
   try {
     const initial = await snapshot()
     expect(initial.usuario).toHaveLength(6)
-    expect(initial.operacion_contable).toHaveLength(3)
+    expect(initial.operacion_contable).toHaveLength(4)
+    expect(initial.cliente).toHaveLength(1)
     expect(initial.balance_mensual).toHaveLength(1)
     await db.usuario.update({ where: { nombreUsuario: 'vendedor' }, data: { nombre: 'Edición QA antes del reset' } })
     await db.$executeRawUnsafe(`CREATE FUNCTION qa_fail_reset() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'Falla sintética de carga inicial'; END; $$`)

@@ -27,7 +27,7 @@ export async function seedInitialData(tx: Prisma.TransactionClient, demo: boolea
   const admin = await tx.usuario.findUniqueOrThrow({ where: { idUsuario: adminId } })
   const actor: Actor = { id: adminId, sessionId: 0n, ip: '127.0.0.1', user: {
     id: Number(adminId), name: admin.nombre, email: admin.email, username: admin.nombreUsuario, status: admin.estado, roles: ['Administrador'],
-    roleAssignments: [], directPermissions: [], effectivePermissions: ['CON_COMPRAS_REGISTRAR', 'CON_VENTAS_REGISTRAR',
+    roleAssignments: [], directPermissions: [], effectivePermissions: ['CLI_VER','CON_COMPRAS_REGISTRAR', 'CON_VENTAS_REGISTRAR',
       'CON_MOVIMIENTOS_REGISTRAR', 'CON_DESCUENTOS_AUTORIZAR'], failedAttempts: 0, lockedUntil: null, lastAccessAt: null, emailVerifiedAt: admin.emailVerificadoEn,
   } }
 
@@ -50,6 +50,7 @@ export async function seedInitialData(tx: Prisma.TransactionClient, demo: boolea
     const row = await tx.itemInventariable.upsert({ where: { codigo: item.code }, update: {}, create: {
       codigo: item.code, nombre: item.name, descripcion: item.description, tipoItem: item.kind,
       idUnidadBase: units.get(item.unit.code)!, stockMinimo: item.minimumStock, costoReferencia: item.referenceCost,
+      precioVenta: item instanceof FinishedProduct ? [8500,8200,9600,6400,8000][item.id-10] : undefined,
       materiaPrima: item instanceof RawMaterial ? { create: { proveedorHabitual: item.habitualSupplier } } : undefined,
       producto: item instanceof FinishedProduct
         ? { create: { sabor: item.flavor, presentacion: item.presentation, pesoUnitario: item.unitWeight } }
@@ -71,6 +72,36 @@ export async function seedInitialData(tx: Prisma.TransactionClient, demo: boolea
       })) } },
     } })
   }
+  const customer=await tx.cliente.upsert({where:{documento:'30000001'},update:{},create:{
+    nombre:'Comercio de muestra',documento:'30000001',email:'ventas@example.test',puntoVenta:true,
+  }})
+  const material=await tx.itemInventariable.upsert({where:{codigo:'MP-DEMO'},update:{},create:{
+    codigo:'MP-DEMO',nombre:'Azúcar para cobertura',tipoItem:'MATERIA_PRIMA',idUnidadBase:units.get('kg')!,
+    stockMinimo:5,costoReferencia:200,materiaPrima:{create:{proveedorHabitual:'Molinos Ríos'}}
+  }})
+  if(!await tx.movimientoStock.count({where:{idItem:material.idItem}}))await postStock(tx,{
+    actorId:adminId,itemId:material.idItem,kind:'STOCK_INICIAL',quantity:50,reason:'Existencia demo',at:stockDate,
+  })
+  const chocolate=await tx.itemInventariable.upsert({where:{codigo:'PT-DEMO'},update:{},create:{
+    codigo:'PT-DEMO',nombre:'Churrinho chocolate',tipoItem:'PRODUCTO_TERMINADO',idUnidadBase:units.get('u')!,
+    stockMinimo:5,precioVenta:1000,producto:{create:{sabor:'Chocolate',presentacion:'Unidad',pesoUnitario:0.1}}
+  }})
+  const demoFormula=await tx.receta.upsert({where:{idProducto_version:{idProducto:chocolate.idItem,version:1}},update:{},create:{
+    idProducto:chocolate.idItem,version:1,rendimientoEsperado:100,idUnidadRendimiento:units.get('u')!,fechaVigenciaDesde:stockDate,
+    detalles:{create:{idMateriaPrima:material.idItem,cantidadRequerida:10,idUnidadMedida:units.get('kg')!}}
+  }})
+  if(!await tx.produccion.findUnique({where:{codigoLote:'LOT-DEMO-094'}})){
+    const batch=await tx.produccion.create({data:{codigoLote:'LOT-DEMO-094',idProducto:chocolate.idItem,idReceta:demoFormula.idReceta,
+      cantidadObjetivo:100,cantidadObtenida:0,fechaProduccion:stockDate,idUsuarioResponsable:adminId,estado:'BORRADOR'}})
+    await validateBatch(tx,batch.idProduccion)
+    await startBatch(tx,batch.idProduccion)
+    await finishBatch(tx,adminId,batch.idProduccion,{obtainedUnits:94,productWaste:{quantity:6,reason:'Rotura'}})
+    await writeAudit(tx,{actorId:adminId,module:'PRODUCCION',action:'CARGA_DEMO',entity:'Produccion',entityId:batch.idProduccion,ip:actor.ip,detail:batch.codigoLote})
+  }
+  await tx.itemInventariable.upsert({where:{codigo:'PT-AGOTADO'},update:{},create:{
+    codigo:'PT-AGOTADO',nombre:'Churrinho de limón',tipoItem:'PRODUCTO_TERMINADO',idUnidadBase:units.get('u')!,
+    stockMinimo:5,producto:{create:{sabor:'Limón',presentacion:'Unidad',pesoUnitario:0.1}}
+  }})
   const demoBatchCode = 'LOT-DEMO-001'
   const firstProduct = items.get(10)!
   const demoRecipe = await tx.receta.findFirst({ where: { idProducto: firstProduct, activa: true } })
@@ -95,7 +126,9 @@ export async function seedInitialData(tx: Prisma.TransactionClient, demo: boolea
   const samples = [
     { type: 'COMPRA', party: 'Molinos Ríos', condition: 'CONTADO', reference: 'DEMO-COMPRA',
       lines: [{ itemId: Number(items.get(1)), quantity: 5, price: 1850, extras: 750 }] },
-    { type: 'VENTA', party: 'Comercio de muestra', condition: 'CREDITO', paid: 18000, reference: 'DEMO-VENTA',
+    { type:'VENTA', customerId:customer.id, condition:'CONTADO',reference:'DEMO-DISTRIBUCION',
+      lines:[60,20,10,6,4].map((value,i)=>({itemId:Number(items.get(10+i)),quantity:1,total:value*1000})) },
+    { type: 'VENTA', customerId:customer.id, condition: 'CREDITO', paid: 18000, reference: 'DEMO-VENTA',
       lines: [{ itemId: Number(items.get(10)), quantity: 3, price: 8500, extras: 0 }],
       discount: { type: 'PORCENTAJE', value: 5 }, shipping: { charged: 1500, cost: 1000 } },
     { type: 'EGRESO', categoryId: incidentals.id, amount: 3500, concept: 'Servicio de mantenimiento', frequency: 'MENSUAL', reference: 'DEMO-EGRESO' },
