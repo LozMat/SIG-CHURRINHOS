@@ -18,6 +18,8 @@ it.skipIf(!securityTestDatabaseUrl).each([
       const admin = await tx.usuario.findUniqueOrThrow({ where: { nombreUsuario: 'admin' }, include: userRelations })
       const auditor = await tx.rol.findUniqueOrThrow({ where: { nombre: 'Auditor' } })
       const permission = await tx.permiso.findUniqueOrThrow({ where: { codigo: 'PRD_LOTES_VER' } })
+      // Reconstruir la composición anterior a la incorporación de Clientes.
+      await tx.rolPermiso.deleteMany({ where: { idRol: auditor.idRol, permiso: { modulo: 'CLIENTES' } } })
       const assignment = { idRol: auditor.idRol, idPermiso: permission.idPermiso }
       const key = { idRol_idPermiso: assignment }
       await tx.rolPermiso.delete({ where: key })

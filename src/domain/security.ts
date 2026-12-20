@@ -1,6 +1,19 @@
 import { DomainError } from './errors'
 
 export type PermissionCode =
+  | 'CLI_VER'
+  | 'CLI_CREAR'
+  | 'CLI_EDITAR'
+  | 'CLI_INACTIVAR'
+  | 'CLI_APROBAR'
+  | 'VAR_VER'
+  | 'VAR_EDITAR'
+  | 'VAR_IMPORTAR'
+  | 'VAR_EXPORTAR'
+  | 'VAR_RESTAURAR'
+  | 'PRD_APROBAR'
+  | 'PRD_CONSUMOS'
+  | 'CON_CORREGIR'
   | 'SEG_USUARIOS_VER'
   | 'SEG_USUARIOS_GESTIONAR'
   | 'SEG_ROLES_GESTIONAR'
@@ -21,7 +34,7 @@ export type PermissionCode =
   | 'CON_BALANCES_GENERAR'
   | 'CON_BALANCES_VER'
 
-export type SecurityModule = 'SEGURIDAD' | 'STOCK' | 'PRODUCCION' | 'CONTABILIDAD'
+export type SecurityModule = 'CLIENTES' | 'VARIABLES' | 'SEGURIDAD' | 'STOCK' | 'PRODUCCION' | 'CONTABILIDAD'
 export type UserStatus = 'ACTIVO' | 'INACTIVO' | 'BLOQUEADO'
 export type AuditResult = 'OK' | 'RECHAZADO' | 'ERROR'
 

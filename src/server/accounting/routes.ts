@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { DomainError } from '../../domain/errors'
 import type { PermissionCode } from '../../domain/security'
 import { csvRow } from '../csv'
+import { readPolicy } from '../policy'
 import { today } from '../http'
 import { transact } from '../prisma'
 import { writeAudit } from '../security/audit'
@@ -39,6 +40,7 @@ export function createAccountingRouter(db: PrismaClient, security: PrismaSecurit
 
   router.get('/catalog', async (req, res) => {
     const actor = await security.requireActor(req, ...access)
+    const {policy}=await readPolicy(db)
     const canPurchase = hasPermission(actor, 'CON_COMPRAS_REGISTRAR')
     const canSell = hasPermission(actor, 'CON_VENTAS_REGISTRAR')
     const kinds = [...(canPurchase ? ['MATERIA_PRIMA' as const] : []), ...(canSell ? ['PRODUCTO_TERMINADO' as const] : [])]
@@ -48,7 +50,7 @@ export function createAccountingRouter(db: PrismaClient, security: PrismaSecurit
     ])
     res.json({ categories: categories.map(({ id, nombre, tipo }) => ({ id, name: nombre, type: tipo })),
       items: items.map((item) => ({ id: Number(item.idItem), name: item.nombre, code: item.codigo, kind: item.tipoItem, unit: item.unidadBase.codigo,
-        currentStock: Number(item.existencia?.stockActual ?? 0), referenceCost: Number(item.costoReferencia) })), discountLimit: discountLimit(actor) })
+        currentStock: Number(item.existencia?.stockActual ?? 0), referenceCost: Number(item.costoReferencia) })), discountLimit: discountLimit(actor,policy), anonymous:policy.anonymous, negative:policy.negative })
   })
 
   router.get('/operations', async (req, res) => {

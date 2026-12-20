@@ -17,7 +17,7 @@ interface UserAccessEditorProps {
   onCancel: () => void
 }
 
-const moduleLabels = { SEGURIDAD: 'Seguridad', STOCK: 'Stock', PRODUCCION: 'Producción', CONTABILIDAD: 'Contabilidad' }
+const moduleLabels = { CLIENTES: 'Clientes', VARIABLES: 'Variables internas', SEGURIDAD: 'Seguridad', STOCK: 'Stock', PRODUCCION: 'Producción', CONTABILIDAD: 'Contabilidad' }
 
 export default function UserAccessEditor({ user, roles, permissions, actorPermissions, onSave, onCancel }: UserAccessEditorProps) {
   const expectedRoleIds = user.roleAssignments.map(({ id }) => id)

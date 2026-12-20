@@ -2,6 +2,7 @@ import { once } from 'node:events'
 import type { AddressInfo } from 'node:net'
 import express from 'express'
 import { expect } from 'vitest'
+import { policyRouter } from '../policy'
 import { createAccountingRouter } from '../accounting/routes'
 import { createDashboardRouter } from '../dashboard/routes'
 import { apiError } from '../http'
@@ -23,6 +24,7 @@ export async function startSecurityIntegration(mailer: AccountMailer = async () 
   const app = express()
   const security = new PrismaSecurityService(db, mailer)
   app.use('/api', express.json(), createSecurityRouter(security, 'http://localhost'))
+  app.use('/api/policy', policyRouter(db, security))
   app.use('/api/stock', createStockRouter(db, security))
   app.use('/api/accounting', createAccountingRouter(db, security))
   app.use('/api/dashboard', createDashboardRouter(db, security))

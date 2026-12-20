@@ -91,7 +91,7 @@ export default function AccessLog({ suggestions, users, revision }: AccessLogPro
           </FilterSelect>
           <FilterSelect label="Módulo" name="module">
             <option value="">Todos</option>
-            {['SEGURIDAD', 'STOCK', 'PRODUCCION', 'CONTABILIDAD'].map((item) => <option key={item} value={item}>{item}</option>)}
+            {['CLIENTES', 'VARIABLES', 'SEGURIDAD', 'STOCK', 'PRODUCCION', 'CONTABILIDAD'].map((item) => <option key={item} value={item}>{item}</option>)}
           </FilterSelect>
           <AccountField label="Acción" name="action" list={`${filterId}-actions`} maxLength={100} />
           <datalist id={`${filterId}-actions`}>{unique(suggestions.map((item) => item.action)).map((item) => <option key={item} value={item}>{eventLabel(item)}</option>)}</datalist>

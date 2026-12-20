@@ -1,4 +1,5 @@
 import { Prisma } from '@prisma/client'
+import { readPolicy } from '../policy'
 import { DomainError } from '../../domain/errors'
 import { StockMovementFactory, type MovementDirection, type MovementKind, type MovementParams } from '../../domain/stock'
 
@@ -63,7 +64,7 @@ export async function postStock(tx: Tx, input: StockPosting) {
     relatedMovementId: input.relatedId === undefined ? null : Number(input.relatedId),
   })
   const next = movement.direction === 'ENTRADA' ? current.plus(quantity) : current.minus(quantity)
-  if (next.isNegative()) {
+  if (next.isNegative() && movement.direction === 'SALIDA' && !(await readPolicy(tx)).policy.negative) {
     throw new DomainError('STOCK_INSUFICIENTE', `Faltan ${next.abs()} ${item.unidadBase.codigo} de ${item.nombre} (disponible: ${current}).`)
   }
 
@@ -85,5 +86,5 @@ export async function postStock(tx: Tx, input: StockPosting) {
 export function stockStatus(current: number, minimum: number) {
   if (current <= 0) return 'SIN_STOCK' as const
   if (current < minimum) return 'BAJO_MINIMO' as const
-  return current <= minimum * 1.5 ? 'ALERTA' as const : 'NORMAL' as const
+  return current <= minimum ? 'ALERTA' as const : 'NORMAL' as const
 }

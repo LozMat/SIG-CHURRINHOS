@@ -3,6 +3,8 @@ import { z } from 'zod'
 import { CommercialTotal, Discount, EconomicLine, money } from '../../domain/accounting'
 import { DomainError } from '../../domain/errors'
 import type { PermissionCode } from '../../domain/security'
+import { defaults, type Policy } from '../../domain/policy'
+import { readPolicy } from '../policy'
 import { isoDate, today } from '../http'
 import type { Actor } from '../security/auth'
 import { getItem, postStock } from '../stock/repository'
@@ -26,8 +28,8 @@ type StoredOperation = Prisma.OperacionContableGetPayload<{ include: typeof oper
 const extraCategories = { COMPRA: 'COMPRA', VENTA: 'VENTA', ENVIO: 'ENVIO' } as const
 
 export const hasPermission = (actor: Actor, permission: PermissionCode) => actor.user.effectivePermissions.includes(permission)
-export const discountLimit = (actor: Actor) => hasPermission(actor, 'CON_DESCUENTOS_AUTORIZAR') ? 100
-  : hasPermission(actor, 'CON_MOVIMIENTOS_REGISTRAR') ? 15 : 5
+export const discountLimit = (actor: Actor, policy: Policy = defaults) => hasPermission(actor, 'CON_DESCUENTOS_AUTORIZAR') ? policy.authorized
+  : hasPermission(actor, 'CON_MOVIMIENTOS_REGISTRAR') ? policy.manager : policy.seller
 
 function ensureDate(value: string, notBefore?: Date) {
   if (value > today() || (notBefore && value < isoDate(notBefore))) {
@@ -117,7 +119,7 @@ async function trade(tx: Tx, actor: Actor, input: Extract<OperationInput, { type
   const shipping = input.type === 'VENTA' ? input.shipping : undefined
   const discount = input.type === 'VENTA' ? input.discount : undefined
   const pricing = new CommercialTotal(lines.map((entry) => entry.line), shipping?.charged,
-    discount ? Discount.create(discount.type, discount.value) : undefined, discountLimit(actor))
+    discount ? Discount.create(discount.type, discount.value) : undefined, discountLimit(actor,(await readPolicy(tx)).policy))
   if (pricing.subtotal.gte('10000000000000000') || pricing.total.gte('10000000000000000')) {
     throw new DomainError('IMPORTE_INVALIDO', 'El total supera el importe máximo admitido.')
   }

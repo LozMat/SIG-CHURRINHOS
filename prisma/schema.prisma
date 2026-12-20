@@ -20,6 +20,8 @@ enum TipoTokenUsuario {
 }
 
 enum ModuloPermiso {
+  CLIENTES
+  VARIABLES
   SEGURIDAD
   STOCK
   PRODUCCION
@@ -232,7 +234,8 @@ model ItemInventariable {
   idUnidadBase       Int                 @map("id_unidad_base")
   tipoItem           TipoItem            @map("tipo_item")
   stockMinimo        Decimal             @map("stock_minimo") @db.Decimal(18, 3)
-  costoReferencia    Decimal             @map("costo_referencia") @db.Decimal(18, 2)
+  precioVenta        Decimal?            @map("precio_venta") @db.Decimal(18, 2)
+  costoReferencia    Decimal?            @map("costo_referencia") @db.Decimal(18, 2)
   activo             Boolean             @default(true)
   unidadBase         UnidadMedida        @relation(fields: [idUnidadBase], references: [idUnidadMedida])
   materiaPrima       MateriaPrima?
@@ -345,26 +348,34 @@ model DetalleReceta {
 }
 
 model Produccion {
-  idProduccion         BigInt              @id @default(autoincrement()) @map("id_produccion")
-  codigoLote           String              @unique @map("codigo_lote") @db.VarChar(50)
-  idProducto           BigInt              @map("id_producto")
-  idReceta             BigInt              @map("id_receta")
-  idUsuarioResponsable BigInt              @map("id_usuario_responsable")
-  fechaProduccion      DateTime            @map("fecha_produccion")
-  cantidadObjetivo     Decimal             @map("cantidad_objetivo") @db.Decimal(18, 3)
-  cantidadObtenida     Decimal             @map("cantidad_obtenida") @db.Decimal(18, 3)
+  politica             Json?
+  aprobadoPor          BigInt?
+  estimacion           Decimal?             @db.Decimal(18, 3)
+  extraordinaria       Boolean              @default(false)
+  desvio               Boolean              @default(false)
+  costoBase            Decimal?             @db.Decimal(18, 2)
+  revision             Int                  @default(0)
+  revisiones           RevisionProduccion[]
+  idProduccion         BigInt               @id @default(autoincrement()) @map("id_produccion")
+  codigoLote           String               @unique @map("codigo_lote") @db.VarChar(50)
+  idProducto           BigInt               @map("id_producto")
+  idReceta             BigInt               @map("id_receta")
+  idUsuarioResponsable BigInt               @map("id_usuario_responsable")
+  fechaProduccion      DateTime             @map("fecha_produccion")
+  cantidadObjetivo     Decimal              @map("cantidad_objetivo") @db.Decimal(18, 3)
+  cantidadObtenida     Decimal              @map("cantidad_obtenida") @db.Decimal(18, 3)
   estado               EstadoProduccion
-  observaciones        String?             @db.VarChar(500)
-  fechaCreacion        DateTime            @default(now()) @map("fecha_creacion")
-  fechaFinalizacion    DateTime?           @map("fecha_finalizacion")
-  producto             Producto            @relation(fields: [idProducto], references: [idItem])
-  receta               Receta              @relation(fields: [idReceta], references: [idReceta])
-  responsable          Usuario             @relation(fields: [idUsuarioResponsable], references: [idUsuario])
+  observaciones        String?              @db.VarChar(500)
+  fechaCreacion        DateTime             @default(now()) @map("fecha_creacion")
+  fechaFinalizacion    DateTime?            @map("fecha_finalizacion")
+  producto             Producto             @relation(fields: [idProducto], references: [idItem])
+  receta               Receta               @relation(fields: [idReceta], references: [idReceta])
+  responsable          Usuario              @relation(fields: [idUsuarioResponsable], references: [idUsuario])
   movimientos          MovimientoStock[]
   consumos             ConsumoProduccion[]
-  mermaProducto        Decimal?            @db.Decimal(18, 3)
-  motivoMermaProducto  String?             @db.VarChar(300)
-  razonRechazo         String?             @db.VarChar(500)
+  mermaProducto        Decimal?             @db.Decimal(18, 3)
+  motivoMermaProducto  String?              @db.VarChar(300)
+  razonRechazo         String?              @db.VarChar(500)
 
   @@map("produccion")
 }
@@ -401,6 +412,11 @@ enum TipoDescuento {
 
 /// Cabecera común. Los detalles conservan sus precios y conceptos históricos.
 model OperacionContable {
+  clienteId          Int?
+  cliente            Cliente?              @relation(fields: [clienteId], references: [id], onDelete: Restrict)
+  solicitudes        Reasignacion[]
+  revision           Int                   @default(0)
+  correcciones       CorreccionVenta[]
   id                 BigInt                @id @default(autoincrement())
   tipo               TipoOperacionContable
   fecha              DateTime              @db.Date
@@ -428,6 +444,7 @@ model OperacionContable {
   descuento          DescuentoVenta?
   stock              MovimientoStock[]
 
+  @@index([clienteId, fecha])
   @@index([tipo, fecha])
   @@map("operacion_contable")
 }
@@ -551,4 +568,73 @@ model ConsumoProduccion {
 
   @@id([produccionId, itemId])
   @@map("consumo_produccion")
+}
+
+model PoliticaComercial {
+  id      Int  @id
+  version Int
+  datos   Json
+
+  @@map("politica_comercial")
+}
+
+model Cliente {
+  id            Int                 @id @default(autoincrement())
+  nombre        String              @db.VarChar(150)
+  telefono      String?
+  email         String?
+  documento     String?             @unique
+  domicilio     String?
+  observaciones String?
+  activo        Boolean             @default(true)
+  revendedor    Boolean             @default(false)
+  puntoVenta    Boolean             @default(false)
+  final         Boolean             @default(false)
+  alta          DateTime            @default(now())
+  operaciones   OperacionContable[]
+  solicitudes   Reasignacion[]
+
+  @@map("cliente")
+}
+
+model Reasignacion {
+  id          Int               @id @default(autoincrement())
+  operacionId BigInt
+  operacion   OperacionContable @relation(fields: [operacionId], references: [id])
+  anterior    Int?
+  clienteId   Int?
+  cliente     Cliente?          @relation(fields: [clienteId], references: [id], onDelete: Restrict)
+  solicitante BigInt
+  fecha       DateTime          @default(now())
+  aprobada    Boolean?
+  decididaPor BigInt?
+
+  @@map("reasignacion")
+}
+
+model CorreccionVenta {
+  operacionId BigInt
+  operacion   OperacionContable @relation(fields: [operacionId], references: [id])
+  revision    Int
+  actorId     BigInt
+  fecha       DateTime          @default(now())
+  motivo      String
+  antes       Json
+  despues     Json
+
+  @@id([operacionId, revision])
+  @@map("correccion_venta")
+}
+
+model RevisionProduccion {
+  loteId   BigInt
+  lote     Produccion @relation(fields: [loteId], references: [idProduccion])
+  revision Int
+  actorId  BigInt
+  fecha    DateTime   @default(now())
+  motivo   String
+  antes    Json
+
+  @@id([loteId, revision])
+  @@map("revision_produccion")
 }

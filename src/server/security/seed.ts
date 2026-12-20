@@ -45,6 +45,30 @@ export async function seedSecurity(tx: Prisma.TransactionClient, options: SeedOp
   }
   auditor.add(productionRead).add(permissions.get('CON_MOVIMIENTOS_VER')!).add(permissions.get('CON_BALANCES_VER')!)
 
+  const additional: Permission[] = [
+    new Permission(130, 'CLI_VER', 'Consultar clientes y solicitar reasignaciones', 'CLIENTES', 'Consultar clientes y solicitar reasignaciones'),
+    new Permission(131, 'CLI_CREAR', 'Crear clientes', 'CLIENTES', 'Crear clientes'),
+    new Permission(132, 'CLI_EDITAR', 'Editar clientes', 'CLIENTES', 'Editar clientes'),
+    new Permission(133, 'CLI_INACTIVAR', 'Inactivar clientes', 'CLIENTES', 'Inactivar clientes'),
+    new Permission(134, 'CLI_APROBAR', 'Decidir reasignaciones como Auditor o Administrador', 'CLIENTES', 'Decidir reasignaciones como Auditor o Administrador'),
+    new Permission(135, 'VAR_VER', 'Consultar variables', 'VARIABLES', 'Consultar variables'),
+    new Permission(136, 'VAR_EDITAR', 'Modificar parámetros', 'VARIABLES', 'Modificar parámetros'),
+    new Permission(137, 'VAR_IMPORTAR', 'Importar parámetros', 'VARIABLES', 'Importar parámetros'),
+    new Permission(138, 'VAR_EXPORTAR', 'Exportar parámetros', 'VARIABLES', 'Exportar parámetros'),
+    new Permission(139, 'VAR_RESTAURAR', 'Restaurar parámetros', 'VARIABLES', 'Restaurar parámetros'),
+    new Permission(140, 'PRD_APROBAR', 'Aprobar inicio de producción', 'PRODUCCION', 'Aprobar inicio de producción'),
+    new Permission(141, 'PRD_CONSUMOS', 'Ajustar consumos reales', 'PRODUCCION', 'Ajustar consumos reales'),
+    new Permission(142, 'CON_CORREGIR', 'Corregir ventas finalizadas', 'CONTABILIDAD', 'Corregir ventas finalizadas'),
+  ]
+  for (const permission of additional) {
+    permissions.set(permission.code, permission)
+    administrator.add(permission)
+  }
+  sales.add(permissions.get('CLI_VER')!).add(permissions.get('CLI_CREAR')!)
+  accountingRole.add(permissions.get('CLI_VER')!)
+  auditor.add(permissions.get('CLI_VER')!).add(permissions.get('CLI_APROBAR')!)
+  roles.get('Responsable de Producción')!.add(permissions.get('PRD_CONSUMOS')!)
+
   const adminAccount = options.demo ? { name: 'Administración SIG', email: 'admin@sig.local', username: 'admin' } : identitySchema.parse({
     name: options.adminName ?? 'Administración SIG', email: options.adminEmail, username: options.adminUsername ?? 'admin',
   })

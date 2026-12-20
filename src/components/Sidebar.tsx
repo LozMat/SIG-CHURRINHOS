@@ -29,7 +29,7 @@ export default function Sidebar({ active, modules, currentUser, onNavigate }: Si
         <div className="mt-1 text-xs font-semibold uppercase tracking-[0.18em] text-cyan-700">Churrinhos</div>
       </div>
 
-      <nav className="flex-1 space-y-1 px-3 py-4">
+      <nav className="flex-1 overflow-y-auto space-y-1 px-3 py-4">
         {primaryModules.map((module) => (
           <NavButton active={active === module.id} key={module.id} module={module} onNavigate={onNavigate} />
         ))}
