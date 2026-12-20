@@ -9,6 +9,7 @@ import { FormNotice } from '../seguridad/AccountFields'
 import { useActionFeedback } from '../seguridad/useActionFeedback'
 import Badge from '../ui/Badge'
 import { EmptyRow, Field, LedgerTable, PaymentSelect, Select, card, cell, inputClass, operationLabels, primary, secondary, textLink } from './AccountingControls'
+import SaleCorrection from './SaleCorrection'
 import OperationForm from './OperationForm'
 
 interface OperationsPanelProps {
@@ -24,6 +25,7 @@ interface OperationsPanelProps {
 }
 
 export default function OperationsPanel({ operations, catalog, writableTypes, selectedOperation, createType, onSelectOperation, onCreateType, onChange, onShowMovements }: OperationsPanelProps) {
+  const [operationId,setOperationId]=useState('')
   const [type, setType] = useState('')
   const [startDate, setStartDate] = useState('')
   const [endDate, setEndDate] = useState('')
@@ -31,7 +33,7 @@ export default function OperationsPanel({ operations, catalog, writableTypes, se
   const today = currentAccountingDate()
   const selected = operations.find(({ id }) => id === selectedOperation)
   const visible = operations.filter((operation) => (
-    (!type || operation.type === type) && (!startDate || operation.date.slice(0, 10) >= startDate) && (!endDate || operation.date.slice(0, 10) <= endDate)
+    (!operationId||operation.id===Number(operationId)) && (!type || operation.type === type) && (!startDate || operation.date.slice(0, 10) >= startDate) && (!endDate || operation.date.slice(0, 10) <= endDate)
   ))
 
   async function saveOperation(data: OperationInput) {
@@ -66,6 +68,7 @@ export default function OperationsPanel({ operations, catalog, writableTypes, se
       <section className="space-y-3" aria-labelledby="operation-history">
         <h2 id="operation-history" className="text-lg font-bold text-slate-950">Historial de operaciones</h2>
         <div className={`${card} grid gap-3 sm:grid-cols-3`}>
+          <Field label="N.º de operación" type="number" min="1" value={operationId} onChange={e=>setOperationId(e.target.value)} />
           <Select label="Operación" value={type} onChange={(event) => setType(event.target.value)}><option value="">Todas</option>{Object.entries(operationLabels).map(([value, name]) => <option key={value} value={value}>{name}</option>)}</Select>
           <Field label="Desde" type="date" value={startDate} max={endDate || undefined} onChange={(event) => setStartDate(event.target.value)} />
           <Field label="Hasta" type="date" value={endDate} min={startDate || undefined} onChange={(event) => setEndDate(event.target.value)} />
@@ -175,6 +178,8 @@ function OperationDetails({ operation, catalog, canWrite, onClose, onChange, onR
           </LedgerTable>
         )}
       </PdfReport>
+      {catalog?.canCorrect && operation.type==='VENTA' && !operation.cancelledAt &&
+        <SaleCorrection key={operation.revision} operation={operation} onChange={onChange}/>}
       {canWrite && !operation.cancelledAt && (
         <div className="flex flex-wrap gap-2">
           {operation.pending > 0 && <button type="button" className={action === 'payment' ? primary : secondary} disabled={busy} onClick={() => setAction('payment')}>{operation.type === 'VENTA' ? 'Registrar cobro' : 'Registrar pago'}</button>}

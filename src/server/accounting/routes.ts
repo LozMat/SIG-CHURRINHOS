@@ -11,9 +11,9 @@ import { writeAudit } from '../security/audit'
 import type { Actor, PrismaSecurityService } from '../security/auth'
 import { itemInclude } from '../stock/repository'
 import { id } from '../stock/validation'
-import { discountLimit, hasPermission, operationInclude, operationPermissions, operationRow, recordOperation, recordPayment, renewExpense, reverseOperation } from './operations'
+import { correctSale, discountLimit, hasPermission, operationInclude, operationPermissions, operationRow, recordOperation, recordPayment, renewExpense, reverseOperation } from './operations'
 import { accountingSummary, dateFilter, detailBalance, generateBalance, generalBalance, listBalances, queryMovements } from './reports'
-import { date, equityInput, movementFilters, operationFilters, operationInput, paymentInput, paymentMethod, period, periodFilters, reversalInput } from './validation'
+import { correctionInput, date, equityInput, movementFilters, operationFilters, operationInput, paymentInput, paymentMethod, period, periodFilters, reversalInput } from './validation'
 
 const changePermissions = Object.values(operationPermissions)
 const access: PermissionCode[] = ['CON_MOVIMIENTOS_VER', 'CON_BALANCES_VER', 'CON_BALANCES_GENERAR', ...changePermissions]
@@ -72,6 +72,16 @@ export function createAccountingRouter(db: PrismaClient, security: PrismaSecurit
     res.status(201).json(await change(actor, `REGISTRAR_${input.type}`, 'OperacionContable', async (tx) => {
       const row = await recordOperation(tx, actor, input)
       return { id: row.id, data: operationRow(row), detail: row.tipo !== input.type ? `Cobro vinculado a ${row.concepto}` : row.concepto }
+    }))
+  })
+
+  router.post('/operations/:id/correct', async (req, res) => {
+    const actor = await security.requireActor(req, 'CON_CORREGIR')
+    const operationId = id(req.params.id)
+    res.json(await change(actor, 'CORREGIR_VENTA', 'OperacionContable', async tx => {
+      const input=correctionInput.parse(req.body)
+      const row=await correctSale(tx,actor,operationId,input)
+      return {id:operationId,data:operationRow(row),detail:'v'+row.revision+' · '+input.reason}
     }))
   })
 

@@ -33,3 +33,10 @@ export const movementFilters = z.object({
 export const periodFilters = z.object({ from: period.optional(), to: period.optional() })
 export const equityInput = z.object({ amount: z.number().finite().min(-1e9).max(1e9)
   .refine((value) => Math.abs(value * 100 - Math.round(value * 100)) < 0.001, 'Usá hasta dos decimales.') })
+
+export const correctionInput = z.strictObject({
+  revision: z.number().int().nonnegative(),
+  reason: requiredText(300),
+  paymentMethod,
+  lines: z.array(z.strictObject({ quantity, total: money })).min(1).max(100),
+})

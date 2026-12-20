@@ -13,7 +13,7 @@ it.skipIf(!securityTestDatabaseUrl)('separa el envío cobrado, programa la recur
       return response.json()
     }
     const products = await request('/accounting/catalog', 200)
-    const itemId = products.items.find((item: { kind: string; currentStock: number }) => item.kind === 'PRODUCTO_TERMINADO' && item.currentStock >= 0.001).id
+    const itemId = products.items.find((item: { kind: string; unit:string; currentStock: number }) => item.kind === 'PRODUCTO_TERMINADO' && item.unit==='kg' && item.currentStock >= 0.001).id
     const expenseCategory = products.categories.find((category: { type: string; name: string }) => category.type === 'EGRESO' && category.name === 'Servicios').id
     const sale = await request('/accounting/operations', 201, {
       type: 'VENTA', condition: 'CREDITO', reference, date: '2018-01-01', paymentMethod: 'EFECTIVO', paid: 5,
