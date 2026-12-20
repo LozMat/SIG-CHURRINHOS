@@ -15,7 +15,7 @@ const Sections = lazy(() => import('./dashboard/DashboardSections'))
 
 type Preset = RangePreset | 'custom'
 const presets: { id: Preset; label: string }[] = [
-  { id: 'current', label: 'Mes actual' }, { id: 'previous', label: 'Mes anterior' },
+  { id:'today',label:'Hoy' }, { id:'week',label:'Esta semana' }, { id: 'current', label: 'Este mes' }, { id: 'previous', label: 'Mes anterior' },
   { id: 'complete', label: 'Últimos tres meses completos' }, { id: 'year', label: 'Año actual' }, { id: 'custom', label: 'Rango personalizado' },
 ]
 const field = 'rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-950'
@@ -27,8 +27,8 @@ interface DashboardProps {
 }
 
 export default function Dashboard({ area = 'general', revision = 0, onNavigate }: DashboardProps) {
-  const [preset, setPreset] = useState<Preset>('complete')
-  const [range, setRange] = useState(() => presetDateRange('complete'))
+  const [preset, setPreset] = useState<Preset>('current')
+  const [range, setRange] = useState(() => presetDateRange('current'))
   const [draft, setDraft] = useState(range)
   const [attempt, setAttempt] = useState(0)
 

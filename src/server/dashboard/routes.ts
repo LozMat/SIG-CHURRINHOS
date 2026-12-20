@@ -3,6 +3,8 @@ import Decimal from 'decimal.js'
 import { Router } from 'express'
 import { z } from 'zod'
 import { EconomicBalance, money } from '../../domain/accounting'
+import {participation,coverage} from '../../domain/participation'
+import {readPolicy} from '../policy'
 import { dashboardAccess } from '../../domain/dashboard'
 import { operatingDate, operatingDateRange, rangeMonths, type DateRange } from '../../domain/operatingCalendar'
 import { dateFilter } from '../accounting/reports'
@@ -32,17 +34,19 @@ function incrementCount(totals: Map<string, number>, name: string) {
 }
 
 async function stockDashboard(tx: Tx, range: DateRange, access: Access) {
+  const {policy}=await readPolicy(tx)
   const items = access.inventory ? await tx.itemInventariable.findMany({
     where: { activo: true }, orderBy: [{ nombre: 'asc' }, { codigo: 'asc' }],
-    select: { codigo: true, nombre: true, stockMinimo: true, unidadBase: { select: { codigo: true } }, existencia: { select: { stockActual: true } } },
+    select: { tipoItem:true,codigo: true, nombre: true, stockMinimo: true, unidadBase: { select: { codigo: true } }, existencia: { select: { stockActual: true } } },
   }) : null
   const movements = access.stockMovements ? await tx.movimientoStock.groupBy({ by: ['tipoMovimiento'], _count: true,
     where: { fechaHora: operatingDateRange(range) } }) : null
   return {
+    limit:policy.limit,
     items: items?.map((item) => {
       const current = Number(item.existencia?.stockActual ?? 0)
       const minimum = Number(item.stockMinimo)
-      return { code: item.codigo, name: item.nombre, unit: item.unidadBase.codigo, current, minimum, status: stockStatus(current, minimum) }
+      return { kind:item.tipoItem,coverage:coverage(current,minimum),code: item.codigo, name: item.nombre, unit: item.unidadBase.codigo, current, minimum, status: stockStatus(current, minimum) }
     }) ?? null,
     movementKinds: movements?.map((row) => ({ name: row.tipoMovimiento, value: row._count }))
       .sort((a, b) => b.value - a.value || a.name.localeCompare(b.name)) ?? null,
@@ -102,6 +106,8 @@ async function accountingDashboard(tx: Tx, range: DateRange, access: Access) {
   const earlier = await tx.movimientoEconomico.groupBy({ by: ['tipo'], where: { fecha: { lt: new Date(range.from) } }, _sum: { importe: true } })
   const trades = access.trade ? await tx.operacionContable.findMany({ where: { tipo: { in: ['COMPRA', 'VENTA'] }, fecha, anuladaEn: null },
     select: { fecha: true, tipo: true, total: true, anuladaEn: true,
+      subtotal:true, descuento:{select:{importe:true}},
+      detalles:{orderBy:{id:'asc'},select:{cantidad:true,subtotal:true,item:{select:{nombre:true,codigo:true,unidadBase:{select:{codigo:true}}}}}},
       movimientos: { select: { importe: true, categoria: true } } },
   }) : null
   const months = rangeMonths(range)
@@ -131,7 +137,28 @@ async function accountingDashboard(tx: Tx, range: DateRange, access: Access) {
   const monthlyTrade = new Map(months.map((month) => [month, { purchases: money(), sales: money() }]))
   const purchases = { count: 0, total: money(), pending: money() }
   const sales = { count: 0, total: money(), pending: money() }
+  const revenue=new Map<string,Decimal>()
+  const units=new Map<string,Map<string,Decimal>>()
+  const {policy}=await readPolicy(tx)
   for (const row of trades ?? []) {
+    if(row.tipo==='VENTA'){
+      const gross=money(row.subtotal.toString())
+      const net=gross.minus(row.descuento?.importe.toString()??0)
+      let cumulative=money(),allocated=money()
+      for(const line of row.detalles){
+        if(!line.item)continue
+        const name=line.item.nombre+' · '+line.item.codigo
+        const unit=line.item.unidadBase.codigo
+        const amounts=units.get(unit)??new Map<string,Decimal>()
+        incrementAmount(amounts,name,line.cantidad.toString())
+        units.set(unit,amounts)
+        // Asignar la diferencia entre acumulados para conservar el centavo residual.
+        cumulative=cumulative.plus(line.subtotal.toString())
+        const next=gross.isZero()?money():money(cumulative.times(net).div(gross))
+        incrementAmount(revenue,name,next.minus(allocated).toString())
+        allocated=next
+      }
+    }
     const purchase = row.tipo === 'COMPRA'
     const summary = purchase ? purchases : sales
     const value = row.total.toFixed(2)
@@ -143,6 +170,8 @@ async function accountingDashboard(tx: Tx, range: DateRange, access: Access) {
     month[type] = month[type].plus(value)
   }
   const trade = trades && {
+    distribution:[{unit:'ARS',...participation(revenue,policy.limit,policy.share)},
+      ...[...units].sort(([a],[b])=>a.localeCompare(b)).map(([unit,amounts])=>({unit,...participation(amounts,policy.limit,policy.share)}))],
     purchases: { count: purchases.count, total: purchases.total.toNumber(), pending: purchases.pending.toNumber() },
     sales: { count: sales.count, total: sales.total.toNumber(), pending: sales.pending.toNumber() },
     monthly: [...monthlyTrade].map(([month, total]) => ({ month, purchases: total.purchases.toNumber(), sales: total.sales.toNumber() })),

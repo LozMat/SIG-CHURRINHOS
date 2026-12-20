@@ -5,10 +5,12 @@ export function operatingDate(date = new Date()) {
 }
 
 export type DateRange = { from: string; to: string }
-export type RangePreset = 'current' | 'previous' | 'complete' | 'year'
+export type RangePreset = 'today' | 'week' | 'current' | 'previous' | 'complete' | 'year'
 
 export function presetDateRange(preset: RangePreset, reference = operatingDate()): DateRange {
   const month = `${reference.slice(0, 7)}-01`
+  if (preset === 'today') return {from:reference,to:reference}
+  if (preset === 'week') return {from:shiftDays(reference,-((new Date(reference).getUTCDay()+6)%7)),to:reference}
   if (preset === 'current') return { from: month, to: reference }
   if (preset === 'year') return { from: `${reference.slice(0, 4)}-01-01`, to: reference }
   return { from: shiftMonths(month, preset === 'previous' ? -1 : -3), to: shiftDays(month, -1) }

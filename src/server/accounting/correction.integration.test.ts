@@ -40,6 +40,12 @@ it.skipIf(!securityTestDatabaseUrl)(
         date,
         lines: [{ quantity: 5, total: 50, itemId }],
       })
+      const effective = async () => {
+        const response=await request('/dashboard?area=accounting&from='+date+'&to='+date,{cookie:admin})
+        const trade=(await response.json()).accounting.trade
+        return trade.distribution[0].total as number
+      }
+      const before=await effective()
       const path = '/accounting/operations/' + sale.id
       const body = { revision: 0, reason: code, paymentMethod: 'EFECTIVO', lines: [{ quantity: 3, total: 30 }] }
       const correct = (data: unknown = body, cookie = admin) => request(path + '/correct', { cookie, body: data })
@@ -70,7 +76,9 @@ it.skipIf(!securityTestDatabaseUrl)(
       expect((await Promise.all([correct(), correct()])).map((r) => r.status).sort()).toEqual([200, 409])
       expect((await correct()).status).toBe(409)
       expect(await state()).toEqual({ stock: 7, total: 30, cash: 30, count: 2, versions: 1 })
+      expect(await effective()).toBeCloseTo(before-20,2)
       await post(path + '/cancel', { date, reason: code, returnStock: true })
+      expect(await effective()).toBeCloseTo(before-50,2)
       expect(await state()).toEqual({ stock: 10, total: 30, cash: 0, count: 4, versions: 1 })
     } finally {
       await finish()

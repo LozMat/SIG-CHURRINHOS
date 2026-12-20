@@ -1,8 +1,8 @@
 import { useEffect, useRef, type ReactNode } from 'react'
-import { ArcElement, BarController, BarElement, CategoryScale, Chart, DoughnutController, LinearScale, Tooltip, type ChartConfiguration } from 'chart.js'
+import { LineController,LineElement,PointElement, ArcElement, BarController, BarElement, CategoryScale, Chart, DoughnutController, LinearScale, Tooltip, type ChartConfiguration } from 'chart.js'
 import { numberFormatter } from '../../lib/format'
 
-Chart.register(ArcElement, BarController, BarElement, CategoryScale, DoughnutController, LinearScale, Tooltip)
+Chart.register(LineController,LineElement,PointElement,ArcElement, BarController, BarElement, CategoryScale, DoughnutController, LinearScale, Tooltip)
 
 export const tones = { cyan: '#0e7490', aqua: '#0891b2', emerald: '#059669', amber: '#d97706', purple: '#7c3aed', rose: '#be123c', slate: '#64748b' }
 const palette = [tones.cyan, tones.emerald, tones.amber, tones.purple, tones.rose, tones.slate, '#0f766e']
@@ -27,18 +27,18 @@ export function Empty({ children = 'No hay datos para esta selección.' }: { chi
   return <p className="rounded-md bg-slate-50 px-3 py-4 text-sm text-slate-600">{children}</p>
 }
 
-function Canvas({ config, title, height }: { config: ChartConfiguration<'bar'> | ChartConfiguration<'doughnut'>; title: string; height: number }) {
+function Canvas({ config, title, height }: { config: ChartConfiguration<'line'> | ChartConfiguration<'bar'> | ChartConfiguration<'doughnut'>; title: string; height: number }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
     if (!canvas.current) return
-    const chart = new Chart(canvas.current, config)
+    const chart = new Chart<'bar'|'line'|'doughnut'>(canvas.current, config)
     return () => chart.destroy()
   }, [config])
   return <div className="relative w-full" style={{ height }}><canvas aria-label={title} ref={canvas} role="img" /></div>
 }
 
-export function Bars({ title, caption, labels, series, format = defaultFormat, horizontal = false, empty = false, controls }:
-  { title: string; caption?: string; labels: string[]; series: Series[]; format?: Format; horizontal?: boolean; empty?: boolean; controls?: ReactNode }) {
+export function Bars({ title, caption, labels, series, format = defaultFormat, horizontal = false, empty = false, controls,line=false }:
+  { title: string; caption?: string; labels: string[]; series: Series[]; format?: Format; horizontal?: boolean; line?:boolean; empty?: boolean; controls?: ReactNode }) {
   const axis = horizontal ? 'x' : 'y'
   const categoryAxis = horizontal ? 'y' : 'x'
   const config: ChartConfiguration<'bar'> = {
@@ -62,14 +62,15 @@ export function Bars({ title, caption, labels, series, format = defaultFormat, h
       <ul aria-label="Series del gráfico" className="mb-3 flex flex-wrap gap-x-4 gap-y-2 text-xs font-semibold text-slate-600">
         {series.map((item) => <li className="flex items-center gap-2" key={item.name}><Swatch color={item.color} />{item.name}</li>)}
       </ul>
-      <Canvas config={config} title={title} height={horizontal ? Math.max(140, labels.length * (series.length > 1 ? 36 : 28) + 30) : 235} />
+      <Canvas config={line?{type:'line',data:{labels,datasets:series.map(s=>({label:s.name,data:s.values,borderColor:s.color,backgroundColor:s.color}))},
+        options:{responsive:true,maintainAspectRatio:false,plugins:{tooltip:{callbacks:{label:ctx=>ctx.dataset.label+' · '+format(ctx.parsed.y??0)}}}}}:config} title={title} height={horizontal ? Math.max(140, labels.length * (series.length > 1 ? 36 : 28) + 30) : 235} />
       <details className="mt-3 text-sm text-slate-700">
         <summary className="cursor-pointer font-semibold text-cyan-700">Ver valores</summary>
         <div className="mt-2 max-h-64 overflow-auto">
           <table className="w-full border-collapse text-left text-xs">
             <thead className="bg-slate-50"><tr><th className="p-2" scope="col">Grupo</th>
               {series.map((item) => <th className="p-2 text-right" key={item.name} scope="col">{item.name}</th>)}</tr></thead>
-            <tbody className="divide-y divide-slate-100">{labels.map((label, index) => <tr key={label}>
+            <tbody className="divide-y divide-slate-100">{labels.map((label, index) => <tr tabIndex={0} key={label}>
               <th className="p-2 font-medium" scope="row">{label}</th>{series.map((item) => <td className="whitespace-nowrap p-2 text-right tabular-nums" key={item.name}>{format(item.values[index])}</td>)}
             </tr>)}</tbody>
           </table>
@@ -79,24 +80,24 @@ export function Bars({ title, caption, labels, series, format = defaultFormat, h
   </Panel>
 }
 
-export function Doughnut({ title, caption, slices, format = defaultFormat }: { title: string; caption?: string; slices: Slice[]; format?: Format }) {
+export function Doughnut({ title, caption, slices, format = defaultFormat,pie=false }: { pie?:boolean;title: string; caption?: string; slices: Slice[]; format?: Format }) {
   const values = slices.filter(({ value }) => value > 0)
   const total = values.reduce((sum, row) => sum + row.value, 0)
-  const visible = values.length > 7 ? [
+  const visible = !pie&&values.length > 7 ? [
     ...values.slice(0, 6), { name: 'Resto de grupos', value: values.slice(6).reduce((sum, row) => sum + row.value, 0) },
   ] : values
   const colors = visible.map((row, index) => row.color ?? palette[index % palette.length])
   const config: ChartConfiguration<'doughnut'> = {
     type: 'doughnut',
     data: { labels: visible.map(({ name }) => name), datasets: [{ data: visible.map(({ value }) => value), backgroundColor: colors, borderWidth: 0 }] },
-    options: { responsive: true, maintainAspectRatio: false, animation: false, locale: 'es-AR', cutout: '68%',
+    options: { responsive: true, maintainAspectRatio: false, animation: false, locale: 'es-AR', cutout: pie?0:'68%',
       plugins: { tooltip: { callbacks: { label: ({ label, parsed }) => `${label}: ${format(parsed)} (${percent.format(parsed / total)})` } } } },
   }
   return <Panel title={title} caption={caption}>
     {visible.length === 0 ? <Empty /> : <div className="grid items-center gap-x-5 gap-y-3 sm:grid-cols-[minmax(96px,0.9fr)_minmax(0,1.2fr)]">
       <Canvas config={config} title={title} height={180} />
       <ul aria-label="Distribución y porcentajes" className="min-w-0 divide-y divide-slate-100 text-xs text-slate-700">
-        {visible.map((row, index) => <li className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 py-2" key={`${row.name}-${index}`}>
+        {visible.map((row, index) => <li tabIndex={0} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 py-2" key={`${row.name}-${index}`}>
           <Swatch color={colors[index]} /><span className="break-words" title={row.name}>{row.name}</span>
           <span className="text-right tabular-nums"><strong className="block whitespace-nowrap text-slate-900">{format(row.value)}</strong>{percent.format(row.value / total)}</span>
         </li>)}
