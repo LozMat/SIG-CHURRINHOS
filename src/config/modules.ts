@@ -1,6 +1,6 @@
 import type { PermissionCode } from '../domain/security'
 
-export type AppModule = 'variables' | 'dashboard' | 'seguridad' | 'stock' | 'produccion' | 'arquitectura' | 'contabilidad'
+export type AppModule = 'clientes' | 'variables' | 'dashboard' | 'seguridad' | 'stock' | 'produccion' | 'arquitectura' | 'contabilidad'
 export type ModuleStatus = 'pmv' | 'soporte' | 'planificado'
 
 export type ModuleDescriptor = {
@@ -43,6 +43,9 @@ export const moduleCatalog: ModuleDescriptor[] = [
     status: 'pmv',
     placement: 'principal',
     permissions: ['PRD_RECETAS_GESTIONAR', 'PRD_LOTES_GESTIONAR', 'PRD_LOTES_VER'],
+  },
+  {
+    id:'clientes', label:'Clientes', description:'Contactos e historial de ventas', status:'pmv', placement:'principal', permissions:['CLI_VER'],
   },
   {
     id:'variables', label:'Variables internas', description:'Reglas del negocio', status:'pmv', placement:'principal', permissions:['VAR_VER'],

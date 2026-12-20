@@ -46,11 +46,11 @@ export function createAccountingRouter(db: PrismaClient, security: PrismaSecurit
     const kinds = [...(canPurchase ? ['MATERIA_PRIMA' as const] : []), ...(canSell ? ['PRODUCTO_TERMINADO' as const] : [])]
     const [categories, items] = await Promise.all([
       db.categoriaMovimiento.findMany({ where: { activa: true }, orderBy: { nombre: 'asc' } }),
-      db.itemInventariable.findMany({ where: { tipoItem: { in: kinds }, activo: true }, include: itemInclude, orderBy: { nombre: 'asc' } }),
+      req.query.compact==='1'?[]:db.itemInventariable.findMany({ where: { tipoItem: { in: kinds }, activo: true }, include: itemInclude, orderBy: { nombre: 'asc' } }),
     ])
     res.json({ categories: categories.map(({ id, nombre, tipo }) => ({ id, name: nombre, type: tipo })),
       items: items.map((item) => ({ id: Number(item.idItem), name: item.nombre, code: item.codigo, kind: item.tipoItem, unit: item.unidadBase.codigo,
-        currentStock: Number(item.existencia?.stockActual ?? 0), referenceCost: Number(item.costoReferencia) })), discountLimit: discountLimit(actor,policy), anonymous:policy.anonymous, negative:policy.negative })
+        currentStock: Number(item.existencia?.stockActual ?? 0), salePrice:item.precioVenta?.toNumber()??null, referenceCost:item.costoReferencia?.toNumber()??null })), discountLimit: discountLimit(actor,policy), canCorrect:hasPermission(actor,'CON_CORREGIR'), canViewCustomers:hasPermission(actor,'CLI_VER'),canCreateCustomers:hasPermission(actor,'CLI_CREAR'),anonymous:policy.anonymous, negative:policy.negative })
   })
 
   router.get('/operations', async (req, res) => {
@@ -59,7 +59,7 @@ export function createAccountingRouter(db: PrismaClient, security: PrismaSecurit
     const visible = Object.entries(operationPermissions).filter(([, permission]) => hasPermission(actor, permission)).map(([type]) => type) as (keyof typeof operationPermissions)[]
     const full = hasPermission(actor, 'CON_MOVIMIENTOS_VER')
     res.json((await db.operacionContable.findMany({
-      where: { fecha: dateFilter(filters.from, filters.to), AND: [
+      where: { id:filters.operationId, fecha: dateFilter(filters.from, filters.to), AND: [
         { tipo: filters.type }, full ? {} : { actorId: actor.id, tipo: { in: visible } },
       ] },
       include: operationInclude, orderBy: [{ fecha: 'desc' }, { id: 'desc' }],

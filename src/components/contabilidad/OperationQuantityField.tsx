@@ -14,15 +14,16 @@ export function stepKilogramQuantity(value: string, direction: 1 | -1) {
   return Number.isSafeInteger(next) && next > 0 ? String(next / thousandthsPerKilogram) : value
 }
 
-export default function OperationQuantityField({ unit, value, onChange }: {
+export default function OperationQuantityField({ unit, value, fractional=true, onChange }: {
   unit?: string
+  fractional?:boolean
   value: string
   onChange: (value: string) => void
 }) {
   const id = useId()
   const label = unit ? `Cantidad (${unit})` : 'Cantidad'
   if (unit !== 'kg') {
-    return <Field label={label} type="number" min={minimum} step={minimum} required value={value}
+    return <Field label={label} type="number" min={fractional?minimum:1} step={fractional?minimum:1} required value={value}
       onChange={(event) => onChange(event.target.value)} />
   }
 

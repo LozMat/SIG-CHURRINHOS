@@ -7,13 +7,15 @@ export type PaymentMethod = 'EFECTIVO' | 'TRANSFERENCIA' | 'TARJETA' | 'OTRO'
 export type Frequency = 'SEMANAL' | 'MENSUAL' | 'ANUAL'
 export type Discount = { type: 'FIJO' | 'PORCENTAJE'; value: number }
 export type Shipping = { address?: string; charged: number; cost: number }
-export type OperationLine = { itemId?: number; concept?: string; quantity: number; price: number; extras?: number }
+export type OperationLine = { itemId?: number; concept?: string; quantity: number; price?: number; total?: number; extras?:  number }
 export type Category = { id: number; name: string; type: MovementType }
-export type AccountingItem = { id: number; name: string; code: string; kind: string; unit: string; currentStock: number; referenceCost: number }
+export type AccountingItem = { id: number; name: string; code: string; kind: string; unit: string; currentStock: number; referenceCost: number|null; salePrice:number|null }
 export type CategoryTotal = { name: string; type: MovementType; amount: number }
 export type AccountingTotals = { income: number; expenses: number; result: number }
-export type AccountingCatalog = { categories: Category[]; items: AccountingItem[]; discountLimit: number }
+export type AccountingCatalog = { canCorrect:boolean;canViewCustomers:boolean;canCreateCustomers:boolean;anonymous:boolean;negative:boolean; categories: Category[]; items: AccountingItem[]; discountLimit: number }
 export type Operation = {
+  revision:number
+  customerId:number|null
   id: number
   type: OperationType
   date: string
@@ -37,6 +39,7 @@ export type Operation = {
   nextDueAt: string | null
 }
 export type OperationInput = {
+  customerId?:number
   type: OperationType
   date: string
   party?: string
@@ -95,7 +98,7 @@ function request<T>(path: string, options: { filters?: Record<string, string | u
 }
 
 export const accountingApi = {
-  catalog: (signal?: AbortSignal) => request<AccountingCatalog>('/catalog', { signal }),
+  catalog: (signal?: AbortSignal) => request<AccountingCatalog>('/catalog?compact=1', { signal }),
   operations: (filters: AccountingPeriod & { type?: OperationType }, signal?: AbortSignal) => request<Operation[]>('/operations', { filters, signal }),
   create: (body: OperationInput) => request<Operation>('/operations', { body }),
   pay: (id: number, body: { date: string; amount: number; paymentMethod: PaymentMethod }) => request<void>(`/operations/${id}/payment`, { body }),

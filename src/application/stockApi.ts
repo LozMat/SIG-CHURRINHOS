@@ -2,7 +2,9 @@ import type { InventoryRow, MonthlyStockCategory, MonthlyStockRow, MonthlyStockS
 import type { ItemKind, MovementDirection, ProductionStateName } from '../domain/stock'
 import { api, sendJson } from '../lib/api'
 
-export type StockInventoryRow = Omit<InventoryRow, 'kind' | 'updatedAt'> & {
+export type StockInventoryRow = Omit<InventoryRow, 'kind' | 'updatedAt' | 'referenceCost'> & {
+  referenceCost: number | null
+  salePrice?: number | null
   kind: ItemKind
   updatedAt: Date | null
   description: string
@@ -51,7 +53,8 @@ export interface ItemForm {
   kind: ItemKind
   unit: string
   minimumStock: number
-  referenceCost: number
+  referenceCost: number | null
+  salePrice?: number | null
   description?: string
   habitualSupplier?: string
   perishable?: boolean

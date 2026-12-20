@@ -53,7 +53,7 @@ async function readStock(db: PrismaClient, actor: Actor) {
       const minimumStock = Number(item.stockMinimo)
       return {
         id: Number(item.idItem), code: item.codigo, name: item.nombre, kind: item.tipoItem, unit: item.unidadBase.codigo,
-        currentStock, minimumStock, referenceCost: Number(item.costoReferencia), active: item.activo,
+        currentStock, minimumStock, referenceCost: item.costoReferencia?.toNumber() ?? null, salePrice: item.precioVenta?.toNumber() ?? null, active: item.activo,
         status: stockStatus(currentStock, minimumStock), updatedAt: item.existencia?.fechaActualizacion ?? null,
         description: item.descripcion ?? '', habitualSupplier: item.materiaPrima?.proveedorHabitual ?? '',
         perishable: item.materiaPrima?.perecedero ?? false,
@@ -117,13 +117,13 @@ export function createStockRouter(db: PrismaClient, security: PrismaSecurityServ
     const input = newItem.parse(req.body)
     const unit = await tx.unidadMedida.findUnique({ where: { codigo: input.unit } })
     if (!unit?.activa) throw new DomainError('UNIDAD_INVALIDA', 'Seleccioná una unidad activa.')
-    if (input.kind === 'PRODUCTO_TERMINADO' && (unit.codigo !== 'kg' || !input.unitWeight || !input.flavor || !input.presentation)) {
-      throw new DomainError('PRODUCTO_INVALIDO', 'Completá sabor, presentación y peso unitario. Los productos se gestionan en kg.')
+    if (input.kind === 'PRODUCTO_TERMINADO' && (!['kg','u'].includes(unit.codigo) || !input.unitWeight || !input.flavor || !input.presentation)) {
+      throw new DomainError('PRODUCTO_INVALIDO', 'Completá sabor, presentación y peso unitario. Los productos se gestionan en kg o unidades.')
     }
     if (!unit.permiteDecimal && !Number.isInteger(input.minimumStock)) throw new DomainError('MINIMO_INVALIDO', 'El stock mínimo debe ser entero para esta unidad.')
     const row = await tx.itemInventariable.create({ data: {
       codigo: input.code, nombre: input.name, descripcion: input.description, tipoItem: input.kind, idUnidadBase: unit.idUnidadMedida,
-      stockMinimo: input.minimumStock, costoReferencia: input.referenceCost,
+      stockMinimo: input.minimumStock, costoReferencia: input.referenceCost, precioVenta: input.salePrice,
       existencia: { create: { stockActual: 0, stockMinimo: input.minimumStock } },
       materiaPrima: input.kind === 'MATERIA_PRIMA' ? { create: { proveedorHabitual: input.habitualSupplier, perecedero: input.perishable } } : undefined,
       producto: input.kind === 'PRODUCTO_TERMINADO' ? { create: { sabor: input.flavor!, presentacion: input.presentation!, pesoUnitario: input.unitWeight! } } : undefined,
@@ -142,7 +142,7 @@ export function createStockRouter(db: PrismaClient, security: PrismaSecurityServ
       throw new DomainError('PRODUCTO_INVALIDO', 'Sabor y presentación son obligatorios.')
     }
     const row = await tx.itemInventariable.update({ where: { idItem: itemId }, data: {
-      nombre: input.name, descripcion: input.description, stockMinimo: input.minimumStock, costoReferencia: input.referenceCost, activo: input.active,
+      nombre: input.name, descripcion: input.description, stockMinimo: input.minimumStock, costoReferencia: input.referenceCost, precioVenta: input.salePrice, activo: input.active,
       existencia: input.minimumStock === undefined ? undefined : { upsert: { create: { stockActual: 0, stockMinimo: input.minimumStock }, update: { stockMinimo: input.minimumStock } } },
       materiaPrima: previous.materiaPrima ? { update: { proveedorHabitual: input.habitualSupplier, perecedero: input.perishable } } : undefined,
       producto: previous.producto ? { update: { sabor: input.flavor, presentacion: input.presentation, pesoUnitario: input.unitWeight } } : undefined,

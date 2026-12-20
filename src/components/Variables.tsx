@@ -20,7 +20,7 @@ import {
 type State = {
   revision: number
   policy: Policy
-  recipes: { id: number name: string }[]
+  recipes: { id: number; name: string }[]
 }
 const entities = {
   products: "Productos",
@@ -259,7 +259,7 @@ export default function Variables({ user }: { user: User }) {
         </section>
         <section className={card}>
           <h2 className="font-bold">Columnas de búsqueda</h2>
-          {(Object.keys(entities) as keyof typeof entities[]).map((k) => (
+          {(Object.keys(entities) as (keyof typeof entities)[]).map((k) => (
             <div className="mt-3 text-sm" key={k}>
               <strong>{entities[k]}</strong>
               <div className="flex gap-3 flex-wrap">

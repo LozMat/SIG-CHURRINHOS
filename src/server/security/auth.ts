@@ -14,7 +14,7 @@ const invalidCredentials = () => new HttpError(401, 'Usuario o contraseña invá
 const invalidToken = (type: TipoTokenUsuario) => new HttpError(400, type === 'INVITAR_USUARIO'
   ? 'La invitación venció o ya fue utilizada. Si todavía no tenés acceso, pedile al administrador que la reenvíe.'
   : 'El enlace venció o ya fue utilizado. Solicitá un enlace nuevo.', 'TOKEN_INVALIDO')
-const permissionModules: Record<string, string> = { SEG: 'SEGURIDAD', CON: 'CONTABILIDAD', PRD: 'PRODUCCION', STK: 'STOCK' }
+const permissionModules: Record<string, string> = { CLI: 'CLIENTES', VAR: 'VARIABLES', SEG: 'SEGURIDAD', CON: 'CONTABILIDAD', PRD: 'PRODUCCION', STK: 'STOCK' }
 type Identity = { name: string; email: string; username: string }
 type PasswordInput = { password: string; passwordConfirmation: string }
 type PublicTokenKind = 'VERIFICAR_EMAIL' | 'RESTABLECER_PASSWORD'

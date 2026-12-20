@@ -7,10 +7,16 @@ export const money = (value: Decimal.Value = 0) => round(new Decimal(value))
 export class EconomicLine {
   readonly subtotal: Decimal
 
+  static fromTotal(concept:string, quantity:number, total:number, extras=0) {
+    if (extras > total) throw new DomainError('ADICIONAL_INVALIDO','El importe total debe incluir los gastos asociados.')
+    const price = money(total).minus(extras).div(quantity)
+    return new EconomicLine(concept, quantity, round(price).toNumber(), extras, total)
+  }
+
   constructor(
-    readonly concept: string, readonly quantity: number, readonly unitPrice: number, readonly extras: number,
+    readonly concept: string, readonly quantity: number, readonly unitPrice: number, readonly extras: number, agreedTotal?: number,
   ) {
-    this.subtotal = round(new Decimal(quantity).times(unitPrice)).plus(extras)
+    this.subtotal = agreedTotal !== undefined ? money(agreedTotal) : round(new Decimal(quantity).times(unitPrice)).plus(extras)
   }
 }
 

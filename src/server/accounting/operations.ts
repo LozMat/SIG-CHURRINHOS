@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { CommercialTotal, Discount, EconomicLine, money } from '../../domain/accounting'
 import { DomainError } from '../../domain/errors'
 import type { PermissionCode } from '../../domain/security'
+import { activeCustomer } from '../customers'
 import { defaults, type Policy } from '../../domain/policy'
 import { readPolicy } from '../policy'
 import { isoDate, today } from '../http'
@@ -91,7 +92,7 @@ export function settlement(row: Pick<StoredOperation, 'tipo' | 'anuladaEn' | 'to
 export function operationRow(row: StoredOperation) {
   const settled = settlement(row)
   return {
-    id: Number(row.id), type: row.tipo, date: isoDate(row.fecha), party: row.contraparte, concept: row.concepto,
+    id: Number(row.id), revision:row.revision, customerId:row.clienteId, type: row.tipo, date: isoDate(row.fecha), party: row.contraparte, concept: row.concepto,
     reference: row.comprobante, notes: row.observacion, condition: row.condicion, subtotal: Number(row.subtotal),
     total: Number(row.total), paid: settled.toNumber(), pending: row.anuladaEn ? 0 : money(row.total.toFixed(2)).minus(settled).toNumber(),
     cancelledAt: row.anuladaEn, cancellationReason: row.motivoAnulacion, linkedOperationId: row.vinculadaId === null ? null : Number(row.vinculadaId),
@@ -105,6 +106,9 @@ export function operationRow(row: StoredOperation) {
 
 // Compra y venta comparten cabecera y detalle. Solo el importe saldado se vuelca a caja.
 async function trade(tx: Tx, actor: Actor, input: Extract<OperationInput, { type: 'COMPRA' | 'VENTA' }>, date: Date, historicalStockAt?: Date) {
+  const {policy}=await readPolicy(tx)
+  if(input.type==='VENTA' && input.customerId && !hasPermission(actor,'CLI_VER'))throw new DomainError('PERMISO_DENEGADO','Necesitás consultar clientes.')
+  const customer=input.type==='VENTA'?await activeCustomer(tx,input.customerId,policy.anonymous):null
   const purchase = input.type === 'COMPRA'
   const lines = []
   for (const entry of input.lines) {
@@ -114,12 +118,13 @@ async function trade(tx: Tx, actor: Actor, input: Extract<OperationInput, { type
     const concept = entry.concept || item?.nombre
     if (!concept) throw new DomainError('CONCEPTO_REQUERIDO', 'Ingresá un concepto para los servicios y otros gastos de compra.')
     if (!purchase && entry.extras > 0) throw new DomainError('ADICIONAL_INVALIDO', 'Registrá el envío de venta como concepto separado.')
-    lines.push({ item, line: new EconomicLine(concept, entry.quantity, entry.price, entry.extras) })
+    lines.push({ item, line: entry.total!==undefined?EconomicLine.fromTotal(concept,entry.quantity,entry.total,entry.extras)
+      :new EconomicLine(concept, entry.quantity, entry.price!, entry.extras) })
   }
   const shipping = input.type === 'VENTA' ? input.shipping : undefined
   const discount = input.type === 'VENTA' ? input.discount : undefined
   const pricing = new CommercialTotal(lines.map((entry) => entry.line), shipping?.charged,
-    discount ? Discount.create(discount.type, discount.value) : undefined, discountLimit(actor,(await readPolicy(tx)).policy))
+    discount ? Discount.create(discount.type, discount.value) : undefined, discountLimit(actor,policy))
   if (pricing.subtotal.gte('10000000000000000') || pricing.total.gte('10000000000000000')) {
     throw new DomainError('IMPORTE_INVALIDO', 'El total supera el importe máximo admitido.')
   }
@@ -129,7 +134,7 @@ async function trade(tx: Tx, actor: Actor, input: Extract<OperationInput, { type
   }
 
   const row = await tx.operacionContable.create({ data: {
-    tipo: input.type, fecha: date, actorId: actor.id, contraparte: input.party, concepto: input.concept || (purchase ? 'Compra' : 'Venta'),
+    tipo: input.type, fecha: date, actorId: actor.id, clienteId:customer?.id, contraparte: customer?.nombre ?? input.party, concepto: input.concept || (purchase ? 'Compra' : 'Venta'),
     comprobante: input.reference, observacion: input.notes, condicion: input.condition,
     subtotal: pricing.subtotal.toFixed(2), total: pricing.total.toFixed(2),
     detalles: { create: lines.map(({ item, line }) => ({ itemId: item?.idItem, concepto: line.concept,

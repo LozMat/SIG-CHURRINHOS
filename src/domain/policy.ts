@@ -96,7 +96,7 @@ export const descriptions = {
     "Incluye productos que igualan el límite.",
   ],
 } as const
-export const keys = Object.keys(descriptions) as keyof typeof descriptions[]
+export const keys = Object.keys(descriptions) as (keyof typeof descriptions)[]
 export const critical = [
   "negative",
   "approval",
@@ -126,7 +126,7 @@ export function differences(a: Policy, b: Policy) {
     if (JSON.stringify(before) !== JSON.stringify(after))
       changes.push({ key, before, after, critical: critical.includes(key) })
   }
-  for (const key of Object.keys(defaults) as keyof Policy[])
+  for (const key of Object.keys(defaults) as (keyof Policy)[])
     if (key !== "recipes") add(key, a[key], b[key])
   for (const id of new Set([
     ...Object.keys(a.recipes),

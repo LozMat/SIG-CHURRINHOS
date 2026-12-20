@@ -7,6 +7,7 @@ import Dashboard from './components/Dashboard'
 import Header from './components/Header'
 import LoginScreen from './components/LoginScreen'
 import Sidebar from './components/Sidebar'
+import Customers from './components/Customers'
 import Variables from './components/Variables'
 import ContabilidadModule from './components/contabilidad/ContabilidadModule'
 import ProduccionModule from './components/produccion/ProduccionModule'
@@ -117,6 +118,7 @@ function Workspace({ account, revision, onRefresh, onLogout, sessionError }: {
         return <Dashboard revision={revision} onNavigate={navigate} />
       case 'seguridad':
         return <SeguridadModule currentUser={currentUser} onDataChange={onRefresh} revision={revision} />
+      case 'clientes': return <Customers user={currentUser} />
       case 'variables': return <Variables user={currentUser} />
       case 'stock':
         return <StockModule currentUser={currentUser} snapshot={stock ?? emptyStock} revision={revision} onDataChange={onRefresh} onPurchase={canPurchase ? () => {

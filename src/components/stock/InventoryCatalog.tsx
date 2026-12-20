@@ -118,7 +118,7 @@ export default function InventoryCatalog({ kind, items, units, editable, onSave,
                   </td>
                   <td className={`${cellClass} whitespace-nowrap font-semibold`}>{quantityLabel(item.currentStock, item.unit)}</td>
                   <td className={`${cellClass} whitespace-nowrap`}>{quantityLabel(item.minimumStock, item.unit)}</td>
-                  <td className={`${cellClass} whitespace-nowrap`}>{cost.format(item.referenceCost)}</td>
+                  <td className={`${cellClass} whitespace-nowrap`}>{item.referenceCost===null ? 'Sin costo' : cost.format(item.referenceCost)}</td>
                   <td className={cellClass}>
                     {item.active ? <Badge tone={status?.tone}>{status?.label ?? item.status}</Badge> : <Badge>Inactivo</Badge>}
                   </td>
@@ -150,7 +150,7 @@ function CatalogForm({
   pending: boolean
 }) {
   const rawMaterial = kind === 'MATERIA_PRIMA'
-  const options = rawMaterial ? units : units.filter((unit) => unit.code === 'kg')
+  const options = rawMaterial ? units : units.filter((unit) => ['kg','u'].includes(unit.code))
   const unitId = options.find((unit) => unit.code === (item?.unit ?? 'kg'))?.id ?? options[0]?.id ?? 0
   const [selectedUnitId, setSelectedUnitId] = useState(unitId)
   const selectedUnit = units.find((unit) => unit.id === selectedUnitId)
@@ -166,7 +166,8 @@ function CatalogForm({
       kind,
       unit: selectedUnit?.code ?? '',
       minimumStock: Number(value('minimumStock')),
-      referenceCost: Number(value('referenceCost')),
+      referenceCost: value('referenceCost') ? Number(value('referenceCost')) : null,
+      salePrice: value('salePrice') ? Number(value('salePrice')) : null,
       active: item ? value('state') === 'active' : undefined,
       habitualSupplier: value('habitualSupplier'),
       perishable: data.has('perishable'),
@@ -191,7 +192,7 @@ function CatalogForm({
             <input className={fieldClass} defaultValue={item?.minimumStock ?? 0} min="0" name="minimumStock" required step={selectedUnit?.allowsDecimals === false ? '1' : '0.001'} type="number" />
           </Field>
           <Field label="Costo de referencia (ARS)">
-            <input className={fieldClass} defaultValue={item?.referenceCost ?? 0} min="0" name="referenceCost" required step="0.01" type="number" />
+            <input className={fieldClass} defaultValue={item?.referenceCost ?? ''} min="0" name="referenceCost" step="0.01" type="number" />
           </Field>
           {rawMaterial ? <>
             <Field label="Proveedor habitual"><input className={fieldClass} defaultValue={item?.habitualSupplier ?? ''} maxLength={120} name="habitualSupplier" /></Field>
@@ -199,6 +200,7 @@ function CatalogForm({
           </> : <>
             <Field label="Sabor"><input className={fieldClass} defaultValue={item?.flavor ?? ''} maxLength={80} name="flavor" required /></Field>
             <Field label="Presentación"><input className={fieldClass} defaultValue={item?.presentation ?? ''} maxLength={120} name="presentation" required /></Field>
+            <Field label="Precio de venta sugerido (ARS)"><input className={fieldClass} defaultValue={item?.salePrice ?? ''} min="0" name="salePrice" step="0.01" type="number" /></Field>
             <Field label="Peso unitario (kg)"><input className={fieldClass} defaultValue={item?.unitWeight ?? ''} min="0.001" name="unitWeight" required step="0.001" type="number" /></Field>
           </>}
           {item && <Field label="Estado">

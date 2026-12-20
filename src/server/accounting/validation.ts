@@ -9,7 +9,8 @@ export const ledgerType = z.enum(['INGRESO', 'EGRESO'])
 const money = amount(2)
 const positiveMoney = amount(2, 0.01)
 const common = { date, reference: optionalText(100), notes: optionalText(500), paymentMethod }
-const line = z.object({ itemId: numericId.optional(), concept: optionalText(200), quantity, price: money, extras: money.default(0) })
+const line = z.object({ itemId: numericId.optional(), concept: optionalText(200), quantity, price: money.optional(), total:money.optional(), extras: money.default(0) })
+ .refine(l=>(l.price===undefined)!==(l.total===undefined),'Indicá un importe total o un precio unitario.')
 const trade = { ...common, party: optionalText(150), concept: optionalText(200),
   condition: z.enum(['CONTADO', 'CREDITO']).default('CONTADO'), paid: money.optional(), lines: z.array(line).min(1).max(100) }
 const standalone = { ...common, amount: positiveMoney, concept: requiredText(200), categoryId: numericId,
@@ -17,14 +18,14 @@ const standalone = { ...common, amount: positiveMoney, concept: requiredText(200
 
 export const operationInput = z.discriminatedUnion('type', [
   z.object({ ...trade, type: z.literal('COMPRA') }),
-  z.object({ ...trade, type: z.literal('VENTA'), shipping: z.object({ address: optionalText(240), charged: money, cost: money }).optional(),
+  z.object({ ...trade, type: z.literal('VENTA'), customerId:numericId.optional(), shipping: z.object({ address: optionalText(240), charged: money, cost: money }).optional(),
     discount: z.object({ type: z.enum(['FIJO', 'PORCENTAJE']), value: positiveMoney }).optional() }),
   z.object({ ...standalone, type: z.literal('INGRESO') }),
   z.object({ ...standalone, type: z.literal('EGRESO'), frequency: z.enum(['SEMANAL', 'MENSUAL', 'ANUAL']).optional(), firstDueDate: date.optional() }),
 ])
 export const paymentInput = z.object({ date, amount: positiveMoney, paymentMethod })
 export const reversalInput = z.object({ date, reason: requiredText(300), returnStock: z.boolean().default(false) })
-export const operationFilters = z.object({ from: date.optional(), to: date.optional(), type: operationType.optional() })
+export const operationFilters = z.object({ operationId:numericId.optional(), from: date.optional(), to: date.optional(), type: operationType.optional() })
 export const movementFilters = z.object({
   from: date.optional(), to: date.optional(), type: ledgerType.optional(), categoryId: numericId.optional(), operationId: numericId.optional(),
   status: z.enum(['CONFIRMADO', 'ANULADO', 'COMPENSACION']).optional(), paymentMethod: paymentMethod.optional(), reference: optionalText(100),
