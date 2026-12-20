@@ -22,6 +22,11 @@ La base se relevó antes de las migraciones en `1f14075`. Cada título identific
 | R20 | Panel global de 10 categorías y umbral 10 %. La cobertura compara mínimos por artículo. | Separar unidades evita sumar kg con u. No se ofrece un ranking patrimonial basado en costos incompletos. |
 | R21 | Búsqueda remota comercial de 20 en 20. Columnas por entidad y filtro local para colecciones ya cargadas. | El tamaño de página es una decisión técnica. Las listas históricas crecen y siguen pendientes de paginación. |
 
+### Ampliación de consulta en `562581c`
+
+- R11 · `src/components/produccion/ProductionBatches.tsx:58-81,88-92,100-115,244,254-269,273-275,279,287-294` · `losses` y `ProductionBatches`. Se filtra la cantidad en su unidad de origen y el costo solo cuando hay datos autorizados. Los lotes históricos conservan todas sus pérdidas. Recorrido a 390 px en `scripts/aceptacion.mjs:193-200`.
+- R21 · `src/server/customers.ts:71-78,95-96` · `customerRouter`. Los separadores del documento se omiten al buscar en la columna normalizada. Prueba de consulta en `src/server/trade.integration.test.ts:67-68`.
+
 ### Ubicaciones modificadas en `f98c319`
 
 Se incluyen los intervalos agregados o modificados respecto de `9bf55cd`, con sus símbolos de referencia. Las supresiones se consultan en la base o con `git diff -U0 9bf55cd f98c319`. Una línea de integración puede corresponder a más de una familia. El índice delimita evidencia por archivo y no certifica cobertura semántica de todas las reglas indirectas.

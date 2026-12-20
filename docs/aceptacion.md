@@ -1,6 +1,6 @@
 # Aceptación de la candidata de SIG-Churrinhos
 
-20 de diciembre de 2026 · rama `main` · base `9bf55cdce86b951a32adc1dd20345438af7de0a2` · código y prueba de navegador `f98c319`.
+20 de diciembre de 2026 · rama `main` · base `9bf55cdce86b951a32adc1dd20345438af7de0a2` · código y prueba de navegador `562581c`.
 
 Este registro consolida las 130 decisiones y las cinco de precios y experiencia. RF-08 tiene prioridad en el tratamiento del importe. La guía de ejecución se encuentra en [testing.md](../testing.md#demostración-de-la-candidata), las reglas previas y sus ubicaciones en [reglas.md](reglas.md) y las decisiones de diseño en [D08](../DECISIONS.md#d08--gestión-comercial-y-trazabilidad).
 
@@ -64,7 +64,7 @@ Se cuentan botones de acción desde el listado de cada módulo, excluyendo naveg
 
 ## Cómo interpretar los estados
 
-**Prueba** identifica una comprobación ejecutada del criterio central. **Inspección** indica soporte encontrado en código o documentación con verificación interactiva pendiente. **Parcial** señala límites de cobertura o alcance. **Excluido** registra una exclusión expresa revisada. **Pendiente** requiere definición adicional. De 135 criterios hay 85 con prueba, 28 por inspección, 8 exclusiones, 12 parciales y 2 pendientes. Los códigos de evidencia remiten a las escenas y archivos de arriba. Los SHA son los cambios principales, complementados por `8509719`, `9a880fe`, `62ac91a`, `ea36583` y `f98c319`. Para la documentación se usa la revisión que contiene esta matriz.
+**Prueba** identifica una comprobación ejecutada del criterio central. **Inspección** indica soporte encontrado en código o documentación con verificación interactiva pendiente. **Parcial** señala límites de cobertura o alcance. **Excluido** registra una exclusión expresa revisada. **Pendiente** requiere definición adicional. De 135 criterios hay 86 con prueba, 28 por inspección, 8 exclusiones, 11 parciales y 2 pendientes. Los códigos de evidencia remiten a las escenas y archivos de arriba. Los SHA son los cambios principales, complementados por `8509719`, `9a880fe`, `62ac91a`, `ea36583` y `f98c319`. Para la documentación se usa la revisión que contiene esta matriz.
 
 ## RF-01 · Paneles y visualización
 
@@ -109,7 +109,7 @@ Se cuentan botones de acción desde el listado de cada módulo, excluyendo naveg
 | ID | Criterio y alcance | Estado | Evidencia | Cambio |
 | --- | --- | --- | --- | --- |
 | RF-03.1 | Búsqueda comercial y filtros de operaciones y fechas. Proveedor es texto y las cuentas contables independientes no existen. Algunas colecciones se filtran localmente. | Parcial | D+R | `fb9fcc4` |
-| RF-03.2 | Código, nombre, descripción e identificadores aplicables. Los campos de listas locales dependen del dato disponible. | Parcial | D+C | `fb9fcc4` |
+| RF-03.2 | Código, nombre, descripción y documento con o sin separadores. En listas locales los campos dependen de los datos disponibles. | Parcial | D+C | `562581c` |
 | RF-03.3 | Búsqueda insensible a mayúsculas y acentos en PostgreSQL. | Prueba | D+C | `fb9fcc4` |
 | RF-03.4 | Admitir fragmentos como «churr». | Prueba | UI+D | `fb9fcc4` |
 | RF-03.5 | Limpieza y reinicio sin búsqueda difusa. | Prueba | UI+D | `fb9fcc4` |
@@ -144,7 +144,7 @@ Se cuentan botones de acción desde el listado de cada módulo, excluyendo naveg
 | RF-04.15 | Resultado precargado editable, incluso superior a lo previsto. | Prueba | F+UI | `474b79f` |
 | RF-04.16 | Rectificación autorizada con motivo, revisión histórica y movimientos por diferencia. | Prueba | F | `474b79f` |
 | RF-04.17 | Descuento al cierre, una sola vez, sin duplicar insumo desperdiciado. | Prueba | E+G | `474b79f` |
-| RF-04.18 | Historial de pérdidas por lote, fecha, producto, responsable y motivo. Cantidad y costo disponibles en detalle, sin filtro numérico específico. | Parcial | E+G | `69ae708` |
+| RF-04.18 | Historial de pérdidas por lote, fecha, producto, responsable y motivo. Filtros de cantidad, unidad y costo según acceso. Chromium encontró la pérdida de 2 kg con ARS 400 y descartó ARS 401. | Prueba | E+G+UI | `562581c` |
 | RF-04.19 | Plan, rendimiento, consumo, desvíos y costo de referencia visibles según acceso. | Inspección | E+V | `474b79f` |
 | RF-04.20 | Avisar desproporciones y permitir reposición o dato real. Estimación proporcional acotada a los rendimientos utilizables. | Inspección | E | `474b79f` |
 
@@ -224,7 +224,7 @@ Se cuentan botones de acción desde el listado de cada módulo, excluyendo naveg
 | RF-07.2 | Migrar y recrear en base aislada desde cero. | Prueba | K | `ad7b1e2` |
 | RF-07.3 | Cobertura por escenas y automatización transversal. Faltan pruebas independientes para ciertas variantes de pantalla y perfiles. | Parcial | A–K | `8509719` |
 | RF-07.4 | Manual actualizado con secciones separadas y casos límite. | Inspección | R | `testing.md` |
-| RF-07.5 | Cambios locales por unidad coherente con identificadores RF. | Inspección | R | `1f14075…f98c319` |
+| RF-07.5 | Cambios locales por unidad coherente con identificadores RF. | Inspección | R | `1f14075…562581c` |
 | RF-07.6 | Mejoras contextuales verificadas sin cambiar el alcance fiscal. | Prueba | UI | `f98c319` |
 | RF-07.7 | Inspección de arquitectura, dependencias, recorridos y diferencias con el relevamiento. | Inspección | R | `1f14075` |
 | RF-07.8 | Seed con cliente recurrente, precios, distribución, merma, críticos y agotados. | Prueba | K | `bb17ec8` |
