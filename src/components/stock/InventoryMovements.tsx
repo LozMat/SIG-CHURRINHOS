@@ -286,6 +286,9 @@ function MovementForm({
         </label>}
         {item && <p className="text-sm text-slate-600">
           Saldo actual {quantityLabel(item.currentStock, item.unit)}
+          {resolvedDirection==='SALIDA'&&!correction&&Number(quantity)>item.currentStock&&<strong className="ml-2 text-red-700">
+            Saldo proyectado {quantityLabel(item.currentStock-Number(quantity),item.unit)} · {negative?'Excepción de stock':'Stock insuficiente'}
+          </strong>}
           {kind === 'AJUSTE' && countByPhysicalStock && quantity !== '' && <> · {delta === 0 ? 'Sin diferencia' : `${resolvedDirection === 'ENTRADA' ? 'Entrada' : 'Salida'} de ${quantityLabel(Math.abs(delta), item.unit)}`}</>}
           {cancellation && related && <> · Se registrará {resolvedDirection === 'ENTRADA' ? 'una entrada' : 'una salida'} de {quantityLabel(related.quantity, item.unit)}</>}
         </p>}

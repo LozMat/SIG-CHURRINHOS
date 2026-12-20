@@ -22,7 +22,7 @@ const movementNames: Record<string, string> = {
 }
 const stockStates = [
   { code: 'SIN_STOCK', name: 'Agotado', color: tones.rose }, { code: 'BAJO_MINIMO', name: 'Bajo mínimo', color: tones.amber },
-  { code: 'ALERTA', name: 'Cerca del mínimo', color: tones.purple }, { code: 'NORMAL', name: 'Normal', color: tones.emerald },
+  { code: 'ALERTA', name: 'En el mínimo', color: tones.purple }, { code: 'NORMAL', name: 'Normal', color: tones.emerald },
 ] as const
 
 export default function DashboardSections({ data, area, onNavigate }: {
@@ -126,7 +126,7 @@ function StockPanel({ data, detailed }: { data: StockData; detailed: boolean }) 
     {items && <Metrics>
       <Metric label="Artículos activos" value={items.length} detail="Existencias al momento de la consulta" />
       <Metric label="Artículos críticos" value={critical.length} detail="Agotados o por debajo del mínimo" tone={critical.length ? 'negative' : 'positive'} />
-      {detailed && <Metric label="Artículos cerca del mínimo" value={states[2].value} />}
+      {detailed && <Metric label="Artículos en el mínimo" value={states[2].value} />}
     </Metrics>}
     <div className="grid min-w-0 gap-4 xl:grid-cols-2">
       {items && <>

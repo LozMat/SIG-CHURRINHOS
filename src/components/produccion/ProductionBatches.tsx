@@ -427,6 +427,7 @@ function BatchTrace({ batch, movements }: { batch: BatchDetail; movements: Inven
     <PdfReport className="px-4 py-2" title={`Trazabilidad del lote ${batch.code}`}
       metadata={[batch.productName, `Receta v${batch.recipeVersion}`, `Fecha prevista ${dateLabel(batch.productionDate ?? batch.createdAt)}`]}>
       <div className="grid gap-3 border-t border-slate-200">
+        {batch.lossCost!==undefined&&<p className="px-3 pt-3">Costo de la merma · ARS {numberFormatter.format(batch.lossCost)}</p>}
         {batch.estimate!==undefined&&<p className="p-3">Estimación · {batch.estimate} {batch.unit} · Real {batch.obtainedUnits} {batch.unit} · Desvío {numberFormatter.format(batch.obtainedUnits-batch.estimate)} {batch.unit} {batch.cost!==undefined&&' · Costo de referencia $'+batch.cost+'/'+batch.unit} {batch.extraordinary&&' · Merma extraordinaria'}</p>}
         {consumptions.length > 0 && <>
           <h3 className="px-4 pt-3 text-sm font-bold text-slate-900">Consumos registrados</h3>

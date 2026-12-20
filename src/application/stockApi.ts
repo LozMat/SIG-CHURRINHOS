@@ -18,6 +18,7 @@ export type StockInventoryRow = Omit<InventoryRow, 'kind' | 'updatedAt' | 'refer
 export type StockMovementRow = MovementRow & { itemId: number; recordedAt: Date; relatedMovementId: number | null; reference: string | null }
 export type StockRecipe = RecipeRow & { productCode?:string; validFrom: Date; validTo: Date | null; details: { itemId: number; quantity: number; unitCode: string }[] }
 export type StockBatch = Omit<ProductionBatchRow, 'stateName'> & {
+  reasons?:string[];lossCost?:number
   unit:string; approved:boolean; revision:number;estimate?:number;extraordinary:boolean;deviation:boolean;cost?:number
   stateName: ProductionStateName
   productId: number

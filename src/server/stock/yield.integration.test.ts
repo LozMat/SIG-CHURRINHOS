@@ -88,6 +88,12 @@ it.skipIf(!securityTestDatabaseUrl)(
       const batch = (path: string) =>
         db.produccion.findUniqueOrThrow({ where: { idProduccion: BigInt(path.split('/').at(-1)!) } })
       expect(Number((await batch(original)).estimacion)).toBe(80)
+      const report = await call('/stock')
+      expect(report.batches.find((row: { id: number }) => original.endsWith('/' + row.id))).toMatchObject({
+        lossCost: 400,
+        estimate: 80,
+        extraordinary: true,
+      })
       expect(Number((await batch(second)).estimacion)).toBe(100)
       await call(second + '/rectify', { ...close(11, 90), revision: 1, reason: code })
       expect(await stock(material)).toBe(79)

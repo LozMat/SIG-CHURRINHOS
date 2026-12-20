@@ -104,7 +104,8 @@ export async function startBatch(tx: Tx, batchId: bigint) {
   const missing = preview(row.receta, model.targetUnits).filter((line,i) => !row.receta.detalles[i].materiaPrima.activo||(!line.available&&!policy.negative))
   if (missing.length) throw new DomainError('STOCK_INSUFICIENTE', `Volvió a faltar stock de ${missing.map((line) => line.itemName).join(', ')}.`)
   await tx.produccion.update({ where: { idProduccion: batchId }, data: { estado: model.stateName,
-    politica:{negative:policy.negative,waste:policy.recipes[String(row.idReceta)]??policy.waste,deviation:policy.deviation},
+    politica:{negative:policy.negative,
+      costs:Object.fromEntries(row.receta.detalles.map(d=>[String(d.idMateriaPrima),d.materiaPrima.costoReferencia?.toString()??null])),waste:policy.recipes[String(row.idReceta)]??policy.waste,deviation:policy.deviation},
     costoBase:row.receta.producto.item.costoReferencia } })
   return { stateName: model.stateName }
 }
@@ -127,6 +128,9 @@ export async function finishBatch(tx: Tx, actorId: bigint, batchId: bigint, inpu
       antes:JSON.parse(JSON.stringify(row,(_,v)=>typeof v==='bigint'?String(v):v))}})
   }else requireState(row, 'EN_PRODUCCION', 'CON_MERMA')
   const policy=z.object({negative:z.boolean(),waste:z.number().nullable(),deviation:z.number().nullable()}).parse(row.politica??{negative:false,waste:null,deviation:null})
+  if(input.abort&&!mayAdjust)throw new DomainError('PERMISO_DENEGADO','Necesitás permiso de consumos para cancelar un lote iniciado.')
+  if(input.productWaste&&!row.receta.producto.item.unidadBase.permiteDecimal&&!Number.isInteger(input.productWaste.quantity))
+    throw new DomainError('MERMA_INVALIDA','La merma de producto debe ser entera.')
   if(input.abort&&(input.obtainedUnits!==0||!input.consumptions||input.consumptions.length!==row.consumos.length))
     throw new DomainError('CANCELACION_INVALIDA','Indicá lo consumido y no recuperado por cada insumo.')
   const at = historicalAt ?? new Date()
@@ -151,6 +155,8 @@ export async function finishBatch(tx: Tx, actorId: bigint, batchId: bigint, inpu
     throw new DomainError('CONSUMO_REQUERIDO', 'Registrá al menos un insumo con consumo real positivo.')
   }
   for (const { line, actual, waste, reason } of consumptions) {
+    const material=row.receta.detalles.find(d=>d.idMateriaPrima===line.itemId)!.materiaPrima
+    if(!material.unidadBase.permiteDecimal&&(!actual.isInteger()||!waste.isInteger()))throw new DomainError('CONSUMO_INVALIDO','Usá cantidades enteras para '+material.nombre)
     if (waste.gt(actual)) {
       throw new DomainError('CONSUMO_INVALIDO', 'La merma no puede superar el consumo total.')
     }
@@ -174,7 +180,7 @@ export async function finishBatch(tx: Tx, actorId: bigint, batchId: bigint, inpu
     }
     await tx.consumoProduccion.update({
       where: { produccionId_itemId: { produccionId: batchId, itemId: line.itemId } },
-      data: { real: actual, merma: waste, motivo: reason },
+      data: { real: actual, merma: waste, motivo: reason||null },
     })
   }
   if (hasWaste && model.stateName === 'EN_PRODUCCION') model.transitionTo('CON_MERMA')

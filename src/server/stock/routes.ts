@@ -21,6 +21,14 @@ const batchPermissions: PermissionCode[] = [...recipePermissions, 'PRD_LOTES_VER
 const movementPermissions: PermissionCode[] = ['STK_TRAZABILIDAD_VER', 'STK_MOVIMIENTOS_REGISTRAR', 'STK_AJUSTES_REGISTRAR']
 const permits = (actor: Actor, codes: PermissionCode[]) => codes.some((code) => actor.user.effectivePermissions.includes(code))
 
+function lossCost(row:{politica:Prisma.JsonValue;costoBase:Prisma.Decimal|null;mermaProducto:Prisma.Decimal|null;consumos:{itemId:bigint;merma:Prisma.Decimal|null}[]}){
+  if(row.mermaProducto&&row.costoBase)return row.costoBase.times(row.mermaProducto).toDecimalPlaces(2).toNumber()
+  const loss=row.consumos.find(line=>line.merma?.gt(0))
+  const snapshot=row.politica as {costs?:Record<string,string|null>}|null
+  const cost=loss&&snapshot?.costs?.[String(loss.itemId)]
+  return cost&&loss?.merma?loss.merma.times(cost).toDecimalPlaces(2).toNumber():undefined
+}
+
 // Las vistas usan una lectura consistente de los catálogos, saldos e historial autorizado.
 async function readStock(db: PrismaClient, actor: Actor) {
   const seeCatalog = permits(actor, catalogPermissions)
@@ -80,6 +88,8 @@ async function readStock(db: PrismaClient, actor: Actor) {
     batches: batches.map((row) => ({
       id: Number(row.idProduccion), code: row.codigoLote, productId: Number(row.idProducto), productName: row.producto.item.nombre,
       recipeId: Number(row.idReceta), recipeVersion: row.receta.version, targetUnits: Number(row.cantidadObjetivo), obtainedUnits: Number(row.cantidadObtenida),
+      reasons:permits(actor,['PRD_LOTES_GESTIONAR','STK_AJUSTES_REGISTRAR'])?policy.reasons:undefined,
+      lossCost:seeCatalog?lossCost(row):undefined,
       unit:row.producto.item.unidadBase.codigo,approved:!!row.aprobadoPor, revision:row.revision,
       estimate:row.estimacion?.toNumber(),extraordinary:row.extraordinaria,deviation:row.desvio,
       cost:seeCatalog?row.costoBase?.toNumber():undefined,

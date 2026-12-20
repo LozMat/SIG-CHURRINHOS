@@ -17,7 +17,7 @@ export type CatalogInput = ItemForm
 const statuses: Record<string, { label: string; tone: 'danger' | 'warning' | 'success' }> = {
   SIN_STOCK: { label: 'Sin stock', tone: 'danger' },
   BAJO_MINIMO: { label: 'Bajo mínimo', tone: 'warning' },
-  ALERTA: { label: 'Cerca del mínimo', tone: 'warning' },
+  ALERTA: { label: 'En el mínimo', tone: 'warning' },
   NORMAL: { label: 'Disponible', tone: 'success' },
 }
 const cost = new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS' })
@@ -103,7 +103,7 @@ export default function InventoryCatalog({ kind, items, units, editable, onSave,
             !!filter.trim() && `Búsqueda: ${filter.trim()}`, alertsOnly && 'Solo alertas de stock']}>
           <Table
             empty={filtered.length ? undefined : 'No hay artículos para estos filtros.'}
-            headings={['Artículo', rawMaterial ? 'Proveedor' : 'Presentación', 'Existencia', 'Mínimo', 'Costo de referencia', 'Estado', ...(onHistory || editable ? ['Acciones'] : [])]}
+            headings={['Artículo', rawMaterial ? 'Proveedor' : 'Presentación', 'Existencia', 'Mínimo', 'Costo de referencia', ...(!rawMaterial ? ['Precio de venta'] : []), 'Estado', ...(onHistory || editable ? ['Acciones'] : [])]}
           >
             {filtered.map((item) => {
               const status = statuses[item.status]
@@ -120,6 +120,7 @@ export default function InventoryCatalog({ kind, items, units, editable, onSave,
                   <td className={`${cellClass} whitespace-nowrap font-semibold`}>{quantityLabel(item.currentStock, item.unit)}</td>
                   <td className={`${cellClass} whitespace-nowrap`}>{quantityLabel(item.minimumStock, item.unit)}</td>
                   <td className={`${cellClass} whitespace-nowrap`}>{item.referenceCost===null ? 'Sin costo' : cost.format(item.referenceCost)}</td>
+                  {!rawMaterial && <td className={cellClass}>{item.salePrice==null?'Sin precio':cost.format(item.salePrice)}</td>}
                   <td className={cellClass}>
                     {item.active ? <Badge tone={status?.tone}>{status?.label ?? item.status}</Badge> : <Badge>Inactivo</Badge>}
                   </td>

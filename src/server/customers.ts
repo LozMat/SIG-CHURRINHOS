@@ -199,6 +199,7 @@ export function customerRouter(db: PrismaClient, security: PrismaSecurityService
     res.sendStatus(204)
   })
   router.post('/assignments/:id', async (req, res) => {
+    await security.requireActor(req, 'CLI_VER')
     const actor = await security.requireActor(req, 'CLI_APROBAR')
     if (!actor.user.roles.some((name) => ['Auditor', 'Administrador'].includes(name)))
       throw new DomainError('PERMISO_DENEGADO', 'Requiere Auditor o Administrador.')
