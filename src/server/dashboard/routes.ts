@@ -4,7 +4,8 @@ import { Router } from 'express'
 import { z } from 'zod'
 import { EconomicBalance, money } from '../../domain/accounting'
 import {participation,coverage} from '../../domain/participation'
-import {readPolicy} from '../policy'
+import { readPolicy } from '../policy'
+import type { Policy } from '../../domain/policy'
 import { dashboardAccess } from '../../domain/dashboard'
 import { operatingDate, operatingDateRange, rangeMonths, type DateRange } from '../../domain/operatingCalendar'
 import { dateFilter } from '../accounting/reports'
@@ -33,8 +34,7 @@ function incrementCount(totals: Map<string, number>, name: string) {
   totals.set(name, (totals.get(name) ?? 0) + 1)
 }
 
-async function stockDashboard(tx: Tx, range: DateRange, access: Access) {
-  const {policy}=await readPolicy(tx)
+async function stockDashboard(tx: Tx, range: DateRange, access: Access, policy: Policy) {
   const items = access.inventory ? await tx.itemInventariable.findMany({
     where: { activo: true }, orderBy: [{ nombre: 'asc' }, { codigo: 'asc' }],
     select: { tipoItem:true,codigo: true, nombre: true, stockMinimo: true, unidadBase: { select: { codigo: true } }, existencia: { select: { stockActual: true } } },
@@ -53,7 +53,7 @@ async function stockDashboard(tx: Tx, range: DateRange, access: Access) {
   }
 }
 
-async function productionDashboard(tx: Tx, range: DateRange) {
+async function productionDashboard(tx: Tx, range: DateRange, policy: Policy) {
   const batches = await tx.produccion.findMany({
     where: { fechaProduccion: operatingDateRange(range) }, orderBy: [{ fechaProduccion: 'desc' }, { idProduccion: 'desc' }],
     select: { estado: true, fechaProduccion: true, codigoLote: true, cantidadObjetivo: true, cantidadObtenida: true,
@@ -84,7 +84,7 @@ async function productionDashboard(tx: Tx, range: DateRange) {
     output.set(unit, unitOutput)
   }
   return {
-    count: batches.length, completedCount,
+    limit: policy.limit, count: batches.length, completedCount,
     monthlyCounts: [...monthlyCounts].map(([name, value]) => ({ name, value })),
     states: [...countsByState].map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value),
     output: [...output].map(([unit, data]) => ({ unit,
@@ -97,10 +97,10 @@ async function productionDashboard(tx: Tx, range: DateRange) {
   }
 }
 
-async function accountingDashboard(tx: Tx, range: DateRange, access: Access) {
+async function accountingDashboard(tx: Tx, range: DateRange, access: Access, policy: Policy) {
   const fecha = dateFilter(range.from, range.to)
   const ledger = await tx.movimientoEconomico.findMany({ where: { fecha }, select: {
-    fecha: true, tipo: true, importe: true, medio: true, categoria: { select: { nombre: true, codigo: true } },
+    fecha: true, tipo: true, importe: true, medio: true, compensacionDeId: true, categoria: { select: { nombre: true, codigo: true } },
     operacion: { select: { tipo: true } },
   } })
   const earlier = await tx.movimientoEconomico.groupBy({ by: ['tipo'], where: { fecha: { lt: new Date(range.from) } }, _sum: { importe: true } })
@@ -122,7 +122,8 @@ async function accountingDashboard(tx: Tx, range: DateRange, access: Access) {
     const value = row.importe.toFixed(2)
     balance.add(row.tipo, value)
     balances.get(isoDate(row.fecha).slice(0, 7))?.add(row.tipo, value)
-    if (!row.importe.gt(0)) continue
+    // Al anular un reintegro puede haber una compensación positiva. No es un nuevo cobro.
+    if (row.compensacionDeId !== null || !row.importe.gt(0)) continue
     if (row.tipo === 'EGRESO') incrementAmount(expensesByCategory, row.categoria.nombre, value)
     if (access.trade && row.tipo === 'INGRESO' && row.operacion.tipo === 'VENTA' && ['VENTA', 'ENVIO_COBRADO'].includes(row.categoria.codigo)) {
       incrementAmount(receiptsByMethod, row.medio, value)
@@ -137,26 +138,26 @@ async function accountingDashboard(tx: Tx, range: DateRange, access: Access) {
   const monthlyTrade = new Map(months.map((month) => [month, { purchases: money(), sales: money() }]))
   const purchases = { count: 0, total: money(), pending: money() }
   const sales = { count: 0, total: money(), pending: money() }
-  const revenue=new Map<string,Decimal>()
-  const units=new Map<string,Map<string,Decimal>>()
-  const {policy}=await readPolicy(tx)
+  const revenue = new Map<string, Decimal>()
+  const units = new Map<string, Map<string, Decimal>>()
   for (const row of trades ?? []) {
-    if(row.tipo==='VENTA'){
-      const gross=money(row.subtotal.toString())
-      const net=gross.minus(row.descuento?.importe.toString()??0)
-      let cumulative=money(),allocated=money()
-      for(const line of row.detalles){
-        if(!line.item)continue
-        const name=line.item.nombre+' · '+line.item.codigo
-        const unit=line.item.unidadBase.codigo
-        const amounts=units.get(unit)??new Map<string,Decimal>()
-        incrementAmount(amounts,name,line.cantidad.toString())
-        units.set(unit,amounts)
+    if (row.tipo === 'VENTA') {
+      const gross = money(row.subtotal.toString())
+      const net = gross.minus(row.descuento?.importe.toString() ?? 0)
+      let cumulative = money(),
+        allocated = money()
+      for (const line of row.detalles) {
+        if (!line.item) continue
+        const name = line.item.nombre + ' · ' + line.item.codigo
+        const unit = line.item.unidadBase.codigo
+        const amounts = units.get(unit) ?? new Map<string, Decimal>()
+        incrementAmount(amounts, name, line.cantidad.toString())
+        units.set(unit, amounts)
         // Asignar la diferencia entre acumulados para conservar el centavo residual.
-        cumulative=cumulative.plus(line.subtotal.toString())
-        const next=gross.isZero()?money():money(cumulative.times(net).div(gross))
-        incrementAmount(revenue,name,next.minus(allocated).toString())
-        allocated=next
+        cumulative = cumulative.plus(line.subtotal.toString())
+        const next = gross.isZero() ? money() : money(cumulative.times(net).div(gross))
+        incrementAmount(revenue, name, next.minus(allocated).toString())
+        allocated = next
       }
     }
     const purchase = row.tipo === 'COMPRA'
@@ -170,11 +171,23 @@ async function accountingDashboard(tx: Tx, range: DateRange, access: Access) {
     month[type] = month[type].plus(value)
   }
   const trade = trades && {
-    distribution:[{unit:'ARS',...participation(revenue,policy.limit,policy.share)},
-      ...[...units].sort(([a],[b])=>a.localeCompare(b)).map(([unit,amounts])=>({unit,...participation(amounts,policy.limit,policy.share)}))],
-    purchases: { count: purchases.count, total: purchases.total.toNumber(), pending: purchases.pending.toNumber() },
+    distribution: [
+      { unit: 'ARS', ...participation(revenue, policy.limit, policy.share) },
+      ...[...units]
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([unit, amounts]) => ({ unit, ...participation(amounts, policy.limit, policy.share) })),
+    ],
+    purchases: {
+      count: purchases.count,
+      total: purchases.total.toNumber(),
+      pending: purchases.pending.toNumber(),
+    },
     sales: { count: sales.count, total: sales.total.toNumber(), pending: sales.pending.toNumber() },
-    monthly: [...monthlyTrade].map(([month, total]) => ({ month, purchases: total.purchases.toNumber(), sales: total.sales.toNumber() })),
+    monthly: [...monthlyTrade].map(([month, total]) => ({
+      month,
+      purchases: total.purchases.toNumber(),
+      sales: total.sales.toNumber(),
+    })),
     receiptsByMethod: amountRows(receiptsByMethod),
   }
   return { cash: { ...balance.toJSON(), accumulated: accumulated.toNumber() }, monthlyCash, expensesByCategory: amountRows(expensesByCategory), trade,
@@ -183,9 +196,10 @@ async function accountingDashboard(tx: Tx, range: DateRange, access: Access) {
 
 async function readDashboard(tx: Tx, range: z.infer<typeof filters>, access: Access) {
   const { area } = range
-  const stock = (area === 'general' || area === 'stock') && (access.inventory || access.stockMovements) ? await stockDashboard(tx, range, access) : null
-  const production = (area === 'general' || area === 'production') && access.production ? await productionDashboard(tx, range) : null
-  const accounting = (area === 'general' || area === 'accounting') && access.accounting ? await accountingDashboard(tx, range, access) : null
+  const { policy } = await readPolicy(tx)
+  const stock = (area === 'general' || area === 'stock') && (access.inventory || access.stockMovements) ? await stockDashboard(tx, range, access, policy) : null
+  const production = (area === 'general' || area === 'production') && access.production ? await productionDashboard(tx, range, policy) : null
+  const accounting = (area === 'general' || area === 'accounting') && access.accounting ? await accountingDashboard(tx, range, access, policy) : null
   return { stock, production, accounting }
 }
 

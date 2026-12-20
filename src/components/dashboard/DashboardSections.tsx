@@ -150,71 +150,217 @@ function StockPanel({ data, detailed }: { data: StockData; detailed: boolean }) 
   </>
 }
 
-function Distribution({groups}:{groups:NonNullable<AccountingData['trade']>['distribution']}){
- const [unit,setUnit]=useState('ARS')
- const selected=groups.find(g=>g.unit===unit)??groups[0]
- const format=(v:number)=>selected.unit==='ARS'?currency(v):quantity(v,selected.unit)
- return <div className="grid gap-3">
- <div className="flex flex-wrap gap-3 items-center">
- <label className="font-semibold">Ventas por producto <select className="ml-2 rounded border bg-white p-2 text-sm" value={selected.unit} onChange={e=>setUnit(e.target.value)}>
- {groups.map(g=><option key={g.unit} value={g.unit}>{g.unit==='ARS'?'Ingresos (ARS)':'Cantidad ('+g.unit+')'}</option>)}</select></label>
- <strong>Total · {format(selected.total)}</strong></div>
- <div className="grid gap-4 xl:grid-cols-2">
- <Doughnut pie title="Participación por producto" caption="Ventas vigentes, netas de descuentos y sin envío." slices={selected.slices} format={format}/>
- <Bars horizontal title="Productos principales" labels={selected.top.map(t=>t.name)} format={format} series={[{name:selected.unit,color:tones.cyan,values:selected.top.map(t=>t.value)}]}/>
- </div></div>
+function Distribution({ groups }: { groups: NonNullable<AccountingData['trade']>['distribution'] }) {
+  const [unit, setUnit] = useState('ARS')
+  const selected = groups.find((g) => g.unit === unit) ?? groups[0]
+  const format = (v: number) => (selected.unit === 'ARS' ? currency(v) : quantity(v, selected.unit))
+  return (
+    <div className="grid gap-3">
+      <div className="flex flex-wrap gap-3 items-center">
+        <label className="font-semibold">
+          Ventas por producto{' '}
+          <select
+            className="ml-2 rounded border bg-white p-2 text-sm"
+            value={selected.unit}
+            onChange={(e) => setUnit(e.target.value)}
+          >
+            {groups.map((g) => (
+              <option key={g.unit} value={g.unit}>
+                {g.unit === 'ARS' ? 'Ingresos (ARS)' : 'Cantidad (' + g.unit + ')'}
+              </option>
+            ))}
+          </select>
+        </label>
+        <strong>Total · {format(selected.total)}</strong>
+      </div>
+      <div className="grid gap-4 xl:grid-cols-2">
+        <Doughnut
+          pie
+          title="Participación por producto"
+          caption="Ventas vigentes, netas de descuentos y sin envío."
+          slices={selected.slices}
+          format={format}
+        />
+        <Bars
+          horizontal
+          title="Productos principales"
+          labels={selected.top.map((t) => t.name)}
+          format={format}
+          series={[{ name: selected.unit, color: tones.cyan, values: selected.top.map((t) => t.value) }]}
+        />
+      </div>
+    </div>
+  )
 }
 
-function InventoryComparison({ items,limit }: { limit:number; items: NonNullable<StockData['items']> }) {
-  const [kind,setKind]=useState('MATERIA_PRIMA')
-  const [order,setOrder]=useState('critical')
-  const subset=items.filter(i=>i.kind===kind)
+function InventoryComparison({ items, limit }: { limit: number; items: NonNullable<StockData['items']> }) {
+  const [kind, setKind] = useState('MATERIA_PRIMA')
+  const [order, setOrder] = useState('critical')
+  const subset = items.filter((i) => i.kind === kind)
   const units = [...new Set(subset.map(({ unit }) => unit))].sort((a, b) => a.localeCompare(b))
   const [selectedUnit, setUnit] = useState(units[0])
   const [page, setPage] = useState(1)
   const unit = units.includes(selectedUnit) ? selectedUnit : units[0]
-  const matching = subset.filter(item=>order==='critical'||item.unit===unit).sort((a,b)=>{
-    if(order!=='critical')return (a.current-b.current)*(order==='high'?-1:1)||a.code.localeCompare(b.code)
-    return Number(b.current<=0)-Number(a.current<=0)||(a.coverage??Infinity)-(b.coverage??Infinity)||a.code.localeCompare(b.code)
-  })
+  const matching = subset
+    .filter((item) => order === 'critical' || item.unit === unit)
+    .sort((a, b) => {
+      if (order !== 'critical')
+        return (a.current - b.current) * (order === 'high' ? -1 : 1) || a.code.localeCompare(b.code)
+      return (
+        Number(b.current <= 0) - Number(a.current <= 0) ||
+        (a.coverage ?? Infinity) - (b.coverage ?? Infinity) ||
+        a.code.localeCompare(b.code)
+      )
+    })
   const perPage = limit
   const pages = Math.max(1, Math.ceil(matching.length / perPage))
   const current = Math.min(page, pages)
   const slice = matching.slice((current - 1) * perPage, current * perPage)
-  const controls=<div className="flex flex-wrap gap-2 text-sm">
-  <select aria-label="Tipo de existencia" className="border p-1 rounded" value={kind} onChange={e=>{setKind(e.target.value);setPage(1)}}>
-   <option value="MATERIA_PRIMA">Materias primas</option><option value="PRODUCTO_TERMINADO">Productos terminados</option>
-  </select>
-  <select aria-label="Orden de existencias" className="border p-1 rounded" value={order} onChange={e=>{setOrder(e.target.value);setPage(1)}}>
-   <option value="critical">Stock crítico</option><option value="high">Mayor existencia</option><option value="low">Menor existencia</option>
-  </select></div>
-  if(order==='critical')return <Panel title="Cobertura del mínimo" controls={controls}>
-    {matching.length===0&&<Empty/>}
-    {matching.slice(0,limit).map(i=><div key={i.code} tabIndex={0} className="py-2 text-sm">
-     <div className="flex justify-between gap-2"><span>{i.name} · {i.code}</span><strong>{quantity(i.current,i.unit)} · {i.coverage===null?'Sin mínimo':numberFormatter.format(i.coverage)+'%'}</strong></div>
-     <div className="mt-1 h-2 rounded bg-slate-100"><div className={'h-full rounded '+(i.current<=0?'bg-red-600':i.current<=i.minimum?'bg-amber-500':'bg-cyan-600')} style={{width:Math.max(0,i.coverage??0)/Math.max(100,...matching.slice(0,limit).map(m=>m.coverage??0))*100+'%'}}/></div>
-    </div>)}</Panel>
-  return <><Bars title="Stock actual frente al mínimo"  caption={unit ? `Artículos activos en ${unit}.` : undefined}
-    labels={slice.map(({ name, code }) => `${name} · ${code}`)} horizontal format={(value) => quantity(value, unit)} series={[
-      { name: 'Stock actual', color: tones.cyan, values: slice.map(({ current }) => current) },
-      { name: 'Stock mínimo', color: tones.amber, values: slice.map(({ minimum }) => minimum) },
-    ]} controls={<div className="flex flex-wrap items-center gap-2 text-xs text-slate-700">
-      {controls}{units.length > 1 && <label className="font-semibold">Unidad <select className="ml-1 rounded border border-slate-300 bg-white p-1" value={unit}
-        onChange={(event) => { setUnit(event.target.value); setPage(1) }}>{units.map((unit) => <option key={unit}>{unit}</option>)}</select></label>}
-      {pages > 1 && <><button aria-label="Artículos anteriores" className="rounded border border-slate-300 px-2 py-1 disabled:opacity-40" type="button" disabled={current === 1} onClick={() => setPage(current - 1)}>‹</button>
-        <span>{current} / {pages}</span><button aria-label="Artículos siguientes" className="rounded border border-slate-300 px-2 py-1 disabled:opacity-40" type="button" disabled={current === pages} onClick={() => setPage(current + 1)}>›</button></>}
-    </div>} />
-    {pages > 1 && <section hidden data-pdf-only>
-      <h2>Comparación completa de existencias en {unit}</h2>
-      <table>
-        <thead><tr><th>Artículo</th><th>Código</th><th>Stock actual</th><th>Stock mínimo</th></tr></thead>
-        <tbody>{matching.map((item) => <tr key={item.code}>
-          <td>{item.name}</td><td>{item.code}</td>
-          <td>{quantity(item.current, unit)}</td><td>{quantity(item.minimum, unit)}</td>
-        </tr>)}</tbody>
-      </table>
-    </section>}
-  </>
+  const maxCoverage = slice.reduce((max, item) => Math.max(max, item.coverage ?? 0), 100)
+  const controls = (
+    <div className="flex flex-wrap gap-2 text-sm">
+      <select
+        aria-label="Tipo de existencia"
+        className="border p-1 rounded"
+        value={kind}
+        onChange={(e) => {
+          setKind(e.target.value)
+          setPage(1)
+        }}
+      >
+        <option value="MATERIA_PRIMA">Materias primas</option>
+        <option value="PRODUCTO_TERMINADO">Productos terminados</option>
+      </select>
+      <select
+        aria-label="Orden de existencias"
+        className="border p-1 rounded"
+        value={order}
+        onChange={(e) => {
+          setOrder(e.target.value)
+          setPage(1)
+        }}
+      >
+        <option value="critical">Stock crítico</option>
+        <option value="high">Mayor existencia</option>
+        <option value="low">Menor existencia</option>
+      </select>
+    </div>
+  )
+  if (order === 'critical')
+    return (
+      <Panel title="Cobertura del mínimo" controls={controls}>
+        {matching.length === 0 && <Empty />}
+        {slice.map((i) => (
+          <div key={i.code} tabIndex={0} className="py-2 text-sm">
+            <div className="flex justify-between gap-2">
+              <span>
+                {i.name} · {i.code}
+              </span>
+              <strong>
+                {quantity(i.current, i.unit)} ·{' '}
+                {i.coverage === null ? 'Sin mínimo' : numberFormatter.format(i.coverage) + '%'}
+              </strong>
+            </div>
+            <div className="mt-1 h-2 rounded bg-slate-100">
+              <div
+                className={
+                  'h-full rounded ' +
+                  (i.current <= 0 ? 'bg-red-600' : i.current <= i.minimum ? 'bg-amber-500' : 'bg-cyan-600')
+                }
+                style={{ width: (Math.max(0, i.coverage ?? 0) / maxCoverage) * 100 + '%' }}
+              />
+            </div>
+          </div>
+        ))}
+      </Panel>
+    )
+  return (
+    <>
+      <Bars
+        title="Stock actual frente al mínimo"
+        caption={unit ? `Artículos activos en ${unit}.` : undefined}
+        labels={slice.map(({ name, code }) => `${name} · ${code}`)}
+        horizontal
+        format={(value) => quantity(value, unit)}
+        series={[
+          { name: 'Stock actual', color: tones.cyan, values: slice.map(({ current }) => current) },
+          { name: 'Stock mínimo', color: tones.amber, values: slice.map(({ minimum }) => minimum) },
+        ]}
+        controls={
+          <div className="flex flex-wrap items-center gap-2 text-xs text-slate-700">
+            {controls}
+            {units.length > 1 && (
+              <label className="font-semibold">
+                Unidad{' '}
+                <select
+                  className="ml-1 rounded border border-slate-300 bg-white p-1"
+                  value={unit}
+                  onChange={(event) => {
+                    setUnit(event.target.value)
+                    setPage(1)
+                  }}
+                >
+                  {units.map((unit) => (
+                    <option key={unit}>{unit}</option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {pages > 1 && (
+              <>
+                <button
+                  aria-label="Artículos anteriores"
+                  className="rounded border border-slate-300 px-2 py-1 disabled:opacity-40"
+                  type="button"
+                  disabled={current === 1}
+                  onClick={() => setPage(current - 1)}
+                >
+                  ‹
+                </button>
+                <span>
+                  {current} / {pages}
+                </span>
+                <button
+                  aria-label="Artículos siguientes"
+                  className="rounded border border-slate-300 px-2 py-1 disabled:opacity-40"
+                  type="button"
+                  disabled={current === pages}
+                  onClick={() => setPage(current + 1)}
+                >
+                  ›
+                </button>
+              </>
+            )}
+          </div>
+        }
+      />
+      {pages > 1 && (
+        <section hidden data-pdf-only>
+          <h2>Comparación completa de existencias en {unit}</h2>
+          <table>
+            <thead>
+              <tr>
+                <th>Artículo</th>
+                <th>Código</th>
+                <th>Stock actual</th>
+                <th>Stock mínimo</th>
+              </tr>
+            </thead>
+            <tbody>
+              {matching.map((item) => (
+                <tr key={item.code}>
+                  <td>{item.name}</td>
+                  <td>{item.code}</td>
+                  <td>{quantity(item.current, unit)}</td>
+                  <td>{quantity(item.minimum, unit)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      )}
+    </>
+  )
 }
 
 function ProductionPanel({ data, detailed }: { data: ProductionData; detailed: boolean }) {
@@ -242,9 +388,9 @@ function ProductionPanel({ data, detailed }: { data: ProductionData; detailed: b
           ]} />
         <Doughnut title="Merma de producto por causa" caption={output ? `${completed} Cantidades en ${output.unit}.` : completed}
           slices={output?.waste ?? []} format={(value) => quantity(value, output?.unit ?? '')} />
-        <Bars title="Producción obtenida por producto" caption={output ? `${completed} Hasta diez productos en ${output.unit}.` : completed}
-          labels={output?.products.slice(0, 10).map(({ name }) => name) ?? []} horizontal format={(value) => quantity(value, output?.unit ?? '')}
-          series={[{ name: 'Obtenida', color: tones.emerald, values: output?.products.slice(0, 10).map(({ value }) => value) ?? [] }]} />
+        <Bars title="Producción obtenida por producto" caption={output ? `${completed} Hasta ${data.limit} productos en ${output.unit}.` : completed}
+          labels={output?.products.slice(0, data.limit).map(({ name }) => name) ?? []} horizontal format={(value) => quantity(value, output?.unit ?? '')}
+          series={[{ name: 'Obtenida', color: tones.emerald, values: output?.products.slice(0, data.limit).map(({ value }) => value) ?? [] }]} />
       </>}
       <Panel title="Últimos lotes del período" caption="Ordenados por fecha prevista.">
         {data.recent.length === 0 ? <Empty>No hay lotes para el período.</Empty> : <ul className="divide-y divide-slate-100 text-sm">

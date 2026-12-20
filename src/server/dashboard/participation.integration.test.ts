@@ -64,7 +64,10 @@ it.skipIf(!securityTestDatabaseUrl)(
       expect(rows.slice(0, 3).map((r: { coverage: number }) => r.coverage)).toEqual([0, 100, 120])
       expect(rows.slice(0, 3).map((r: { status: string }) => r.status)).toEqual(['SIN_STOCK', 'ALERTA', 'NORMAL'])
       await save({ ...defaults, limit: 3, anonymous: false })
-      const reduced = (await panel()).accounting.trade.distribution[0]
+      const limited = await panel()
+      expect(limited.production.limit).toBe(3)
+      expect(limited.stock.limit).toBe(3)
+      const reduced = limited.accounting.trade.distribution[0]
       expect(reduced.total).toBe(100)
       expect(reduced.slices.map((s: { value: number }) => s.value)).toEqual([60, 20, 20])
       const sale = sell(products[0], 1)

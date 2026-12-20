@@ -47,6 +47,14 @@ it.skipIf(!securityTestDatabaseUrl)(
         const trade = (await response.json()).accounting.trade
         return trade.distribution[0].total as number
       }
+      const gross = async () => {
+        const response = await request('/dashboard?area=accounting&from=' + date + '&to=' + date, {
+          cookie: admin,
+        })
+        const trade = (await response.json()).accounting.trade
+        return trade.receiptsByMethod.find((row: { name: string }) => row.name === 'EFECTIVO').value as number
+      }
+      const originalGross = await gross()
       const before = await effective()
       const path = '/accounting/operations/' + sale.id
       const body = { revision: 0, reason: code, paymentMethod: 'EFECTIVO', lines: [{ quantity: 3, total: 30 }] }
@@ -81,6 +89,7 @@ it.skipIf(!securityTestDatabaseUrl)(
       expect(await effective()).toBeCloseTo(before - 20, 2)
       await post(path + '/cancel', { date, reason: code, returnStock: true })
       expect(await effective()).toBeCloseTo(before - 50, 2)
+      expect(await gross()).toBe(originalGross)
       expect(await state()).toEqual({ stock: 10, total: 30, cash: 0, count: 4, versions: 1 })
       // Un crédito conserva lo cobrado. Solo el exceso se devuelve al corregir.
       const credit = await post('/accounting/operations', {

@@ -496,7 +496,7 @@ model CategoriaMovimiento {
   @@map("categoria_movimiento")
 }
 
-/// El signo negativo se reserva a compensaciones de un asiento previo.
+/// El signo negativo indica una compensación o la devolución de un cobro en una corrección.
 model MovimientoEconomico {
   id               BigInt                  @id @default(autoincrement())
   operacionId      BigInt
