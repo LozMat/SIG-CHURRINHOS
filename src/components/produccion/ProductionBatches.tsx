@@ -55,13 +55,41 @@ interface Props {
   cancel: (id: number, reason: string) => Promise<unknown>
 }
 
+// Los lotes históricos pueden tener pérdidas en más de un material.
+function losses(batch: BatchDetail) {
+  const entries = batch.consumptions.flatMap((line) =>
+    line.waste
+      ? [
+          {
+            item: line.itemName,
+            unit: line.unitCode,
+            quantity: line.waste,
+            reason: line.reason,
+          },
+        ]
+      : [],
+  )
+  if (batch.productWaste)
+    entries.push({
+      item: batch.productName,
+      unit: batch.unit,
+      quantity: batch.productWaste.quantity,
+      reason: batch.productWaste.reason,
+    })
+  return entries
+}
+
 export default function ProductionBatches({
   approval,mayApprove,mayConsume,batches, recipes, inventory, movements, editable, mayAdjust, mayPreview, onDataChange, preview, create, update, validate, start, finish, adjust, cancel,
 }: Props) {
   const [search, setSearch] = useState('')
   const [from,setFrom]=useState('')
   const [to,setTo]=useState('')
-  const [lossOnly,setLossOnly]=useState(false)
+  const [lossOnly, setLossOnly] = useState(false)
+  const [lossQuantity, setLossQuantity] = useState('')
+  const [lossUnit, setLossUnit] = useState('')
+  const [lossAmount, setLossAmount] = useState('')
+  const hasLossCost = batches.some((batch) => batch.lossCost != null)
   const [state, setState] = useState('')
   const [creating, setCreating] = useState(false)
   const [selectedId, setSelectedId] = useState<number | null>(null)
@@ -69,12 +97,22 @@ export default function ProductionBatches({
   const operation = useOperation(onDataChange)
   const selected = batches.find((batch) => batch.id === selectedId)
   const selectedRecipe = recipes.find((recipe) => recipe.id === selected?.recipeId)
-  const filtered = batches.filter((batch) => (
-    (!from||batch.productionDate>=from)&&(!to||batch.productionDate<=to)
-    &&(!lossOnly||batch.productWaste||batch.consumptions.some(c=>c.waste))
-    && (!state || batch.stateName === state)
-    && matches(search,`${batch.code} ${batch.productName} ${batch.responsible} ${batch.productWaste?.reason??""} ${batch.consumptions.map(c=>c.reason).join(" ")}`)
-  ))
+  const filtered = batches.filter(
+    (batch) =>
+      (!from || batch.productionDate >= from) &&
+      (!to || batch.productionDate <= to) &&
+      (!lossOnly ||
+        ((!hasLossCost || !lossAmount || batch.lossCost === Number(lossAmount)) &&
+          losses(batch).some(
+            (entry) =>
+              (!lossUnit || entry.unit === lossUnit) && (!lossQuantity || entry.quantity === Number(lossQuantity)),
+          ))) &&
+      (!state || batch.stateName === state) &&
+      matches(
+        search,
+        `${batch.code} ${batch.productName} ${batch.responsible} ${batch.productWaste?.reason ?? ''} ${batch.consumptions.map((c) => c.itemName + ' ' + (c.reason ?? '')).join(' ')}`,
+      ),
+  )
   const selectedMovements = movements.filter((movement) => selected && movement.originId === selected.id && movement.originType === 'Produccion')
   const activeProducts = new Set(inventory.filter((item) => item.active).map((item) => item.id))
   const currentRecipes = recipes.filter((recipe) => recipe.active && activeProducts.has(recipe.productId))
@@ -203,7 +241,7 @@ export default function ProductionBatches({
         title="Lotes de producción"
       >
         <div className="grid gap-3 px-4 py-3 sm:grid-cols-[minmax(12rem,22rem)_minmax(8rem,12rem)]">
-          <Field label="Buscar lote o producto"><input className={fieldClass} onChange={(event) => setSearch(event.target.value)} type="search" value={search} /></Field>
+          <Field label="Buscar lote o producto, responsable, insumo o motivo"><input className={fieldClass} onChange={(event) => setSearch(event.target.value)} type="search" value={search} /></Field>
           <Field label="Desde"><input className={fieldClass} type="date" value={from} onChange={e=>setFrom(e.target.value)}/></Field>
           <Field label="Hasta"><input className={fieldClass} type="date" value={to} onChange={e=>setTo(e.target.value)}/></Field>
           <label><input type="checkbox" checked={lossOnly} onChange={()=>setLossOnly(!lossOnly)}/> Solo con merma</label>
@@ -213,13 +251,32 @@ export default function ProductionBatches({
               {Object.entries(batchStateLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </select>
           </Field>
+          {lossOnly && <>
+            <Field label="Cantidad perdida">
+              <input type="number" min="0" step="0.001" className={fieldClass} value={lossQuantity}
+                onChange={(e) => setLossQuantity(e.target.value)} />
+            </Field>
+            <Field label="Unidad de merma">
+              <select className={fieldClass} value={lossUnit} onChange={(e) => setLossUnit(e.target.value)}>
+                <option value="">Todas</option>
+                {[...new Set(batches.flatMap(losses).map((entry) => entry.unit))].sort().map((unit) => <option key={unit}>{unit}</option>)}
+              </select>
+            </Field>
+            {hasLossCost && <Field label="Costo de la merma (ARS)">
+              <input type="number" min="0" step="0.01" className={fieldClass} value={lossAmount}
+                onChange={(e) => setLossAmount(e.target.value)} />
+            </Field>}
+          </>}
         </div>
         <PdfReport className="px-4 pb-3" title="Lotes de producción"
           metadata={[`${filtered.length} lotes`, !!search.trim() && `Búsqueda: ${search.trim()}`,
+            !!from && `Desde ` + from, !!to && `Hasta ` + to,
+            lossOnly && 'Solo con merma', lossOnly && !!lossQuantity && 'Cantidad perdida ' + lossQuantity,
+            lossOnly && !!lossUnit && 'Unidad ' + lossUnit, lossOnly && hasLossCost && !!lossAmount && 'Costo ARS ' + lossAmount,
             !!state && `Estado: ${batchStateLabels[state] ?? state}`]}>
           <Table
             empty={filtered.length ? undefined : 'No hay lotes para estos filtros.'}
-            headings={['Lote', 'Producto', 'Fecha prevista', 'Estado', 'Objetivo', 'Obtenido', 'Responsable', 'Cierre', 'Acciones']}
+            headings={['Lote', 'Producto', 'Fecha prevista', 'Estado', 'Objetivo', 'Obtenido', ...(lossOnly ? ['Merma'] : []), 'Responsable', 'Cierre', 'Acciones']}
           >
             {filtered.map((batch) => (
               <tr className="hover:bg-slate-50" key={batch.id}>
@@ -227,8 +284,14 @@ export default function ProductionBatches({
                 <td className={`${cellClass} font-semibold text-slate-900`}>{batch.productName}</td>
                 <td className={`${cellClass} whitespace-nowrap`}>{dateLabel(batch.productionDate)}</td>
                 <td className={cellClass}><StateBadge value={batch.stateName} />{batch.extraordinary&&<p>Merma extraordinaria</p>}{batch.deviation&&<p>Desvío de rendimiento</p>}</td>
-                <td className={cellClass}>{numberFormatter.format(batch.targetUnits)}</td>
-                <td className={cellClass}>{numberFormatter.format(batch.obtainedUnits)}</td>
+                <td className={cellClass}>{quantityLabel(batch.targetUnits, batch.unit)}</td>
+                <td className={cellClass}>{quantityLabel(batch.obtainedUnits, batch.unit)}</td>
+                {lossOnly && <td className={cellClass}>
+                  {losses(batch).map((entry, index) => <div key={index}>
+                    {entry.item} · {quantityLabel(entry.quantity, entry.unit)} {entry.reason}
+                  </div>)}
+                  {batch.lossCost != null && <div>ARS {numberFormatter.format(batch.lossCost)}</div>}
+                </td>}
                 <td className={cellClass}>{batch.responsible}</td>
                 <td className={`${cellClass} whitespace-nowrap`}>{dateLabel(batch.finishedAt)}</td>
                 <td data-pdf-omit className={cellClass}><button className={secondaryClass} onClick={() => chooseBatch(batch.id)} type="button">Ver lote</button></td>

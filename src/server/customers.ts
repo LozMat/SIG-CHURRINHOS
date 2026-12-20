@@ -68,6 +68,14 @@ export function customerRouter(db: PrismaClient, security: PrismaSecurityService
     )
     const { policy } = await readPolicy(db)
     const sale = entity === 'products'
+    // Un DNI o CUIT puede escribirse con los separadores del documento.
+    const documentTerm = entity === 'clients' && /^[0-9.\s-]+$/.test(q) ? q.replace(/\D/g, '') : ''
+    const documentMatch = documentTerm
+      ? Prisma.sql`strpos(document, ${documentTerm}) > 0`
+      : Prisma.sql`FALSE`
+    const exactDocument = documentTerm
+      ? Prisma.sql`coalesce(document = ${documentTerm}, false)`
+      : Prisma.sql`FALSE`
     const source =
       entity === 'clients'
         ? Prisma.sql`SELECT id, 'C-'||id code,nombre name,email,telefono phone,documento document,activo active,
@@ -84,8 +92,8 @@ export function customerRouter(db: PrismaClient, security: PrismaSecurityService
     const rows = await db.$queryRaw<{ terms: string[]; id: number }[]>(Prisma.sql`
    WITH options AS (${source}), search AS (SELECT lower(unaccent(${q}::text)) term)
    SELECT options.* FROM options, search
-   WHERE term='' OR EXISTS (SELECT FROM unnest(terms) f WHERE strpos(lower(unaccent(f)),term)>0)
-   ORDER BY EXISTS (SELECT FROM unnest(terms) f WHERE lower(unaccent(f))=term) DESC,
+   WHERE term='' OR ${documentMatch} OR EXISTS (SELECT FROM unnest(terms) f WHERE strpos(lower(unaccent(f)),term)>0)
+   ORDER BY (${exactDocument} OR EXISTS (SELECT FROM unnest(terms) f WHERE lower(unaccent(f))=term)) DESC,
     lower(unaccent(name)),id LIMIT 21 OFFSET ${page * 20}`)
     res.json({
       columns: policy[entity],
