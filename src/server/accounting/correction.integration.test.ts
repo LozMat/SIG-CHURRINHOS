@@ -69,6 +69,8 @@ it.skipIf(!securityTestDatabaseUrl)(
         count: await db.movimientoStock.count({ where: { operacionId: sale.id } }),
         versions: await db.correccionVenta.count({ where: { operacionId: sale.id } }),
       })
+      expect(sale.settlementMethod).toBe('EFECTIVO')
+      expect((await correct({ ...body, paymentMethod: undefined })).ok).toBe(false)
       expect((await correct(body, seller)).status).toBe(403)
       expect((await correct({ ...body, customerId: 1 })).status).toBe(400)
       // Inyectar el fallo en el servicio con una transacción exterior que se revierte al terminar.
@@ -101,7 +103,7 @@ it.skipIf(!securityTestDatabaseUrl)(
         lines: [{ quantity: 5, total: 50, itemId }],
       })
       const creditPath = '/accounting/operations/' + credit.id
-      expect(await post(creditPath + '/correct', body)).toMatchObject({ total: 30, paid: 25, pending: 5 })
+      expect(await post(creditPath + '/correct', { ...body, paymentMethod: undefined })).toMatchObject({ total: 30, paid: 25, pending: 5 })
       expect(
         await post(creditPath + '/correct', {
           ...body,

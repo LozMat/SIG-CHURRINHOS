@@ -91,7 +91,11 @@ export function settlement(row: Pick<StoredOperation, 'tipo' | 'anuladaEn' | 'to
 
 export function operationRow(row: StoredOperation) {
   const settled = settlement(row)
+  const methods = new Set(
+    row.movimientos.filter((entry) => entry.tipo === 'INGRESO' && entry.importe.gt(0)).map((entry) => entry.medio),
+  )
   return {
+    settlementMethod: row.tipo === 'VENTA' && methods.size === 1 ? [...methods][0] : undefined,
     id: Number(row.id), revision:row.revision, customerId:row.clienteId, type: row.tipo, date: isoDate(row.fecha), party: row.contraparte, concept: row.concepto,
     reference: row.comprobante, notes: row.observacion, condition: row.condicion, subtotal: Number(row.subtotal),
     total: Number(row.total), paid: settled.toNumber(), pending: row.anuladaEn ? 0 : money(row.total.toFixed(2)).minus(settled).toNumber(),
@@ -310,7 +314,8 @@ export async function correctSale(tx: Tx, actor: Actor, id: bigint, input: z.inf
   // En crédito se conserva lo efectivamente cobrado, salvo el excedente que se devuelve.
   const target = row.condicion === 'CONTADO' || paid.gt(pricing.total) ? pricing.total : paid
   const delta = target.minus(paid)
-  if (!delta.isZero())
+  if (!delta.isZero()) {
+    if (!input.paymentMethod) throw new DomainError('MEDIO_REQUERIDO', 'Indicá el medio del cobro o devolución.')
     await postEconomic(tx, {
       operacionId: id,
       actorId: actor.id,
@@ -321,6 +326,7 @@ export async function correctSale(tx: Tx, actor: Actor, id: bigint, input: z.inf
       medio: input.paymentMethod,
       concepto: `Corrección de venta #${id} · v${revision}`,
     })
+  }
   const updated = await tx.operacionContable.update({
     where: { id, revision: row.revision },
     data: {

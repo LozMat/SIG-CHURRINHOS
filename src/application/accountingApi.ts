@@ -14,7 +14,8 @@ export type CategoryTotal = { name: string; type: MovementType; amount: number }
 export type AccountingTotals = { income: number; expenses: number; result: number }
 export type AccountingCatalog = { canCorrect:boolean;canViewCustomers:boolean;canCreateCustomers:boolean;anonymous:boolean;negative:boolean; categories: Category[]; items: AccountingItem[]; discountLimit: number }
 export type Operation = {
-  revision:number
+  revision: number
+  settlementMethod?: PaymentMethod
   customerId:number|null
   id: number
   type: OperationType

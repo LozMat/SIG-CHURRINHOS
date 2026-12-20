@@ -37,6 +37,6 @@ export const equityInput = z.object({ amount: z.number().finite().min(-1e9).max(
 export const correctionInput = z.strictObject({
   revision: z.number().int().nonnegative(),
   reason: requiredText(300),
-  paymentMethod,
+  paymentMethod: paymentMethod.optional(),
   lines: z.array(z.strictObject({ quantity, total: money })).min(1).max(100),
 })

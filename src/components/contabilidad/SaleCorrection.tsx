@@ -83,7 +83,14 @@ export default function SaleCorrection({ operation, onChange }: { operation: Ope
         {accountingMoney.format(cash.abs().toNumber())}
       </p>
       <Field label="Motivo de corrección" name="reason" required maxLength={300} />
-      <PaymentSelect name="paymentMethod" />
+      {(cash.lt(0) || (operation.condition === 'CONTADO' && cash.gt(0))) && (
+        <PaymentSelect
+          label={cash.lt(0) ? 'Medio de devolución' : 'Medio de cobro'}
+          name="paymentMethod"
+          defaultValue={operation.settlementMethod ?? ''}
+          required
+        />
+      )}
       {error && <p role="alert">{error}</p>}
       <div>
         <button type="button" className={secondary} onClick={() => setOpen(false)}>
