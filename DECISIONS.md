@@ -34,13 +34,13 @@ Registro inicial del 10 de diciembre de 2026. **Vigente** describe una decisión
 
 **Consecuencia.** Una salida inválida revierte la operación incluida en la transacción. Los reintentos de serialización se manejan en `transact`. La semántica de reenvíos de la API es una decisión independiente. [Repositorio](src/server/stock/repository.ts) · [Transacciones](src/server/prisma.ts) · [Rutas Stock](src/server/stock/routes.ts) · [Rutas contables](src/server/accounting/routes.ts)
 
-## D05 · Recetas versionadas y cierre de lotes por kg
+## D05 · Recetas versionadas y cierre en unidad base
 
 **Estado.** Vigente. Ratificación de las diferencias con el PDF pendiente.
 
-**Contexto y decisión.** Cada lote referencia una versión de receta. Validar e iniciar comprueban disponibilidad. Al cerrar, se registra el consumo real, la merma y el producto apto. El sistema actual opera en kg con hasta tres decimales para el producto y admite cierre en cero con causa. Para materias primas emplea su unidad base y controla si admite fracciones.
+**Contexto y decisión.** Cada lote referencia una versión de receta. Validar e iniciar comprueban disponibilidad. Al cerrar, se registra el consumo real, la merma y el producto apto. Se conservan kg con tres decimales y unidades enteras. Se admite cierre en cero con consumo, sin causa obligatoria. Para materias primas emplea su unidad base y controla si admite fracciones.
 
-**Consecuencia.** Las versiones históricas conservan la fórmula aplicada y el saldo puede variar entre el inicio y el cierre. El PDF describe unidades producidas enteras, conversión y tolerancias. Cualquier cambio requiere ratificar esas diferencias y decidir cómo tratar indivisibles y lotes descartados. [README](README.md#criterios-operativos) · [Producción](src/server/stock/production.ts) · [CORE, pp. 24–25](src/imports/SIG_Churrinhos.pdf#page=24) · [CU-STK-03/04, pp. 36–37](src/imports/SIG_Churrinhos.pdf#page=36)
+**Consecuencia.** Las versiones históricas conservan la fórmula aplicada y el saldo puede variar entre el inicio y el cierre. El techo de los insumos indivisibles se aplica al cociente exacto. No hay reserva al iniciar. Si se cancela una tanda iniciada solo se descuenta lo irrecuperable. [README](README.md#criterios-operativos) · [Producción](src/server/stock/production.ts) · [CORE, pp. 24–25](src/imports/SIG_Churrinhos.pdf#page=24) · [CU-STK-03/04, pp. 36–37](src/imports/SIG_Churrinhos.pdf#page=36)
 
 ## D06 · Caja en ARS y balances mensuales por versión
 
@@ -60,12 +60,24 @@ Registro inicial del 10 de diciembre de 2026. **Vigente** describe una decisión
 
 **Criterio de revisión.** Revisar la propuesta con los resultados de pruebas y mediciones y repasar las dependencias efectivas antes de retirar componentes. [Hoja de ruta](ROADMAP.md)
 
+## D08 · Gestión comercial y trazabilidad
+
+**Candidata del 20 de diciembre.** Un documento JSON versionado y validado con Zod mantiene juntas políticas que se deben restaurar de manera atómica. Frente a una tabla genérica de pares clave y valor, el esquema permite detectar campos desconocidos y validar el orden de los descuentos. Las entidades y relaciones operativas siguen en Prisma. La revisión evita sobrescribir una actualización concurrente. Cada diferencia tiene auditoría. El archivo es reutilizable en la misma base, ya que una excepción referencia el ID local de versión de receta.
+
+- **Alcance.** Seguridad asigna consulta, edición, importación, exportación y restauración. Confirmación conjunta para cambios que habilitan negativos, modifican descuentos, permiten omitir cliente o cambian aprobaciones. Afectan existencias, importes o controles de la operación. Columnas, motivos y umbrales informativos se aplican sin otro diálogo.
+- **Producción.** Se conservan al iniciar costos de referencia y tolerancias efectivas. La excepción por versión de receta prevalece sobre la global, incluso en cero. Umbrales de pérdida y desvío quedan sin activar hasta definirlos. Pérdida porcentual sobre cantidad prevista del mismo insumo o producto. Desvío absoluto respecto de la estimación ajustada si es positiva. Una receta proporcional admite estimar a partir del insumo útil con tope en el plan. Se redondea hacia abajo para el producto entero. En insumos indivisibles se solicita el dato real. Se permite superar el plan.
+- **Existencias.** El mínimo por artículo gobierna también el aviso. Cada salida consulta la política vigente al contabilizar, aunque el lote se iniciara antes. Con negativos desactivados se bloquea la salida que los genere o agrave. Un ingreso puede recuperar parte del faltante. Activarlos habilita una excepción explícita sobre agotados en venta y conserva la trazabilidad de saldos. No se valúan faltantes. Un sistema de costo real requeriría elegir cómo regularizar al reponer o diferir la valoración.
+- **Importes.** El total acordado prevalece en cada línea. Una referencia ausente permite carga manual y cero es un precio válido. El catálogo no cambia. El descuento explícito continúa sujeto al perfil. Se conserva el contrato unitario para integraciones anteriores. No hay tarifa por cliente o proveedor. El proveedor habitual es una sugerencia.
+- **Correcciones.** Se admiten cambios de cantidad e importe sobre los renglones originales. Descuento y envío se conservan. Se registra la diferencia de contado a fecha operativa de la corrección. En crédito se mantiene lo cobrado y se reintegra solo el exceso. El medio se sugiere cuando el original es único. Se conservan ambas versiones, actor y motivo. Reasignar cliente requiere una decisión independiente de Auditor o Administrador con permiso. La bitácora vincula la venta y la revisión.
+- **Indicadores.** Se atribuye al producto su parte del descuento según subtotales acumulados redondeados a centavos. Se excluyen fletes y ventas anuladas. El cambio comercial se refleja en la fecha de venta y la diferencia de caja en la fecha de registro. El calendario de Córdoba usa extremos inclusivos. Semana desde el lunes, mes desde el día uno, ambos hasta hoy. Últimos tres meses usa los tres meses completos anteriores.
+- **Alcance contable pendiente.** D06 cubre caja y versiones mensuales. El modelo carece de períodos bloqueados, reapertura formal y plan de cuentas de partida doble. Una alternativa es agregar bloqueo y reapertura auditada a los balances de caja, definiendo qué fecha rige. Llevar mayor y pérdidas contables requiere además definir cuentas, contrapartidas y método de valuación. El costo de pérdida disponible es analítico y no modifica el costo de producto.
+
 ## Decisiones abiertas
 
 | Tema | Resolución pendiente |
 | --- | --- |
 | Autorización y privacidad | Definir capacidades del perfil de ajuste, las vías de cobro y la proyección de costos y proveedores. T02 y T06. |
-| Producción, stock y fechas | Acordar conversión, merma, descarte de lotes, reservas, techo de indivisibles, planilla y tratamiento de retroactivos. T04, T05, T07 y T08. |
+| Producción, stock y fechas | Acordar conversiones adicionales, reservas, planilla y tratamiento de retroactivos. T04, T07 y T08. |
 | Saldos y recurrencias | Acordar recálculo, períodos admitidos y automatización de vencimientos. T09. |
 | Recuperación y reenvíos | Acordar comportamiento ante fallos de SMTP y respuestas perdidas en mutaciones contables. T10 y T12. |
 | Operación | Definir volumen objetivo y ambiente de producción, y fijar criterios de recuperación, respaldo y medición. T13 y T15. |

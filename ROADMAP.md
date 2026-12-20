@@ -4,6 +4,8 @@ Hoja de ruta revisada para la defensa de diciembre de 2026. Cada tarea tiene evi
 
 ## Punto de partida comprobado
 
+El [registro de la candidata](docs/aceptacion.md) actualiza la etapa 2 con regresiones de caja, stock y lotes. Siguen abiertos el tratamiento de regalos, la paginación de historiales y las definiciones de cierre contable.
+
 | Entrega del alcance G02 | Estado observado |
 | --- | --- |
 | Primera · Seguridad, Stock y Producción | Los tres módulos tienen SPA, rutas y persistencia implementadas. Las regresiones de la revisión de defensa cubren administración de cuentas, correo, auditoría y permisos de lectura de lotes. |
@@ -22,7 +24,7 @@ El árbol declara la versión `2.0.0`. La evidencia de revisiones anteriores se 
 
 ## Decisiones que condicionan el alcance
 
-- Para Stock y Producción, acordar unidad y redondeo, tratamiento de borradores, tolerancias y mermas, fechas retroactivas y necesidad de reservas. Eso define qué partes de T05, T07 y T08 se implementan.
+- Para Stock y Producción, ratificar conversiones adicionales, fechas retroactivas y necesidad de reservas. Eso define qué partes de T05, T07 y T08 se implementan.
 - Para Contabilidad, acordar cómo tratar un balance desactualizado, si hacen falta rangos parciales de mes y qué automatización de vencimientos se necesita. Eso define T09.
 - Para roles, acordar quién puede corregir lotes, cobrar ventas por cada vía y consultar costos o proveedores. Eso completa la matriz de T06.
 - Para operación, acordar volumen objetivo, ambiente y frecuencia de respaldo antes de medir y fijar criterios de despliegue. Eso define T13 y T15.

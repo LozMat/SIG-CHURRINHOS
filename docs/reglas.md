@@ -1,8 +1,105 @@
-# RF-06 · Inventario previo a la parametrización
+# RF-06 · Inventario de reglas
 
 Revisión 9bf55cdce86b951a32adc1dd20345438af7de0a2 en main. Valor observado por familia y recomendación con fundamento inferido. Aprobado habilita el cambio descrito, pendiente requiere ratificación, satisfecho se conserva e invariante queda fuera de Variables. Ubicaciones por coincidencia léxica de símbolos y términos, incluidos consumidores, pruebas y PMV. Pueden incluir referencias incidentales y omitir usos indirectos.
 
 Orden por dependencia — autorización y persistencia, política, catálogos y operaciones, lotes, indicadores y verificación integrada. Ausentes en esta revisión — entidad proveedor, cuenta contable, tarifa por proveedor, precio de venta y permisos específicos de clientes.
+
+## Lectura de la candidata
+
+La base se relevó antes de las migraciones en `1f14075`. Cada título identifica ámbito, entidades y clasificación original. En las recomendaciones, el riesgo evitado explica el beneficio y el fundamento inferido. El [registro de aceptación](aceptacion.md) reúne los criterios RF y el estado final. En esta tabla, «fijo» indica un control que no debe exponerse como política comercial. Las operaciones usan la API persistente. El PMV en memoria sirve como antecedente y fuente de datos de demostración.
+
+| Familia | Alcance efectivo en `f98c319` | Conflicto, riesgo o decisión |
+| --- | --- | --- |
+| R01–R03 | Cuenta y permisos efectivos en cada petición. Eventos en la transacción de escritura y versiones independientes para recuperar valores. | Los permisos directos y heredados deben respetar la misma denegación en la API. Intentos y caducidad quedan en Seguridad. |
+| R04–R05 | Unidad por artículo, kg o u en productos. Mínimo individual y aviso hasta ese valor inclusive. | Se eliminó el multiplicador adicional en el recorrido persistente. La proyección de planilla en kg sigue acotada al PMV. |
+| R06–R07 | Negativos globales desactivados. Saldos y cantidades de movimientos conservan sus validaciones aritméticas. | El antiguo bloqueo SQL incondicional impedía el parámetro. La política se aplica ahora en `postStock`. Una escritura por SQL por fuera del servicio podría eludirla. |
+| R08 | Planilla histórica y regalos por texto. | Pendiente T04. Separar motivo estructurado o acordar tratamiento neto con el negocio antes de automatizarlo. |
+| R09–R11 | Rendimiento por versión. Inicio directo, aprobación opcional global, umbral de pérdida por receta con herencia y desvío global. | Separar diferencia de rendimiento de la pérdida declarada evita retirar dos veces el insumo. La unidad indivisible se calcula antes de redondear. |
+| R12–R14 | Total de línea con centavos, descuento según permisos y topes de 5, 15 y 100 % iniciales. Caja y compensaciones fijas. | Se reemplazó la fórmula duplicada de vista previa. La corrección optimista evita aplicar dos devoluciones por un reintento. |
+| R15 | Relación opcional con cliente activo. Anonimato global habilitado. | El proveedor habitual solo sugiere texto. El requisito de completarlo en la pantalla de compra se distingue del contrato HTTP opcional. No se creó una política de proveedores. |
+| R16–R17 | Categorías, recurrencias y balance mensual versionado en caja. | Las versiones previas son históricas. Se requiere definición contable adicional para bloqueo formal y mayor de partida doble. |
+| R18–R19 | Fecha civil de operación y momento del movimiento. Transacción serializable con reintentos. | Un ajuste de hoy no reemplaza un asiento viejo. La fecha del panel comercial sigue a la venta. |
+| R20 | Panel global de 10 categorías y umbral 10 %. La cobertura compara mínimos por artículo. | Separar unidades evita sumar kg con u. No se ofrece un ranking patrimonial basado en costos incompletos. |
+| R21 | Búsqueda remota comercial de 20 en 20. Columnas por entidad y filtro local para colecciones ya cargadas. | El tamaño de página es una decisión técnica. Las listas históricas crecen y siguen pendientes de paginación. |
+
+### Ubicaciones modificadas en `f98c319`
+
+Se incluyen los intervalos agregados o modificados respecto de `9bf55cd`, con sus símbolos de referencia. Las supresiones se consultan en la base o con `git diff -U0 9bf55cd f98c319`. Una línea de integración puede corresponder a más de una familia. El índice delimita evidencia por archivo y no certifica cobertura semántica de todas las reglas indirectas.
+
+<details><summary>Rutas, intervalos y símbolos del cambio</summary>
+
+- `prisma/initial-data.ts:30,53,75-104,129-131` · `seedInitialData`
+- `prisma/migrations/20261220000100_gestion/migration.sql:1-121` · `módulo`, `item_inventariable`, `operacion_contable`, `produccion`, `politica_comercial`, `cliente`, `reasignacion`, `correccion_venta`, `revision_produccion`, `existencia_stock`, `movimiento_stock`
+- `prisma/migrations/20261220000200_permisos_gestion/migration.sql:1-42` · `módulo`
+- `prisma/reset.test.ts:62-63` · `database`
+- `prisma/reset.ts:34` · `verifyInitialState`
+- `prisma/schema.prisma:23-24,237-238,351-366,368-373,376-378,415-419,447,499,572-640` · `ModuloPermiso`, `ItemInventariable`, `Produccion`, `OperacionContable`, `CategoriaMovimiento`, `ConsumoProduccion`, `PoliticaComercial`, `Cliente`, `Reasignacion`, `CorreccionVenta`, `RevisionProduccion`
+- `prisma/showcase-data.ts:61,213` · `catalog`, `populateShowcase`
+- `scripts/aceptacion.mjs:1-197` · `módulo`, `require`, `url`, `chrome`, `browser`, `page`, `errors`, `button`, `login`, `choose`
+- `src/App.tsx:1,10,18-19,122-123` · `módulo`, `Variables`, `Workspace`
+- `src/application/accountingApi.ts:10,12,15,17-19,43,102` · `OperationLine`, `AccountingItem`, `AccountingCatalog`, `Operation`, `OperationInput`, `accountingApi`
+- `src/application/stockApi.ts:5-7,19,21-22,35-36,60-61,70,72,98,113-115` · `StockInventoryRow`, `StockRecipe`, `StockBatch`, `StockSnapshot`, `ItemForm`, `BatchForm`, `FinishBatchForm`, `stockApi`
+- `src/components/ArchitectureView.tsx:3-4` · `modules`
+- `src/components/Customers.tsx:1-295` · `módulo`, `labels`, `flags`, `Customer`, `RequestRow`, `CustomerForm`, `Customers`
+- `src/components/Dashboard.tsx:18,30-31` · `presets`, `Dashboard`
+- `src/components/Sidebar.tsx:32` · `Sidebar`
+- `src/components/Variables.tsx:1-279` · `módulo`, `State`, `entities`, `display`, `Variables`
+- `src/components/contabilidad/MovementsPanel.tsx:19,26,38` · `MovementsPanel`
+- `src/components/contabilidad/OperationForm.tsx:3-12,18-32,35,37-41,43,67-70,72-80,83,88,91,108-109,114-119,124,133-425,427-475,477-479` · `módulo`, `DraftLine`, `newLine`, `suggested`, `totalOf`, `OperationForm`
+- `src/components/contabilidad/OperationQuantityField.tsx:17,19,26` · `OperationQuantityField`
+- `src/components/contabilidad/OperationsPanel.tsx:12,28,36,71,181-182` · `módulo`, `OperationsPanel`, `OperationDetails`
+- `src/components/contabilidad/SaleCorrection.tsx:1-105` · `módulo`, `SaleCorrection`
+- `src/components/dashboard/Charts.tsx:2,5,30,34,40-41,65-66,73,83,86,93,100` · `módulo`, `Canvas`, `Bars`, `Doughnut`
+- `src/components/dashboard/DashboardSections.tsx:25,83,101,129,143,153-200,204-215,219-363,391-393` · `stockStates`, `AccountingPanel`, `StockPanel`, `Distribution`, `InventoryComparison`, `ProductionPanel`
+- `src/components/produccion/FinishForm.tsx:1-247` · `módulo`, `Props`, `FinishForm`
+- `src/components/produccion/ProduccionModule.tsx:24,38-40` · `ProduccionModule`
+- `src/components/produccion/ProductionBatches.tsx:1-3,36,39,49,59,62-64,73-76,91,100,115-116,137-139,148,167-173,207-209,229,306-313,315-316,327-329,337,344-386,388-390,393-425,498-499,515` · `módulo`, `BatchAction`, `Props`, `ProductionBatches`, `PlanForm`, `BatchTrace`
+- `src/components/produccion/RecipeCatalog.tsx:1-2,32,175-176,178,202-203` · `módulo`, `RecipeCatalog`, `RecipeForm`
+- `src/components/seguridad/AccessLog.tsx:1,22,88,90-92,95` · `módulo`, `AccessLog`
+- `src/components/seguridad/RolesView.tsx:2,19,54,60,72` · `módulo`, `RolesView`
+- `src/components/seguridad/UserAccessEditor.tsx:1,21,26,37,39,78` · `módulo`, `moduleLabels`, `UserAccessEditor`
+- `src/components/seguridad/UserPermissionsView.tsx:2,25-26,42-43,56` · `módulo`, `UserPermissionsView`
+- `src/components/seguridad/UsersTable.tsx:2,37-38,102` · `módulo`, `UsersTable`
+- `src/components/stock/InventoryCatalog.tsx:1,20,45,106,122-123,155,171-172,197,205` · `módulo`, `statuses`, `InventoryCatalog`, `CatalogForm`
+- `src/components/stock/InventoryMovements.tsx:1-2,42,56,71,78,98,140,196,202,258-260,289-291` · `módulo`, `Props`, `InventoryMovements`, `MovementForm`
+- `src/components/stock/StockModule.tsx:93` · `StockModule`
+- `src/components/ui/Search.tsx:1-287` · `módulo`, `Option`, `Page`, `Props`, `Search`, `localPage`
+- `src/config/modules.ts:3,45-51` · `AppModule`, `moduleCatalog`
+- `src/domain/accounting.ts:10-16,18-22,24-25` · `EconomicLine`
+- `src/domain/operatingCalendar.ts:8,12-13` · `RangePreset`, `presetDateRange`
+- `src/domain/participation.test.ts:1-23` · `módulo`
+- `src/domain/participation.ts:1-21` · `módulo`, `participation`, `coverage`
+- `src/domain/policy.ts:1-111` · `módulo`, `percent`, `columns`, `policySchema`, `Policy`, `defaults`, `descriptions`, `keys`, `critical`, `fields`, `differences`
+- `src/domain/security.ts:4-16,37` · `PermissionCode`, `SecurityModule`
+- `src/domain/yield.ts:1-32` · `módulo`, `YieldInput`, `yieldEstimate`, `exceeds`
+- `src/lib/search.ts:1-5` · `normalizeSearch`, `matches`
+- `src/server/accounting/accounting-issues.integration.test.ts:16` · `módulo`
+- `src/server/accounting/correction.integration.test.ts:1-124` · `módulo`
+- `src/server/accounting/operations.ts:6-8,12,32-33,94-96,98-99,113-115,125-126,131,141,229,254-354` · `módulo`, `discountLimit`, `operationRow`, `trade`, `reverseOperation`, `renewExpense`, `correctSale`
+- `src/server/accounting/routes.ts:7,14,16,43,49,53,62,78-87` · `módulo`, `createAccountingRouter`
+- `src/server/accounting/validation.ts:12-13,21,28,36-42` · `line`, `operationInput`, `operationFilters`, `equityInput`, `correctionInput`
+- `src/server/customers.ts:1-233` · `módulo`, `optional`, `customer`, `query`, `audit`, `activeCustomer`, `customerRouter`
+- `src/server/dashboard/participation.integration.test.ts:1-108` · `módulo`
+- `src/server/dashboard/routes.ts:6-8,37,40,45,49,56,87,100,103,109-110,125-126,141-142,144-162,174-184,186-190,199-202` · `módulo`, `stockDashboard`, `productionDashboard`, `accountingDashboard`, `readDashboard`
+- `src/server/index.ts:5-6,45-46` · `módulo`, `app`
+- `src/server/policy.integration.test.ts:1-77` · `módulo`
+- `src/server/policy.ts:1-101` · `módulo`, `readPolicy`, `actions`, `update`, `policyRouter`
+- `src/server/search.integration.test.ts:1-37` · `módulo`
+- `src/server/security/auth.ts:17` · `permissionModules`
+- `src/server/security/integration-fixture.ts:5-6,28-29` · `módulo`, `startSecurityIntegration`
+- `src/server/security/legacy-role-repair.integration.test.ts:21-22` · `migrationFile`
+- `src/server/security/seed.ts:48-71` · `seedSecurity`
+- `src/server/stock/production.ts:2-3,33,58,85-86,100-103,105-130,134-142,144-152,154-183,186-189,192-193,198-203,205-221,225-254,257-263,266,268-273,278,282-297,299-306,310,312-336,351,365` · `módulo`, `preview`, `saveBatch`, `validateBatch`, `startBatch`, `approveBatch`, `finishBatch`, `adjustBatch`, `cancelBatch`
+- `src/server/stock/repository.ts:2,67,89` · `módulo`, `postStock`, `stockStatus`
+- `src/server/stock/routes.ts:11-12,18,20,24-31,38,53,61,67,83,91-95,136-137,142,161,220,246-267,274-276,280` · `módulo`, `inventoryPermissions`, `batchPermissions`, `lossCost`, `readStock`, `createStockRouter`
+- `src/server/stock/validation.ts:15-16,47,49,52` · `editableItem`, `batchInput`, `finishInput`
+- `src/server/stock/yield.integration.test.ts:1-186` · `módulo`
+- `src/server/trade.integration.test.ts:1-108` · `módulo`
+- `vite.config.ts:12-13` · `módulo`
+
+</details>
+
+## Revisión original `9bf55cd`
 
 ## R01 · Seguridad · Usuario, Rol y Permiso · invariante
 

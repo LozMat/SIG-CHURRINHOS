@@ -2,6 +2,8 @@
 
 Sistema de gestión de stock, producción por lote y contabilidad para el emprendimiento de churrinhos. Incluye seguridad, administración de usuarios, auditoría y un panel de gestión. El alcance de ambas entregas y las pruebas contra los diagramas están en [docs/verification.md](docs/verification.md).
 
+La [matriz de aceptación](docs/aceptacion.md) reúne decisiones, pruebas y límites de la candidata. Para reproducirla seguí la [demostración](testing.md#demostración-de-la-candidata). El [inventario de reglas](docs/reglas.md) distingue las ubicaciones originales de las actuales.
+
 ## Ejecutar en desarrollo
 
 El flujo por defecto es **GNU/Linux**. Si clonás y ejecutás el proyecto con herramientas nativas de Windows, seguí [Windows con Git y PowerShell](#windows-con-git-y-powershell). Si trabajás dentro de WSL, usá el flujo de GNU/Linux con Git, Node y npm dentro de la distribución.
@@ -60,7 +62,7 @@ Al abrir esta carpeta con VS Code Remote Tunnels, la pestaña **Puertos** muestr
 
 ## Datos de demostración
 
-`npm run db:seed:demo` carga usuarios, roles, permisos, catálogo, stock inicial, recetas, un lote finalizado, operaciones contables y un balance. La carga se puede repetir. Todas estas cuentas locales usan **`SigDemo!2026`**.
+`npm run db:seed:demo` carga usuarios, roles, permisos, catálogo, stock inicial, recetas, dos lotes finalizados, un cliente recurrente, precios, operaciones contables y un balance. La carga se puede repetir. Todas estas cuentas locales usan **`SigDemo!2026`**.
 
 | Usuario | Rol |
 | --- | --- |
@@ -73,7 +75,7 @@ Al abrir esta carpeta con VS Code Remote Tunnels, la pestaña **Puertos** muestr
 
 Para inicializar una base de trabajo, fijá `SEED_ADMIN_EMAIL` y `SEED_ADMIN_PASSWORD` con una contraseña propia, ejecutá `npm run db:migrate` y después `npm run db:seed`. Esta modalidad carga la cuenta inicial, permisos, roles, categorías y unidades. Las cuentas nuevas verifican el correo y esperan asignación de permisos por un administrador.
 
-Si ya usabas una base de una versión anterior, ejecutá `npm run db:migrate` antes de volver a levantar la aplicación. La actualización recupera la lectura de lotes (`PRD_LOTES_VER`) en las bases que todavía tienen la matriz inicial anterior de Auditor. En **Seguridad → Acceso por usuario**, elegí el usuario y **Consultar stock** para otorgar la lectura del catálogo. La confirmación indica el código y la cuenta que lo recibió.
+Si ya usabas una base de una versión anterior, ejecutá `npm run db:migrate` antes de volver a levantar la aplicación. Las migraciones de gestión requieren la extensión PostgreSQL `unaccent` disponible y permisos para instalarla. Incorporan nuevos permisos en perfiles iniciales reconocibles. Revisá los perfiles personalizados en Seguridad. La actualización también recupera la lectura de lotes (`PRD_LOTES_VER`) en las bases que todavía tienen la matriz inicial anterior de Auditor. En **Seguridad → Acceso por usuario**, elegí el usuario y **Consultar stock** para otorgar la lectura del catálogo. La confirmación indica el código y la cuenta que lo recibió.
 
 ### Actividad histórica para la defensa
 
@@ -99,9 +101,12 @@ En PowerShell, asigná `$env:NODE_ENV='development'` y `$env:DB_RESET_TARGET='lo
 ## Criterios operativos
 
 - El inventario cambia por movimientos trazables. Las anulaciones conservan el original y registran su compensación.
-- Los lotes y productos terminados se gestionan en kg con hasta tres decimales, siguiendo la operación del PMV. Las materias primas usan su unidad base.
+- Los productos se gestionan en kg o unidades enteras (`u`). Cada insumo conserva su unidad base. Iniciar valida disponibilidad sin reservar. Finalizar registra el consumo real y el resultado obtenido. Una pérdida opcional queda incluida en el consumo o en el descarte de producto.
+- En Stock se mantienen el precio de venta y el costo de referencia en ARS por unidad base. El total editable del renglón incluye adicionales. Al cambiar la cantidad se conserva un importe manual hasta elegir **Volver al sugerido** o sustituir el artículo.
+- Clientes permite el alta desde la venta, la inactivación y la consulta histórica. La reasignación de una venta confirmada requiere solicitud y aprobación. **Corregir venta** requiere permiso propio y conserva el cliente.
+- Variables internas reúne políticas de stock, venta, producción, panel y búsqueda. Seguridad gobierna los accesos y las sesiones. La exportación JSON de política corresponde a la misma base y versiones de receta.
 - La contabilidad de gestión usa ARS y criterio de caja. La compra o venta confirmada actualiza el inventario. Los balances reconocen pagos y cobros efectivos, incluyendo los parciales. El envío cobrado se registra como ingreso a medida que se cobra, con prioridad sobre los productos. El costo interno de envío se registra como egreso al confirmar.
-- El límite de descuento sobre productos es 5% para Vendedor y 15% con el permiso general de gestión contable. El permiso especial de autorización habilita hasta 100%.
+- El límite inicial de descuento sobre productos es 5% para Vendedor y 15% con el permiso general de gestión contable. El permiso especial de autorización habilita hasta 100%.
 - Cada mes muestra un solo balance, actualizado a partir de sus movimientos de origen. Los cierres anteriores preservan su trazabilidad. En un egreso recurrente podés elegir el primer vencimiento. En meses más cortos se usa el último día y luego se recupera el día elegido.
 
 ## Reportes PDF
