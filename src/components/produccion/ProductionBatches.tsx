@@ -303,9 +303,17 @@ function Requirements({ rows, error, loading }: ReturnType<typeof useRequirement
 }
 
 function PlanForm({
-  batch, recipes, preview, pending, onClose, onSave,batches=[],approval,
+  batch,
+  recipes,
+  preview,
+  pending,
+  onClose,
+  onSave,
+  batches = [],
+  approval,
 }: {
-  batches?:BatchDetail[];approval?:boolean
+  batches?: BatchDetail[]
+  approval?: boolean
   batch?: BatchDetail
   recipes: RecipeVersionRow[]
   preview: Props['preview']
@@ -316,7 +324,9 @@ function PlanForm({
   const [recipeId, setRecipeId] = useState(recipes.find((recipe) => recipe.id === batch?.recipeId)?.id ?? 0)
   const [quantity, setQuantity] = useState(batch ? String(batch.targetUnits) : '')
   const recipe = recipes.find((candidate) => candidate.id === recipeId)
-  const previous=batches.filter(b=>b.recipeId===recipeId&&['FINALIZADO','AJUSTADO'].includes(b.stateName)).sort((a,b)=>Number(b.finishedAt)-Number(a.finishedAt))[0]
+  const previous = batches
+    .filter((b) => b.recipeId === recipeId && ['FINALIZADO', 'AJUSTADO'].includes(b.stateName))
+    .sort((a, b) => Number(b.finishedAt) - Number(a.finishedAt))[0]
   const requirements = useRequirements(preview, recipeId, Number(quantity))
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -324,38 +334,96 @@ function PlanForm({
     const data = new FormData(event.currentTarget)
     void onSave({
       recipeId,
-      direct:!batch&&(event.nativeEvent as SubmitEvent).submitter?.getAttribute('value')!=='draft',
+      direct: !batch && (event.nativeEvent as SubmitEvent).submitter?.getAttribute('value') !== 'draft',
       targetUnits: Number(quantity),
       observations: String(data.get('observations') ?? '').trim(),
       productionDate: String(data.get('productionDate') ?? '') || undefined,
     })
   }
 
-  const form = <>
-    <form className="grid gap-3 p-4" onSubmit={submit}>
-      <div className="grid gap-3 sm:grid-cols-3">
-        <Search entity="local" label="Producto y receta" required
-          options={recipes.map(r=>({id:r.id,name:r.productName,code:'v'+r.version,description:r.productCode}))}
-          value={recipe&&{id:recipe.id,name:recipe.productName,code:'v'+recipe.version}}
-          onChange={entry=>{setRecipeId(entry?.id??0);setQuantity(String(recipes.find(r=>r.id===entry?.id)?.expectedYield??''))}}/>
-        <Field label={`Cantidad objetivo (${recipe?.unitCode ?? 'kg'})`}>
-          <input className={fieldClass} min={recipe?.unitCode==='u'?1:0.001} onChange={(event) => setQuantity(event.target.value)} required step={recipe?.unitCode==='u'?1:0.001} type="number" value={quantity} />
-        </Field>
-        {previous&&<button className={secondaryClass} type="button" onClick={()=>setQuantity(String(previous.targetUnits))}>Repetir última producción · {previous.targetUnits} {recipe?.unitCode}</button>}
-        {batch&&<Field label="Fecha prevista">
-          <DateInput className={fieldClass} defaultValue={dateInputValue(batch?.productionDate)} name="productionDate" required />
-        </Field>}
-      </div>
-      <details><summary>Observaciones</summary><textarea className={fieldClass} defaultValue={batch?.observations ?? ''} maxLength={500} name="observations" rows={2} /></details>
-      <div className="flex gap-2">
-        {!batch&&<button className={primaryClass} disabled={pending||!recipeId} type="submit">{approval?'Solicitar aprobación':'Iniciar producción'}</button>}
-        <button className={secondaryClass} disabled={pending || !recipeId} type="submit" value="draft">Guardar borrador</button>
-        <button className={secondaryClass} onClick={onClose} type="button">Volver</button>
-      </div>
-    </form>
-    <Requirements {...requirements} />
-  </>
-  return batch ? <div className="border-t border-slate-200 bg-slate-50">{form}</div> : <Section title="Iniciar producción">{form}</Section>
+  const form = (
+    <>
+      <form className="grid gap-3 p-4" onSubmit={submit}>
+        <div className="grid gap-3 sm:grid-cols-3">
+          <Search
+            entity="local"
+            label="Producto y receta"
+            required
+            options={recipes.map((r) => ({
+              id: r.id,
+              name: r.productName,
+              code: 'v' + r.version,
+              description: r.productCode,
+            }))}
+            value={recipe && { id: recipe.id, name: recipe.productName, code: 'v' + recipe.version }}
+            onChange={(entry) => {
+              setRecipeId(entry?.id ?? 0)
+              setQuantity(String(recipes.find((r) => r.id === entry?.id)?.expectedYield ?? ''))
+            }}
+          />
+          <Field label={`Cantidad objetivo (${recipe?.unitCode ?? 'kg'})`}>
+            <input
+              className={fieldClass}
+              min={recipe?.unitCode === 'u' ? 1 : 0.001}
+              onChange={(event) => setQuantity(event.target.value)}
+              required
+              step={recipe?.unitCode === 'u' ? 1 : 0.001}
+              type="number"
+              value={quantity}
+            />
+          </Field>
+          {previous && (
+            <button
+              className={secondaryClass}
+              type="button"
+              onClick={() => setQuantity(String(previous.targetUnits))}
+            >
+              Repetir última producción · {previous.targetUnits} {recipe?.unitCode}
+            </button>
+          )}
+          {batch && (
+            <Field label="Fecha prevista">
+              <DateInput
+                className={fieldClass}
+                defaultValue={dateInputValue(batch?.productionDate)}
+                name="productionDate"
+                required
+              />
+            </Field>
+          )}
+        </div>
+        <details>
+          <summary>Observaciones</summary>
+          <textarea
+            className={fieldClass}
+            defaultValue={batch?.observations ?? ''}
+            maxLength={500}
+            name="observations"
+            rows={2}
+          />
+        </details>
+        <div className="flex gap-2">
+          {!batch && (
+            <button className={primaryClass} disabled={pending || !recipeId} type="submit">
+              {approval ? 'Solicitar aprobación' : 'Iniciar producción'}
+            </button>
+          )}
+          <button className={secondaryClass} disabled={pending || !recipeId} type="submit" value="draft">
+            Guardar borrador
+          </button>
+          <button className={secondaryClass} onClick={onClose} type="button">
+            Volver
+          </button>
+        </div>
+      </form>
+      <Requirements {...requirements} />
+    </>
+  )
+  return batch ? (
+    <div className="border-t border-slate-200 bg-slate-50">{form}</div>
+  ) : (
+    <Section title="Iniciar producción">{form}</Section>
+  )
 }
 
 function AdjustmentForm({

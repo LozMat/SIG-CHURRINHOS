@@ -150,7 +150,9 @@ it.skipIf(!securityTestDatabaseUrl)(
         Number((await db.itemInventariable.findUniqueOrThrow({ where: { idItem: product } })).costoReferencia),
       ).toBe(200)
       // Un consumo concurrente posterior al inicio no deja un cierre parcial.
+      await save({ negative: true, waste: 5 })
       const interrupted = await start()
+      await save({ negative: false, waste: 50 })
       await call('/stock/movements', {
         itemId: material,
         kind: 'SALIDA_MANUAL',
@@ -168,6 +170,7 @@ it.skipIf(!securityTestDatabaseUrl)(
       await call(interrupted + '/finish', close(10, 80), operator)
       expect(await stock(material)).toBe(49)
       expect(await stock(product)).toBe(357)
+      expect((await batch(interrupted)).extraordinaria).toBe(true)
       await save({ approval: true })
       const pending = await start()
       expect((await request(pending + '/start', { cookie: operator, body: {} })).status).toBe(409)

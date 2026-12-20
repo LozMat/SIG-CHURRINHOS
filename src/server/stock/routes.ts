@@ -243,17 +243,28 @@ export function createStockRouter(db: PrismaClient, security: PrismaSecurityServ
     res.json(preview(recipe, quantity.parse(Number(req.query.target))))
   })
 
-  router.post('/batches', async (req, res) => res.status(201).json(await change(req, 'PRD_LOTES_GESTIONAR', 'PRODUCCION', 'ALTA_LOTE', 'Produccion', async (tx, actor) => {
-    const input=batchInput.parse(req.body)
-    const row = await saveBatch(tx, actor.id, input)
-    let stateName:string=row.estado
-    if(input.direct){
-      const result=await validateBatch(tx,row.idProduccion)
-      if(result.stateName!=='CONFIRMADO')throw new DomainError('STOCK_INSUFICIENTE','Revisá disponibilidad de '+result.rejectionReason)
-      stateName=(await readPolicy(tx)).policy.approval?'CONFIRMADO':(await startBatch(tx,row.idProduccion)).stateName
-    }
-    return { entityId: row.idProduccion, data: { id: Number(row.idProduccion), code: row.codigoLote,stateName }, detail: row.codigoLote+' · '+stateName }
-  })))
+  router.post('/batches', async (req, res) =>
+    res.status(201).json(
+      await change(req, 'PRD_LOTES_GESTIONAR', 'PRODUCCION', 'ALTA_LOTE', 'Produccion', async (tx, actor) => {
+        const input = batchInput.parse(req.body)
+        const row = await saveBatch(tx, actor.id, input)
+        let stateName: string = row.estado
+        if (input.direct) {
+          const result = await validateBatch(tx, row.idProduccion)
+          if (result.stateName !== 'CONFIRMADO')
+            throw new DomainError('STOCK_INSUFICIENTE', 'Revisá disponibilidad de ' + result.rejectionReason)
+          stateName = (await readPolicy(tx)).policy.approval
+            ? 'CONFIRMADO'
+            : (await startBatch(tx, row.idProduccion)).stateName
+        }
+        return {
+          entityId: row.idProduccion,
+          data: { id: Number(row.idProduccion), code: row.codigoLote, stateName },
+          detail: row.codigoLote + ' · ' + stateName,
+        }
+      }),
+    ),
+  )
   router.patch('/batches/:id', async (req, res) => res.json(await change(req, 'PRD_LOTES_GESTIONAR', 'PRODUCCION', 'MODIFICAR_LOTE', 'Produccion', async (tx, actor) => {
     const row = await saveBatch(tx, actor.id, batchInput.parse(req.body), id(req.params.id))
     return { entityId: row.idProduccion, data: { id: Number(row.idProduccion) }, detail: row.codigoLote }

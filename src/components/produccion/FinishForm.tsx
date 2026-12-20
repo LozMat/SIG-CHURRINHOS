@@ -20,15 +20,15 @@ export default function FinishForm({ batch, inventory, pending, mayConsume, rect
   const [reason, setReason] = useState(initial?.reason ?? batch.productWaste?.reason ?? '')
   const [obtained, setObtained] = useState<string | undefined>(rectify ? String(batch.obtainedUnits) : undefined)
   const [adjustments, setAdjustments] = useState<Record<number, string>>({})
-  const [unrecovered,setUnrecovered]=useState<Record<number,string>>({})
+  const [unrecovered, setUnrecovered] = useState<Record<number, string>>({})
   const [abort, setAbort] = useState(false)
-  const values=abort?unrecovered:adjustments
+  const values = abort ? unrecovered : adjustments
   const unit = batch.unit
   const rows = batch.consumptions.map((c) => {
     const item = inventory.find((i) => i.id === c.itemId)
     return {
       ...c,
-      actual: Number(values[c.itemId] ?? (abort?0:c.actual ?? c.estimated)),
+      actual: Number(values[c.itemId] ?? (abort ? 0 : (c.actual ?? c.estimated))),
       fractional: c.unitCode !== 'u',
       waste: source === c.itemId ? Number(loss) : 0,
       item,
@@ -38,7 +38,8 @@ export default function FinishForm({ batch, inventory, pending, mayConsume, rect
   const affected = rows.find((c) => c.itemId === source)
   const result = abort ? '0' : (obtained ?? String(outcome.estimate))
   function adjust(id: number, value: string) {
-    if(abort)setUnrecovered({...unrecovered,[id]:value});else setAdjustments({ ...adjustments, [id]: value })
+    if (abort) setUnrecovered({ ...unrecovered, [id]: value })
+    else setAdjustments({ ...adjustments, [id]: value })
   }
   return (
     <form
@@ -150,7 +151,11 @@ export default function FinishForm({ batch, inventory, pending, mayConsume, rect
               onChange={(e) => setLoss(e.target.value)}
             />
           </Field>
-          <datalist id="waste-reasons">{batch.reasons?.map(r=><option key={r} value={r}/>)}</datalist>
+          <datalist id="waste-reasons">
+            {batch.reasons?.map((r) => (
+              <option key={r} value={r} />
+            ))}
+          </datalist>
           <Field label="Motivo opcional">
             <input
               className={fieldClass}
@@ -164,7 +169,7 @@ export default function FinishForm({ batch, inventory, pending, mayConsume, rect
         {Number(loss) > 0 && (
           <p>Base de comparación · {quantityLabel(outcome.base, affected?.unitCode ?? unit)}</p>
         )}
-        {!abort&&affected && Number(loss) > 0 && mayConsume && (
+        {!abort && affected && Number(loss) > 0 && mayConsume && (
           <button
             type="button"
             className={secondaryClass}
@@ -198,7 +203,7 @@ export default function FinishForm({ batch, inventory, pending, mayConsume, rect
                   min={r.waste}
                   step={r.fractional ? 0.001 : 1}
                   required
-                  value={values[r.itemId] ?? (abort?'':r.actual)}
+                  value={values[r.itemId] ?? (abort ? '' : r.actual)}
                   onChange={(e) => adjust(r.itemId, e.target.value)}
                 />
               </Field>

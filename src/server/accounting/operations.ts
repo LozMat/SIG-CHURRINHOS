@@ -248,42 +248,101 @@ export async function renewExpense(tx: Tx, actor: Actor, id: bigint, input: { da
   return expense
 }
 
-export async function correctSale(tx:Tx,actor:Actor,id:bigint,input:z.infer<typeof correctionInput>){
-  const row=await getOperation(tx,id)
-  if(!hasPermission(actor,'CON_CORREGIR')||(!hasPermission(actor,'CON_MOVIMIENTOS_VER')&&
-    (row.actorId!==actor.id||!hasPermission(actor,'CON_VENTAS_REGISTRAR')))){
-    throw new DomainError('PERMISO_DENEGADO','Necesitás acceso a la venta y permiso de corrección.')
+export async function correctSale(tx: Tx, actor: Actor, id: bigint, input: z.infer<typeof correctionInput>) {
+  const row = await getOperation(tx, id)
+  if (
+    !hasPermission(actor, 'CON_CORREGIR') ||
+    (!hasPermission(actor, 'CON_MOVIMIENTOS_VER') &&
+      (row.actorId !== actor.id || !hasPermission(actor, 'CON_VENTAS_REGISTRAR')))
+  ) {
+    throw new DomainError('PERMISO_DENEGADO', 'Necesitás acceso a la venta y permiso de corrección.')
   }
-  if(row.tipo!=='VENTA'||row.anuladaEn||row.revision!==input.revision||input.lines.length!==row.detalles.length){
-    throw new DomainError('REVISION_INVALIDA','La venta cambió o ya no se puede corregir. Actualizá el detalle.')
+  if (
+    row.tipo !== 'VENTA' ||
+    row.anuladaEn ||
+    row.revision !== input.revision ||
+    input.lines.length !== row.detalles.length
+  ) {
+    throw new DomainError('REVISION_INVALIDA', 'La venta cambió o ya no se puede corregir. Actualizá el detalle.')
   }
-  const lines=input.lines.map((line,index)=>EconomicLine.fromTotal(row.detalles[index].concepto,line.quantity,line.total))
-  const discount=row.descuento?Discount.create(row.descuento.tipo,Number(row.descuento.valor)):undefined
-  const pricing=new CommercialTotal(lines,Number(row.envio?.cobrado??0),discount,discountLimit(actor,(await readPolicy(tx)).policy))
-  const revision=row.revision+1
-  const changes=lines.map((line,index)=>({line,previous:row.detalles[index],delta:row.detalles[index].cantidad.minus(line.quantity)}))
-  if(changes.every(({delta,previous,line})=>delta.isZero()&&previous.subtotal.eq(line.subtotal.toString())))
-    throw new DomainError('SIN_CAMBIOS','Modificá alguna cantidad o importe.')
+  const lines = input.lines.map((line, index) =>
+    EconomicLine.fromTotal(row.detalles[index].concepto, line.quantity, line.total),
+  )
+  const discount = row.descuento ? Discount.create(row.descuento.tipo, Number(row.descuento.valor)) : undefined
+  const pricing = new CommercialTotal(
+    lines,
+    Number(row.envio?.cobrado ?? 0),
+    discount,
+    discountLimit(actor, (await readPolicy(tx)).policy),
+  )
+  const revision = row.revision + 1
+  const changes = lines.map((line, index) => ({
+    line,
+    previous: row.detalles[index],
+    delta: row.detalles[index].cantidad.minus(line.quantity),
+  }))
+  if (
+    changes.every(({ delta, previous, line }) => delta.isZero() && previous.subtotal.eq(line.subtotal.toString()))
+  )
+    throw new DomainError('SIN_CAMBIOS', 'Modificá alguna cantidad o importe.')
   // Acreditar las devoluciones antes de las salidas si un artículo se repite.
-  for(const {line,previous,delta} of changes.sort((a,b)=>b.delta.cmp(a.delta))){
-    if(!previous.itemId)throw new DomainError('PRODUCTO_INVALIDO','Falta el producto de la venta original.')
-    if(!delta.isZero())await postStock(tx,{actorId:actor.id,itemId:previous.itemId,operationId:id,originType:'Venta',
-      relatedId:row.stock.find(m=>m.idItem===previous.itemId)?.idMovimientoStock,kind:'AJUSTE',
-      quantity:delta.abs(),direction:delta.gt(0)?'ENTRADA':'SALIDA',permitInactive:delta.gt(0),reason:input.reason})
-    await tx.detalleOperacion.update({where:{id:previous.id},data:{cantidad:line.quantity,precio:line.unitPrice,subtotal:line.subtotal.toFixed(2)}})
+  for (const { line, previous, delta } of changes.sort((a, b) => b.delta.cmp(a.delta))) {
+    if (!previous.itemId) throw new DomainError('PRODUCTO_INVALIDO', 'Falta el producto de la venta original.')
+    if (!delta.isZero())
+      await postStock(tx, {
+        actorId: actor.id,
+        itemId: previous.itemId,
+        operationId: id,
+        originType: 'Venta',
+        relatedId: row.stock.find((m) => m.idItem === previous.itemId)?.idMovimientoStock,
+        kind: 'AJUSTE',
+        quantity: delta.abs(),
+        direction: delta.gt(0) ? 'ENTRADA' : 'SALIDA',
+        permitInactive: delta.gt(0),
+        reason: input.reason,
+      })
+    await tx.detalleOperacion.update({
+      where: { id: previous.id },
+      data: { cantidad: line.quantity, precio: line.unitPrice, subtotal: line.subtotal.toFixed(2) },
+    })
   }
-  const paid=settlement(row)
+  const paid = settlement(row)
   // En crédito se conserva lo efectivamente cobrado, salvo el excedente que se devuelve.
-  const target=row.condicion==='CONTADO'||paid.gt(pricing.total)?pricing.total:paid
-  const delta=target.minus(paid)
-  if(!delta.isZero())await postEconomic(tx,{operacionId:id,actorId:actor.id,fecha:new Date(today()),tipo:'INGRESO',
-    categoriaId:await category(tx,'INGRESO',{codigo:'VENTA'}),importe:delta.toFixed(2),medio:input.paymentMethod,
-    concepto:`Corrección de venta #${id} · v${revision}`})
-  const updated=await tx.operacionContable.update({where:{id,revision:row.revision},data:{revision,
-    subtotal:pricing.subtotal.toFixed(2),total:pricing.total.toFixed(2),
-    descuento:discount?{update:{importe:pricing.discountAmount.toFixed(2)}}:undefined},include:operationInclude})
-  if(!settlement(updated).eq(target))throw new DomainError('SALDO_INVALIDO','El cobro no coincide con la corrección.')
-  const snapshot=(value:StoredOperation)=>JSON.parse(JSON.stringify(operationRow(value)))
-  await tx.correccionVenta.create({data:{operacionId:id,revision,actorId:actor.id,motivo:input.reason,antes:snapshot(row),despues:snapshot(updated)}})
+  const target = row.condicion === 'CONTADO' || paid.gt(pricing.total) ? pricing.total : paid
+  const delta = target.minus(paid)
+  if (!delta.isZero())
+    await postEconomic(tx, {
+      operacionId: id,
+      actorId: actor.id,
+      fecha: new Date(today()),
+      tipo: 'INGRESO',
+      categoriaId: await category(tx, 'INGRESO', { codigo: 'VENTA' }),
+      importe: delta.toFixed(2),
+      medio: input.paymentMethod,
+      concepto: `Corrección de venta #${id} · v${revision}`,
+    })
+  const updated = await tx.operacionContable.update({
+    where: { id, revision: row.revision },
+    data: {
+      revision,
+      subtotal: pricing.subtotal.toFixed(2),
+      total: pricing.total.toFixed(2),
+      descuento: discount ? { update: { importe: pricing.discountAmount.toFixed(2) } } : undefined,
+    },
+    include: operationInclude,
+  })
+  if (!settlement(updated).eq(target))
+    throw new DomainError('SALDO_INVALIDO', 'El cobro no coincide con la corrección.')
+  const snapshot = (value: StoredOperation) => JSON.parse(JSON.stringify(operationRow(value)))
+  await tx.correccionVenta.create({
+    data: {
+      operacionId: id,
+      revision,
+      actorId: actor.id,
+      motivo: input.reason,
+      antes: snapshot(row),
+      despues: snapshot(updated),
+    },
+  })
   return updated
 }
