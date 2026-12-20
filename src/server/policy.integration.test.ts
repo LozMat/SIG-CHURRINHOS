@@ -42,6 +42,7 @@ it.skipIf(!securityTestDatabaseUrl)(
       expect((await save(exported, 'import')).ok).toBe(true)
       for (const bad of [
         { ...a, role: 'admin' },
+        { ...a, reasons: undefined },
         { ...a, limit: 0 },
         { ...a, recipes: { 999999999: 1 } },
         { ...a, version: 2 },
@@ -50,6 +51,16 @@ it.skipIf(!securityTestDatabaseUrl)(
       }
       expect((await get()).policy).toEqual(a)
       expect(await db.eventoAuditoria.count({ where: { accion: 'VAR_IMPORTAR' } })).toBeGreaterThan(0)
+      const stale = await get()
+      expect((await save(defaults, 'reset')).ok).toBe(true)
+      expect((await get()).policy).toEqual(defaults)
+      const conflict = await request('/policy', {
+        cookie,
+        method: 'PUT',
+        body: { action: 'edit', revision: stale.revision, policy: a, confirmed: true },
+      })
+      expect(conflict.status).toBe(409)
+      expect((await get()).policy).toEqual(defaults)
       await db.usuarioPermiso.deleteMany({
         where: { ...actor, permiso: { codigo: 'VAR_EDITAR' } },
       })

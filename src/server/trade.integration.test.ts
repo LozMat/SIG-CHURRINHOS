@@ -63,6 +63,7 @@ it.skipIf(!securityTestDatabaseUrl)(
       const customer = await call('/customers', data, seller)
       expect((await call('/customers', data)).warning).toBeTruthy()
       expect((await request('/customers?accept=1', { cookie: admin, body: data })).status).toBe(409)
+      expect(await search('clients', 'C-' + customer.id)).toMatchObject([{ id: customer.id }])
       expect(await search('clients', data.email)).toMatchObject([{ id: customer.id }])
       const trade = async (type: string, itemId: number, quantity: number, total: number) =>
         call('/accounting/operations', {

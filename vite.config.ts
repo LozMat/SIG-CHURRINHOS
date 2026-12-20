@@ -9,6 +9,8 @@ export default defineConfig(({ mode }) => {
   const proxy = { '/api': { target: `http://127.0.0.1:${env.API_PORT ?? 3001}`, changeOrigin: false } }
   return {
     plugins: [react(), tailwindcss()],
+    // Las integraciones modifican usuarios demo y políticas compartidas en la misma base.
+    test: { fileParallelism: !env.SIG_TEST_DATABASE_URL },
     resolve: {
       alias: { '@': path.resolve(__dirname, './src') },
     },

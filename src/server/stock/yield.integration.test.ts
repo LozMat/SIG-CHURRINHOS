@@ -69,6 +69,38 @@ it.skipIf(!securityTestDatabaseUrl)(
         expectedYield: 10,
         details: [{ itemId: material, quantity: 1 }],
       })
+      const packaging = await call('/stock/items', {
+        code: code + 'ENV',
+        name: 'Envase ' + code,
+        unit: 'u',
+        kind: 'MATERIA_PRIMA',
+        minimumStock: 0,
+      })
+      const packaged = (
+        await call('/stock/items', {
+          code: code + 'B',
+          name: 'Caja ' + code,
+          unit: 'kg',
+          kind: 'PRODUCTO_TERMINADO',
+          minimumStock: 0,
+          flavor: 'Cacao',
+          presentation: 'Caja',
+          unitWeight: 1,
+        })
+      ).id
+      const formula = await call('/stock/recipes', {
+        productId: packaged,
+        expectedYield: 1000,
+        details: [{ itemId: packaging.id, quantity: 1 }],
+      })
+      for (const [target, requiredQuantity] of [
+        [999.999, 1],
+        [1000, 1],
+        [1000.001, 2],
+      ]) {
+        const preview = await call('/stock/recipes/' + formula.id + '/preview?target=' + target)
+        expect(preview[0]).toMatchObject({ requiredQuantity })
+      }
       const plan = { recipeId: recipe.id, targetUnits: 100, direct: true }
       const start = async () => '/stock/batches/' + (await call('/stock/batches', plan, operator)).id
       expect((await request('/stock/batches', { cookie: operator, body: plan })).status).toBe(409)
@@ -117,6 +149,25 @@ it.skipIf(!securityTestDatabaseUrl)(
       expect(
         Number((await db.itemInventariable.findUniqueOrThrow({ where: { idItem: product } })).costoReferencia),
       ).toBe(200)
+      // Un consumo concurrente posterior al inicio no deja un cierre parcial.
+      const interrupted = await start()
+      await call('/stock/movements', {
+        itemId: material,
+        kind: 'SALIDA_MANUAL',
+        quantity: 59,
+        direction: 'SALIDA',
+        reason: code,
+      })
+      const failed = await request(interrupted + '/finish', { cookie: operator, body: close(10, 80) })
+      expect(failed.status).toBe(409)
+      const unchanged = await batch(interrupted)
+      expect(unchanged.estado).toBe('EN_PRODUCCION')
+      expect(await db.movimientoStock.count({ where: { idProduccion: unchanged.idProduccion } })).toBe(0)
+      expect(await stock(product)).toBe(277)
+      await move(59)
+      await call(interrupted + '/finish', close(10, 80), operator)
+      expect(await stock(material)).toBe(49)
+      expect(await stock(product)).toBe(357)
       await save({ approval: true })
       const pending = await start()
       expect((await request(pending + '/start', { cookie: operator, body: {} })).status).toBe(409)

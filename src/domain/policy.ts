@@ -18,8 +18,7 @@ export const policySchema = z
     waste: percent.nullable(),
     reasons: z
       .array(z.string().trim().min(1).max(80))
-      .refine((items) => new Set(items).size === items.length, 'Hay motivos repetidos.')
-      .default(['Derrame', 'Preparación', 'Mal estado', 'Cocción', 'Defecto', 'Rotura', 'Otros']),
+      .refine((items) => new Set(items).size === items.length, 'Hay motivos repetidos.'),
     deviation: z.number().nonnegative().nullable(),
     recipes: z.record(z.string().regex(/^[1-9]\d{0,15}$/), percent),
     limit: z.number().int().positive().safe(),
