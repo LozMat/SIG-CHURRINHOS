@@ -42,7 +42,7 @@ export const moduleCatalog: ModuleDescriptor[] = [
     description: 'Lotes y receta vigente',
     status: 'pmv',
     placement: 'principal',
-    permissions: ['PRD_RECETAS_GESTIONAR', 'PRD_LOTES_GESTIONAR', 'PRD_LOTES_VER'],
+    permissions: ['PRD_RECETAS_GESTIONAR', 'PRD_LOTES_GESTIONAR', 'PRD_LOTES_VER','PRD_APROBAR'],
   },
   {
     id:'clientes', label:'Clientes', description:'Contactos e historial de ventas', status:'pmv', placement:'principal', permissions:['CLI_VER'],

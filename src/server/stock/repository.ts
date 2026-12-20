@@ -29,6 +29,7 @@ export interface StockPosting {
   at?: Date
   reference?: string
   permitInactive?: boolean
+  allowNegative?:boolean
 }
 
 function makeMovement(input: StockPosting, params: MovementParams) {
@@ -64,7 +65,7 @@ export async function postStock(tx: Tx, input: StockPosting) {
     relatedMovementId: input.relatedId === undefined ? null : Number(input.relatedId),
   })
   const next = movement.direction === 'ENTRADA' ? current.plus(quantity) : current.minus(quantity)
-  if (next.isNegative() && movement.direction === 'SALIDA' && !(await readPolicy(tx)).policy.negative) {
+  if (next.isNegative() && movement.direction === 'SALIDA' && !(input.allowNegative ?? (await readPolicy(tx)).policy.negative)) {
     throw new DomainError('STOCK_INSUFICIENTE', `Faltan ${next.abs()} ${item.unidadBase.codigo} de ${item.nombre} (disponible: ${current}).`)
   }
 

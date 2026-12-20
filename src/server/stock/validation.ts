@@ -44,12 +44,12 @@ export const recipeInput = z.object({
   expectedYield: quantity,
   details: z.array(z.object({ itemId: numericId, quantity })).min(1).max(100),
 })
-export const batchInput = z.object({ recipeId: numericId, targetUnits: quantity, productionDate: z.iso.date().optional(), observations: optionalText(500) })
+export const batchInput = z.object({ direct:z.boolean().optional(), recipeId: numericId, targetUnits: quantity, productionDate: z.iso.date().optional(), observations: optionalText(500) })
 export const finishInput = z.object({
-  obtainedUnits: amount(3),
+  obtainedUnits: amount(3), abort:z.boolean().optional(),
   totalLossReason: optionalText(300),
   observations: optionalText(500),
-  productWaste: z.object({ quantity, reason: requiredText(300) }).optional(),
+  productWaste: z.object({ quantity, reason: optionalText(300) }).optional(),
   consumptions: z.array(z.object({
     itemId: numericId, actual: amount(3), waste: amount(3).default(0), reason: optionalText(300),
   })).max(100).optional(),

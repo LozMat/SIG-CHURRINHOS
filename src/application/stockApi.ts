@@ -18,6 +18,7 @@ export type StockInventoryRow = Omit<InventoryRow, 'kind' | 'updatedAt' | 'refer
 export type StockMovementRow = MovementRow & { itemId: number; recordedAt: Date; relatedMovementId: number | null; reference: string | null }
 export type StockRecipe = RecipeRow & { validFrom: Date; validTo: Date | null; details: { itemId: number; quantity: number; unitCode: string }[] }
 export type StockBatch = Omit<ProductionBatchRow, 'stateName'> & {
+  unit:string; approved:boolean; revision:number;estimate?:number;extraordinary:boolean;deviation:boolean;cost?:number
   stateName: ProductionStateName
   productId: number
   recipeId: number
@@ -30,6 +31,7 @@ export type StockBatch = Omit<ProductionBatchRow, 'stateName'> & {
 }
 
 export interface StockSnapshot {
+  approval?:boolean
   inventory: StockInventoryRow[]
   movements: StockMovementRow[]
   recipes: StockRecipe[]
@@ -63,8 +65,9 @@ export interface ItemForm {
   unitWeight?: number
   active?: boolean
 }
-export interface BatchForm { recipeId: number; targetUnits: number; observations?: string; productionDate?: string }
+export interface BatchForm { direct?:boolean; recipeId: number; targetUnits: number; observations?: string; productionDate?: string }
 export interface FinishBatchForm {
+  abort?:boolean;revision?:number;reason?:string
   obtainedUnits: number
   totalLossReason?: string
   observations?: string
@@ -90,6 +93,7 @@ export const stockApi = {
   async snapshot(): Promise<StockSnapshot> {
     const wire = await api<WireSnapshot>(base)
     return {
+      approval:wire.approval,
       inventory: wire.inventory.map((row) => ({ ...row, updatedAt: asDate(row.updatedAt) })),
       movements: wire.movements.map((row) => ({ ...row, occurredAt: new Date(row.occurredAt!), recordedAt: new Date(row.recordedAt!) })),
       recipes: wire.recipes.map((row) => ({ ...row, validFrom: new Date(row.validFrom!), validTo: asDate(row.validTo) })),
@@ -104,7 +108,9 @@ export const stockApi = {
   createRecipe: (input: { productId: number; expectedYield: number; details: { itemId: number; quantity: number }[] }) =>
     sendJson<{ id: number; version: number }>(`${base}/recipes`, input),
   preview: (id: number, target: number) => api<ProductionRequirementRow[]>(`${base}/recipes/${id}/preview?target=${target}`),
-  createBatch: (input: BatchForm) => sendJson<{ id: number; code: string }>(`${base}/batches`, input),
+  approveBatch:(id:number)=>sendJson(batchRoute(id,'approve'),{}),
+  rectifyBatch:(id:number,input:FinishBatchForm)=>sendJson(batchRoute(id,'rectify'),input),
+  createBatch: (input: BatchForm) => sendJson<{ id: number; code: string;stateName:string }>(`${base}/batches`, input),
   updateBatch: (id: number, input: BatchForm) => sendJson<{ id: number }>(`${base}/batches/${id}`, input, 'PATCH'),
   validateBatch: (id: number) => sendJson<{ stateName: ProductionStateName; missing: ProductionRequirementRow[]; rejectionReason?: string | null }>(batchRoute(id, 'validate'), {}),
   startBatch: (id: number) => sendJson<{ stateName: ProductionStateName }>(batchRoute(id, 'start'), {}),

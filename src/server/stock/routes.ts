@@ -8,15 +8,16 @@ import { today } from '../http'
 import { transact } from '../prisma'
 import { writeAudit } from '../security/audit'
 import type { Actor, PrismaSecurityService } from '../security/auth'
-import { adjustBatch, cancelBatch, finishBatch, getRecipe, preview, reportWaste, saveBatch, startBatch, validateBatch } from './production'
+import {readPolicy} from '../policy'
+import { approveBatch, adjustBatch, cancelBatch, finishBatch, getRecipe, preview, reportWaste, saveBatch, startBatch, validateBatch } from './production'
 import { getItem, itemInclude, postStock, stockStatus } from './repository'
 import { adjustmentInput, batchInput, editItem, finishInput, id, newItem, optionalText, quantity, recipeInput, requiredText, stockMovement } from './validation'
 
 const catalogPermissions: PermissionCode[] = ['STK_ITEMS_VER', 'STK_ITEMS_GESTIONAR', 'STK_MOVIMIENTOS_REGISTRAR',
   'STK_AJUSTES_REGISTRAR', 'STK_TRAZABILIDAD_VER', 'PRD_RECETAS_GESTIONAR', 'PRD_LOTES_GESTIONAR', 'CON_COMPRAS_REGISTRAR', 'CON_VENTAS_REGISTRAR']
-const inventoryPermissions: PermissionCode[] = [...catalogPermissions, 'PRD_LOTES_VER']
+const inventoryPermissions: PermissionCode[] = [...catalogPermissions, 'PRD_LOTES_VER','PRD_APROBAR']
 const recipePermissions: PermissionCode[] = ['PRD_RECETAS_GESTIONAR', 'PRD_LOTES_GESTIONAR', 'STK_TRAZABILIDAD_VER']
-const batchPermissions: PermissionCode[] = [...recipePermissions, 'PRD_LOTES_VER']
+const batchPermissions: PermissionCode[] = [...recipePermissions, 'PRD_LOTES_VER','PRD_APROBAR']
 const movementPermissions: PermissionCode[] = ['STK_TRAZABILIDAD_VER', 'STK_MOVIMIENTOS_REGISTRAR', 'STK_AJUSTES_REGISTRAR']
 const permits = (actor: Actor, codes: PermissionCode[]) => codes.some((code) => actor.user.effectivePermissions.includes(code))
 
@@ -40,7 +41,7 @@ async function readStock(db: PrismaClient, actor: Actor) {
     }),
     db.produccion.findMany({
       where: seeBatches ? {} : { idProduccion: { in: [] } },
-      include: { producto: { include: { item: true } }, receta: { select: { version: true } }, responsable: true,
+      include: { producto: { include: { item: {include:{unidadBase:true}} } }, receta: { select: { version: true } }, responsable: true,
         consumos: { include: { item: { select: { nombre: true, unidadBase: { select: { codigo: true } } } } } },
         _count: { select: { movimientos: true } } },
       orderBy: { fechaCreacion: 'desc' },
@@ -48,6 +49,7 @@ async function readStock(db: PrismaClient, actor: Actor) {
     db.unidadMedida.findMany({ where: seeCatalog ? { activa: true } : { idUnidadMedida: { in: [] } }, orderBy: { codigo: 'asc' } }),
   ], { isolationLevel: 'RepeatableRead' })
   return {
+    approval:seeBatches&&(await readPolicy(db)).policy.approval,
     inventory: items.map((item) => {
       const currentStock = Number(item.existencia?.stockActual ?? 0)
       const minimumStock = Number(item.stockMinimo)
@@ -77,6 +79,9 @@ async function readStock(db: PrismaClient, actor: Actor) {
     batches: batches.map((row) => ({
       id: Number(row.idProduccion), code: row.codigoLote, productId: Number(row.idProducto), productName: row.producto.item.nombre,
       recipeId: Number(row.idReceta), recipeVersion: row.receta.version, targetUnits: Number(row.cantidadObjetivo), obtainedUnits: Number(row.cantidadObtenida),
+      unit:row.producto.item.unidadBase.codigo,approved:!!row.aprobadoPor, revision:row.revision,
+      estimate:row.estimacion?.toNumber(),extraordinary:row.extraordinaria,deviation:row.desvio,
+      cost:seeCatalog?row.costoBase?.toNumber():undefined,
       productionDate: operatingDate(row.fechaProduccion),
       productWaste: row.mermaProducto === null ? null : { quantity: Number(row.mermaProducto), reason: row.motivoMermaProducto },
       stateName: row.estado, responsible: row.responsable.nombre, createdAt: row.fechaCreacion, finishedAt: row.fechaFinalizacion,
@@ -201,6 +206,7 @@ export function createStockRouter(db: PrismaClient, security: PrismaSecurityServ
     const input = recipeInput.parse(req.body)
     const product = await getItem(tx, BigInt(input.productId))
     if (!product.producto) throw new DomainError('PRODUCTO_INVALIDO', 'Seleccioná un producto terminado.')
+    if(!product.unidadBase.permiteDecimal&&!Number.isInteger(input.expectedYield))throw new DomainError('RENDIMIENTO_INVALIDO','El rendimiento debe ser entero.')
     if (new Set(input.details.map((line) => line.itemId)).size !== input.details.length) throw new DomainError('INSUMOS_DUPLICADOS', 'Cada materia prima se incluye una sola vez.')
     const details = []
     for (const line of input.details) {
@@ -227,8 +233,15 @@ export function createStockRouter(db: PrismaClient, security: PrismaSecurityServ
   })
 
   router.post('/batches', async (req, res) => res.status(201).json(await change(req, 'PRD_LOTES_GESTIONAR', 'PRODUCCION', 'ALTA_LOTE', 'Produccion', async (tx, actor) => {
-    const row = await saveBatch(tx, actor.id, batchInput.parse(req.body))
-    return { entityId: row.idProduccion, data: { id: Number(row.idProduccion), code: row.codigoLote }, detail: row.codigoLote }
+    const input=batchInput.parse(req.body)
+    const row = await saveBatch(tx, actor.id, input)
+    let stateName:string=row.estado
+    if(input.direct){
+      const result=await validateBatch(tx,row.idProduccion)
+      if(result.stateName!=='CONFIRMADO')throw new DomainError('STOCK_INSUFICIENTE','Revisá disponibilidad de '+result.rejectionReason)
+      stateName=(await readPolicy(tx)).policy.approval?'CONFIRMADO':(await startBatch(tx,row.idProduccion)).stateName
+    }
+    return { entityId: row.idProduccion, data: { id: Number(row.idProduccion), code: row.codigoLote,stateName }, detail: row.codigoLote+' · '+stateName }
   })))
   router.patch('/batches/:id', async (req, res) => res.json(await change(req, 'PRD_LOTES_GESTIONAR', 'PRODUCCION', 'MODIFICAR_LOTE', 'Produccion', async (tx, actor) => {
     const row = await saveBatch(tx, actor.id, batchInput.parse(req.body), id(req.params.id))
@@ -236,10 +249,13 @@ export function createStockRouter(db: PrismaClient, security: PrismaSecurityServ
   })))
 
   const transitions = {
+    approve:{action:'APROBAR_LOTE',permission:'PRD_APROBAR',run:(tx:Prisma.TransactionClient,actor:Actor,batchId:bigint)=>approveBatch(tx,actor.id,batchId)},
+    rectify:{action:'RECTIFICAR_LOTE',permission:'STK_AJUSTES_REGISTRAR',run:(tx:Prisma.TransactionClient,actor:Actor,batchId:bigint,body:unknown)=>
+      finishBatch(tx,actor.id,batchId,finishInput.parse(body),undefined,true,z.object({revision:z.number().int(),reason:requiredText(300)}).parse(body))},
     validate: { action: 'VALIDAR_LOTE', permission: 'PRD_LOTES_GESTIONAR', run: (tx: Prisma.TransactionClient, _actor: Actor, batchId: bigint) => validateBatch(tx, batchId) },
     start: { action: 'INICIAR_LOTE', permission: 'PRD_LOTES_GESTIONAR', run: (tx: Prisma.TransactionClient, _actor: Actor, batchId: bigint) => startBatch(tx, batchId) },
     waste: { action: 'INFORMAR_MERMA', permission: 'PRD_LOTES_GESTIONAR', run: (tx: Prisma.TransactionClient, _actor: Actor, batchId: bigint, body: unknown) => reportWaste(tx, batchId, z.object({ observations: optionalText(500) }).parse(body).observations) },
-    finish: { action: 'FINALIZAR_LOTE', permission: 'PRD_LOTES_GESTIONAR', run: (tx: Prisma.TransactionClient, actor: Actor, batchId: bigint, body: unknown) => finishBatch(tx, actor.id, batchId, finishInput.parse(body)) },
+    finish: { action: 'FINALIZAR_LOTE', permission: 'PRD_LOTES_GESTIONAR', run: (tx: Prisma.TransactionClient, actor: Actor, batchId: bigint, body: unknown) => finishBatch(tx, actor.id, batchId, finishInput.parse(body),undefined,permits(actor,['PRD_CONSUMOS'])) },
     adjust: { action: 'AJUSTAR_LOTE', permission: 'STK_AJUSTES_REGISTRAR', run: (tx: Prisma.TransactionClient, actor: Actor, batchId: bigint, body: unknown) => adjustBatch(tx, actor.id, batchId, adjustmentInput.parse(body)) },
     cancel: { action: 'ANULAR_LOTE', permission: 'STK_AJUSTES_REGISTRAR', run: (tx: Prisma.TransactionClient, actor: Actor, batchId: bigint, body: unknown) => cancelBatch(tx, actor.id, batchId, z.object({ reason: requiredText(300) }).parse(body).reason) },
   } as const

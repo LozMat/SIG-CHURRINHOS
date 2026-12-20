@@ -1,3 +1,4 @@
+import FinishForm from './FinishForm'
 import { PdfReport } from '../ui/PdfReport'
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import type { ProductionRequirementRow } from '../../application/services'
@@ -30,9 +31,10 @@ const batchStateLabels: Record<string, string> = {
   ANULADO: 'Anulado',
 }
 
-type BatchAction = 'edit' | 'finish' | 'waste' | 'adjust' | 'cancel' | null
+type BatchAction = 'edit' | 'rectify' | 'adjust' | 'cancel' | null
 
 interface Props {
+  approval?:boolean;mayApprove:boolean;mayConsume:boolean
   batches: BatchDetail[]
   recipes: RecipeVersionRow[]
   inventory: InventoryItem[]
@@ -42,20 +44,22 @@ interface Props {
   mayPreview: boolean
   onDataChange: () => void
   preview: (recipeId: number, targetUnits: number) => Promise<ProductionRequirementRow[]>
-  create: (input: BatchInput) => Promise<{ id: number; code: string }>
+  create: (input: BatchInput) => Promise<{ id: number; code: string;stateName:string }>
   update: (id: number, input: BatchInput) => Promise<unknown>
   validate: (id: number) => Promise<{ stateName: string; missing?: unknown[] }>
   start: (id: number) => Promise<unknown>
   finish: (id: number, input: FinishInput) => Promise<unknown>
-  reportWaste: (id: number, observations?: string) => Promise<unknown>
   adjust: (id: number, input: BatchAdjustment) => Promise<unknown>
   cancel: (id: number, reason: string) => Promise<unknown>
 }
 
 export default function ProductionBatches({
-  batches, recipes, inventory, movements, editable, mayAdjust, mayPreview, onDataChange, preview, create, update, validate, start, finish, reportWaste, adjust, cancel,
+  approval,mayApprove,mayConsume,batches, recipes, inventory, movements, editable, mayAdjust, mayPreview, onDataChange, preview, create, update, validate, start, finish, adjust, cancel,
 }: Props) {
   const [search, setSearch] = useState('')
+  const [from,setFrom]=useState('')
+  const [to,setTo]=useState('')
+  const [lossOnly,setLossOnly]=useState(false)
   const [state, setState] = useState('')
   const [creating, setCreating] = useState(false)
   const [selectedId, setSelectedId] = useState<number | null>(null)
@@ -64,8 +68,10 @@ export default function ProductionBatches({
   const selected = batches.find((batch) => batch.id === selectedId)
   const selectedRecipe = recipes.find((recipe) => recipe.id === selected?.recipeId)
   const filtered = batches.filter((batch) => (
-    (!state || batch.stateName === state)
-    && `${batch.code} ${batch.productName} ${batch.responsible}`.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())
+    (!from||batch.productionDate>=from)&&(!to||batch.productionDate<=to)
+    &&(!lossOnly||batch.productWaste||batch.consumptions.some(c=>c.waste))
+    && (!state || batch.stateName === state)
+    && `${batch.code} ${batch.productName} ${batch.responsible} ${batch.productWaste?.reason??""} ${batch.consumptions.map(c=>c.reason).join(" ")}`.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())
   ))
   const selectedMovements = movements.filter((movement) => selected && movement.originId === selected.id && movement.originType === 'Produccion')
   const activeProducts = new Set(inventory.filter((item) => item.active).map((item) => item.id))
@@ -80,7 +86,7 @@ export default function ProductionBatches({
   return (
     <div className="grid gap-4">
       <Notice notice={operation.notice} />
-      {creating && <PlanForm
+      {creating && <PlanForm batches={batches} approval={approval}
         onClose={() => setCreating(false)}
         onSave={async (input) => {
           await operation.run(
@@ -89,7 +95,7 @@ export default function ProductionBatches({
               chooseBatch(created.id)
               return created
             },
-            (created) => `Lote ${created.code} guardado como borrador.`,
+            (created) => `Lote ${created.code} · ${created.stateName==='CONFIRMADO'?'Pendiente de aprobación':batchStateLabels[created.stateName]}`,
           )
         }}
         pending={operation.pending}
@@ -104,8 +110,8 @@ export default function ProductionBatches({
           <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-3 xl:grid-cols-6">
             <SummaryDatum label="Estado"><StateBadge value={selected.stateName} /></SummaryDatum>
             <SummaryDatum label="Receta">v{selected.recipeVersion}</SummaryDatum>
-            <SummaryDatum label="Objetivo">{quantityLabel(selected.targetUnits, selectedRecipe?.unitCode ?? 'kg')}</SummaryDatum>
-            <SummaryDatum label="Obtenido">{quantityLabel(selected.obtainedUnits, selectedRecipe?.unitCode ?? 'kg')}</SummaryDatum>
+            <SummaryDatum label="Objetivo">{quantityLabel(selected.targetUnits, selectedRecipe?.unitCode ?? selected.unit)}</SummaryDatum>
+            <SummaryDatum label="Obtenido">{quantityLabel(selected.obtainedUnits, selectedRecipe?.unitCode ?? selected.unit)}</SummaryDatum>
             <SummaryDatum label="Responsable">{selected.responsible}</SummaryDatum>
             <SummaryDatum label="Fecha prevista">{dateLabel(selected.productionDate ?? selected.createdAt)}</SummaryDatum>
           </dl>
@@ -126,7 +132,9 @@ export default function ProductionBatches({
                 type="button"
               >Validar y confirmar</button>
             )}
-            {editable && selected.stateName === 'CONFIRMADO' && (
+            {approval && selected.stateName==='CONFIRMADO'&&!selected.approved&& (mayApprove?
+             <button className={primaryClass} disabled={operation.pending} onClick={()=>operation.run(()=>stockApi.approveBatch(selected.id),'Inicio aprobado.')}>Aprobar inicio</button>:<p>Pendiente de aprobación</p>)}
+            {editable && (!approval||selected.approved)&&selected.stateName === 'CONFIRMADO' && (
               <button
                 className={primaryClass}
                 disabled={operation.pending}
@@ -134,11 +142,8 @@ export default function ProductionBatches({
                 type="button"
               >Iniciar producción</button>
             )}
-            {editable && ['EN_PRODUCCION', 'CON_MERMA'].includes(selected.stateName) && <>
-              {selected.stateName === 'EN_PRODUCCION' && <button className={secondaryClass} onClick={() => setAction('waste')} type="button">Informar merma</button>}
-              <button className={primaryClass} onClick={() => setAction('finish')} type="button">Cargar consumos y finalizar</button>
-            </>}
             {mayAdjust && ['FINALIZADO', 'AJUSTADO'].includes(selected.stateName) && <>
+              <button className={secondaryClass} onClick={()=>setAction('rectify')} type="button">Rectificar cierre</button>
               <button className={secondaryClass} disabled={!selectedMovements.length} onClick={() => setAction('adjust')} type="button">Ajustar movimiento</button>
               <button className={secondaryClass} onClick={() => setAction('cancel')} type="button">Anular lote</button>
             </>}
@@ -157,32 +162,13 @@ export default function ProductionBatches({
             recipes={currentRecipes}
           />
         )}
-        {action === 'finish' && (
-          <FinishForm
-            batch={selected}
-            key={selected.id}
-            onClose={() => setAction(null)}
-            onSave={async (input) => {
-              if (await operation.run(() => finish(selected.id, input), `Lote ${selected.code} finalizado. Los movimientos ya se reflejan en stock.`)) {
-                setAction(null)
-              }
-            }}
-            pending={operation.pending}
-            preview={preview}
-            recipe={selectedRecipe}
-          />
-        )}
-        {action === 'waste' && (
-          <ReasonForm
-            button="Registrar merma para el cierre"
-            label="Observaciones"
-            onClose={() => setAction(null)}
-            onSave={async (observations) => {
-              if (await operation.run(() => reportWaste(selected.id, observations), 'El lote quedó con merma. Cargá las cantidades y causas al finalizarlo.')) setAction(null)
-            }}
-            pending={operation.pending}
-          />
-        )}
+        {((editable&&['EN_PRODUCCION','CON_MERMA'].includes(selected.stateName))||(action==='rectify'&&mayAdjust))&&
+          <FinishForm key={selected.id} batch={selected} inventory={inventory} pending={operation.pending}
+           mayConsume={mayConsume||action==='rectify'} rectify={action==='rectify'} onClose={()=>setAction(null)}
+           onSave={async input=>{
+             if(await operation.run(()=>action==='rectify'?stockApi.rectifyBatch(selected.id,input):finish(selected.id,input),
+              input.abort?'Producción cancelada.':'Cierre registrado.'))setAction(null)
+           }}/>}
         {action === 'adjust' && (
           <AdjustmentForm
             movements={selectedMovements}
@@ -216,6 +202,9 @@ export default function ProductionBatches({
       >
         <div className="grid gap-3 px-4 py-3 sm:grid-cols-[minmax(12rem,22rem)_minmax(8rem,12rem)]">
           <Field label="Buscar lote o producto"><input className={fieldClass} onChange={(event) => setSearch(event.target.value)} type="search" value={search} /></Field>
+          <Field label="Desde"><input className={fieldClass} type="date" value={from} onChange={e=>setFrom(e.target.value)}/></Field>
+          <Field label="Hasta"><input className={fieldClass} type="date" value={to} onChange={e=>setTo(e.target.value)}/></Field>
+          <label><input type="checkbox" checked={lossOnly} onChange={()=>setLossOnly(!lossOnly)}/> Solo con merma</label>
           <Field label="Estado">
             <select className={fieldClass} onChange={(event) => setState(event.target.value)} value={state}>
               <option value="">Todos</option>
@@ -235,7 +224,7 @@ export default function ProductionBatches({
                 <td className={`${cellClass} whitespace-nowrap font-mono text-xs`}>{batch.code}</td>
                 <td className={`${cellClass} font-semibold text-slate-900`}>{batch.productName}</td>
                 <td className={`${cellClass} whitespace-nowrap`}>{dateLabel(batch.productionDate)}</td>
-                <td className={cellClass}><StateBadge value={batch.stateName} /></td>
+                <td className={cellClass}><StateBadge value={batch.stateName} />{batch.extraordinary&&<p>Merma extraordinaria</p>}{batch.deviation&&<p>Desvío de rendimiento</p>}</td>
                 <td className={cellClass}>{numberFormatter.format(batch.targetUnits)}</td>
                 <td className={cellClass}>{numberFormatter.format(batch.obtainedUnits)}</td>
                 <td className={cellClass}>{batch.responsible}</td>
@@ -312,8 +301,9 @@ function Requirements({ rows, error, loading }: ReturnType<typeof useRequirement
 }
 
 function PlanForm({
-  batch, recipes, preview, pending, onClose, onSave,
+  batch, recipes, preview, pending, onClose, onSave,batches=[],approval,
 }: {
+  batches?:BatchDetail[];approval?:boolean
   batch?: BatchDetail
   recipes: RecipeVersionRow[]
   preview: Props['preview']
@@ -324,6 +314,7 @@ function PlanForm({
   const [recipeId, setRecipeId] = useState(recipes.find((recipe) => recipe.id === batch?.recipeId)?.id ?? 0)
   const [quantity, setQuantity] = useState(batch ? String(batch.targetUnits) : '')
   const recipe = recipes.find((candidate) => candidate.id === recipeId)
+  const previous=batches.filter(b=>b.recipeId===recipeId&&['FINALIZADO','AJUSTADO'].includes(b.stateName)).sort((a,b)=>Number(b.finishedAt)-Number(a.finishedAt))[0]
   const requirements = useRequirements(preview, recipeId, Number(quantity))
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -331,6 +322,7 @@ function PlanForm({
     const data = new FormData(event.currentTarget)
     void onSave({
       recipeId,
+      direct:!batch&&(event.nativeEvent as SubmitEvent).submitter?.getAttribute('value')!=='draft',
       targetUnits: Number(quantity),
       observations: String(data.get('observations') ?? '').trim(),
       productionDate: String(data.get('productionDate') ?? '') || undefined,
@@ -341,129 +333,29 @@ function PlanForm({
     <form className="grid gap-3 p-4" onSubmit={submit}>
       <div className="grid gap-3 sm:grid-cols-3">
         <Field label="Producto y receta">
-          <select className={fieldClass} onChange={(event) => setRecipeId(Number(event.target.value))} required value={recipeId || ''}>
+          <select className={fieldClass} onChange={event=>{const id=Number(event.target.value);setRecipeId(id);setQuantity(String(recipes.find(r=>r.id===id)?.expectedYield??''))}} required value={recipeId || ''}>
             <option value="">Seleccioná una receta vigente</option>
             {recipes.map((entry) => <option key={entry.id} value={entry.id}>{entry.productName} · v{entry.version}</option>)}
           </select>
         </Field>
         <Field label={`Cantidad objetivo (${recipe?.unitCode ?? 'kg'})`}>
-          <input className={fieldClass} min="0.001" onChange={(event) => setQuantity(event.target.value)} required step="0.001" type="number" value={quantity} />
+          <input className={fieldClass} min={recipe?.unitCode==='u'?1:0.001} onChange={(event) => setQuantity(event.target.value)} required step={recipe?.unitCode==='u'?1:0.001} type="number" value={quantity} />
         </Field>
-        <Field label="Fecha prevista">
+        {previous&&<button className={secondaryClass} type="button" onClick={()=>setQuantity(String(previous.targetUnits))}>Repetir última producción · {previous.targetUnits} {recipe?.unitCode}</button>}
+        {batch&&<Field label="Fecha prevista">
           <DateInput className={fieldClass} defaultValue={dateInputValue(batch?.productionDate)} name="productionDate" required />
-        </Field>
+        </Field>}
       </div>
-      <Field label="Observaciones"><textarea className={fieldClass} defaultValue={batch?.observations ?? ''} maxLength={500} name="observations" rows={2} /></Field>
+      <details><summary>Observaciones</summary><textarea className={fieldClass} defaultValue={batch?.observations ?? ''} maxLength={500} name="observations" rows={2} /></details>
       <div className="flex gap-2">
-        <button className={primaryClass} disabled={pending || !recipeId} type="submit">Guardar borrador</button>
+        {!batch&&<button className={primaryClass} disabled={pending||!recipeId} type="submit">{approval?'Solicitar aprobación':'Iniciar producción'}</button>}
+        <button className={secondaryClass} disabled={pending || !recipeId} type="submit" value="draft">Guardar borrador</button>
         <button className={secondaryClass} onClick={onClose} type="button">Volver</button>
       </div>
     </form>
     <Requirements {...requirements} />
   </>
-  return batch ? <div className="border-t border-slate-200 bg-slate-50">{form}</div> : <Section title="Planificar lote">{form}</Section>
-}
-
-// Raw waste is part of total actual consumption. Discarded finished product never enters stock.
-function FinishForm({
-  batch, recipe, preview, pending, onClose, onSave,
-}: {
-  batch: BatchDetail
-  recipe?: RecipeVersionRow
-  preview: Props['preview']
-  pending: boolean
-  onClose: () => void
-  onSave: (input: FinishInput) => Promise<void>
-}) {
-  const requirements = useRequirements(preview, batch.recipeId, batch.targetUnits)
-  const [inputs, setInputs] = useState<Record<number, { actual?: string; waste?: string }>>({})
-  const [obtained, setObtained] = useState(String(batch.targetUnits))
-  const [productWaste, setProductWaste] = useState('')
-  const productUnit = recipe?.unitCode ?? 'kg'
-  const needsTotalLossReason = obtained !== '' && Number(obtained) === 0 && !(Number(productWaste) > 0)
-  const hasConsumption = requirements.rows.some((row) => Number(inputs[row.itemId]?.actual ?? row.requiredQuantity) > 0)
-  const hasMissingStock = requirements.rows.some((row) => Number(inputs[row.itemId]?.actual ?? row.requiredQuantity) > row.currentStock)
-
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const data = new FormData(event.currentTarget)
-    const discarded = Number(productWaste)
-    void onSave({
-      obtainedUnits: Number(obtained),
-      totalLossReason: String(data.get('totalLossReason') ?? '').trim() || undefined,
-      observations: String(data.get('observations') ?? '').trim(),
-      consumptions: requirements.rows.map((row) => ({
-        itemId: row.itemId,
-        actual: Number(inputs[row.itemId]?.actual ?? row.requiredQuantity),
-        waste: Number(inputs[row.itemId]?.waste ?? 0),
-        reason: String(data.get(`reason-${row.itemId}`) ?? '').trim(),
-      })),
-      productWaste: discarded > 0 ? { quantity: discarded, reason: String(data.get('productWasteReason') ?? '').trim() } : undefined,
-    })
-  }
-
-  return (
-    <form className="grid gap-4 border-t border-slate-200 bg-slate-50 p-4" onSubmit={submit}>
-      <h3 className="font-semibold text-slate-900">Cierre de producción</h3>
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-        <Field label={`Producto apto obtenido (${productUnit})`}>
-          <input className={fieldClass} value={obtained} onChange={(event) => setObtained(event.target.value)} min="0" name="obtainedUnits" required step="0.001" type="number" />
-        </Field>
-        <Field label={`Producto descartado (${productUnit})`}>
-          <input className={fieldClass} min="0" onChange={(event) => setProductWaste(event.target.value)} step="0.001" type="number" value={productWaste} />
-        </Field>
-        {needsTotalLossReason && <Field label="Motivo de la pérdida total">
-          <input className={fieldClass} maxLength={300} name="totalLossReason" required />
-        </Field>}
-        {Number(productWaste) > 0 && <Field label="Causa del descarte">
-          <input className={fieldClass} maxLength={300} name="productWasteReason" required />
-        </Field>}
-      </div>
-      {requirements.loading && <p className="text-sm text-slate-500" role="status">Cargando insumos de la receta…</p>}
-      {requirements.error && <p className="text-sm text-slate-700" role="alert">{requirements.error}</p>}
-      {requirements.rows.map((row) => {
-        const actual = inputs[row.itemId]?.actual ?? String(row.requiredQuantity)
-        const waste = inputs[row.itemId]?.waste ?? ''
-        const insufficient = Number(actual) > row.currentStock
-        const reasonRequired = Number(actual) !== row.requiredQuantity || Number(waste) > 0
-        const quantityStep = row.unitCode === 'u' ? '1' : '0.001'
-        return (
-          <fieldset className="grid gap-3 rounded-md border border-slate-200 bg-white p-3 sm:grid-cols-2 xl:grid-cols-3" key={row.itemId}>
-            <legend className="px-1 text-sm font-bold text-slate-900">{row.itemName}</legend>
-            <p className="text-sm text-slate-600 sm:col-span-2 xl:col-span-3">
-              Estimado {quantityLabel(row.requiredQuantity, row.unitCode)} · Disponible {quantityLabel(row.currentStock, row.unitCode)}
-              {insufficient && <span className="ml-2 font-semibold">Stock insuficiente</span>}
-            </p>
-            <Field label={`Consumo real total (${row.unitCode})`}>
-              <input
-                className={fieldClass}
-                min="0"
-                onChange={(event) => setInputs((current) => ({ ...current, [row.itemId]: { ...current[row.itemId], actual: event.target.value } }))}
-                required step={quantityStep} type="number" value={actual}
-              />
-            </Field>
-            <Field label={`Merma incluida en el consumo (${row.unitCode})`}>
-              <input
-                className={fieldClass}
-                max={actual || '0'} min="0"
-                onChange={(event) => setInputs((current) => ({ ...current, [row.itemId]: { ...current[row.itemId], waste: event.target.value } }))}
-                step={quantityStep} type="number" value={waste}
-              />
-            </Field>
-            <Field label={reasonRequired ? 'Motivo de diferencia o merma' : 'Motivo (opcional)'}>
-              <input className={fieldClass} maxLength={300} name={`reason-${row.itemId}`} required={reasonRequired} />
-            </Field>
-          </fieldset>
-        )
-      })}
-      <Field label="Observaciones"><textarea className={fieldClass} defaultValue={batch.observations ?? ''} maxLength={500} name="observations" rows={2} /></Field>
-      {requirements.rows.length > 0 && !hasConsumption && <p className="text-sm text-slate-600">Ingresá un consumo positivo en al menos un insumo.</p>}
-      <div className="flex gap-2">
-        <button className={primaryClass} disabled={pending || hasMissingStock || !hasConsumption} type="submit">Confirmar cierre</button>
-        <button className={secondaryClass} onClick={onClose} type="button">Volver</button>
-      </div>
-    </form>
-  )
+  return batch ? <div className="border-t border-slate-200 bg-slate-50">{form}</div> : <Section title="Iniciar producción">{form}</Section>
 }
 
 function AdjustmentForm({
@@ -535,6 +427,7 @@ function BatchTrace({ batch, movements }: { batch: BatchDetail; movements: Inven
     <PdfReport className="px-4 py-2" title={`Trazabilidad del lote ${batch.code}`}
       metadata={[batch.productName, `Receta v${batch.recipeVersion}`, `Fecha prevista ${dateLabel(batch.productionDate ?? batch.createdAt)}`]}>
       <div className="grid gap-3 border-t border-slate-200">
+        {batch.estimate!==undefined&&<p className="p-3">Estimación · {batch.estimate} {batch.unit} · Real {batch.obtainedUnits} {batch.unit} · Desvío {numberFormatter.format(batch.obtainedUnits-batch.estimate)} {batch.unit} {batch.cost!==undefined&&' · Costo de referencia $'+batch.cost+'/'+batch.unit} {batch.extraordinary&&' · Merma extraordinaria'}</p>}
         {consumptions.length > 0 && <>
           <h3 className="px-4 pt-3 text-sm font-bold text-slate-900">Consumos registrados</h3>
           <Table headings={['Insumo', 'Estimado', 'Real', 'Merma incluida', 'Motivo']}>
@@ -550,7 +443,7 @@ function BatchTrace({ batch, movements }: { batch: BatchDetail; movements: Inven
             })}
           </Table>
         </>}
-        {batch.productWaste && <p className="px-4 text-sm text-slate-700">Producto descartado · {quantityLabel(batch.productWaste.quantity, 'kg')} · {batch.productWaste.reason}</p>}
+        {batch.productWaste && <p className="px-4 text-sm text-slate-700">Producto descartado · {quantityLabel(batch.productWaste.quantity, batch.unit)} · {batch.productWaste.reason}</p>}
         {movements.length > 0 && <>
           <h3 className="px-4 pt-3 text-sm font-bold text-slate-900">Movimientos del lote</h3>
           <Table headings={['Fecha', 'Artículo', 'Movimiento', 'Cantidad', 'Saldo posterior', 'Motivo']}>

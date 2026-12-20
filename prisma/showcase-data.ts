@@ -58,7 +58,7 @@ async function catalog(tx: Tx, prefix: string) {
     const item = await tx.itemInventariable.create({ data: {
       codigo: `${prefix}-${product.code}`, nombre: product.name + ' [Histórico]', descripcion: description,
       tipoItem: 'PRODUCTO_TERMINADO', idUnidadBase: units.get('kg')!, stockMinimo: 8,
-      costoReferencia: Math.round(product.price * 0.48),
+      costoReferencia: Math.round(product.price * 0.48), precioVenta: product.price,
       producto: { create: { sabor: product.flavor, presentacion: 'Venta a granel', pesoUnitario: 1 } },
     } })
     outputs.push({ ...product, id: item.idItem, unitId: item.idUnidadBase })
@@ -210,7 +210,7 @@ export async function populateShowcase(tx: Tx, actor: Actor, plan: ShowcasePlan)
         const finish: LotDraft = { obtainedUnits: obtained, productWaste: waste ? {
           quantity: waste, reason: reason.product[draw(0, reason.product.length - 1)],
         } : undefined }
-        if (shiftNumber % 5 === 0) {
+        if (!waste && shiftNumber % 5 === 0) {
           const flour = requirements.find(({ itemId }) => itemId === Number(inputs[0].id))!
           finish.consumptions = [{ itemId: flour.itemId, actual: flour.requiredQuantity, waste: 0.125, reason: reason.input }]
         }
