@@ -1,3 +1,4 @@
+import { movementNames } from '../../domain/dashboard'
 import { useState, type ReactNode } from 'react'
 import { accountingMoney, displayAccountingDate } from '../../application/accountingApi'
 import type { DashboardData } from '../../application/dashboardApi'
@@ -15,11 +16,6 @@ const quantity = (value: number, unit: string) => `${numberFormatter.format(valu
 const monthLabel = (month: string) => month.split('-').reverse().join('/')
 const words = (value: string) => value.toLowerCase().replace(/_/g, ' ').replace(/^./, (initial) => initial.toUpperCase())
 const paymentNames: Record<string, string> = { TRANSFERENCIA: 'Transferencia', TARJETA: 'Tarjeta', EFECTIVO: 'Efectivo', OTRO: 'Otro medio' }
-const movementNames: Record<string, string> = {
-  STOCK_INICIAL: 'Stock inicial', ENTRADA_MANUAL: 'Entrada manual', SALIDA_MANUAL: 'Salida manual', MERMA: 'Merma',
-  PRODUCCION_CONSUMO: 'Consumo de producción', PRODUCCION_INGRESO: 'Ingreso de producción', COMPRA_INGRESO: 'Ingreso por compra',
-  VENTA_SALIDA: 'Salida por venta', AJUSTE: 'Ajuste', ANULACION: 'Anulación',
-}
 const stockStates = [
   { code: 'SIN_STOCK', name: 'Agotado', color: tones.rose }, { code: 'BAJO_MINIMO', name: 'Bajo mínimo', color: tones.amber },
   { code: 'ALERTA', name: 'En el mínimo', color: tones.purple }, { code: 'NORMAL', name: 'Normal', color: tones.emerald },
@@ -71,19 +67,23 @@ function AccountingPanel({ data, detailed }: { data: AccountingData; detailed: b
   const labels = monthlyCash.map(({ month }) => monthLabel(month))
   const movementCaption = 'Cobros y pagos efectivos por fecha contable, con sus compensaciones.'
   return <>
+    {!hasMovements && !trade?.sales.count && !trade?.purchases.count && !data.cancelled?.count &&
+      <Empty>Sin operaciones ni movimientos para los filtros seleccionados.</Empty>}
     <Metrics>
       <Metric label="Ingresos de caja" value={currency(cash.income)} tone="positive" />
       <Metric label="Egresos de caja" value={currency(cash.expenses)} />
       <Metric label="Resultado de caja" value={currency(cash.result)} detail="Ingresos menos egresos del período" tone={cash.result < 0 ? 'negative' : 'positive'} />
-      {trade && <>
+      {data.cancelled && <Metric label="Comprobantes anulados" value={data.cancelled.count}
+        detail={`Importe original · ${currency(data.cancelled.total)}. Excluido de las ventas y compras vigentes.`} />}
+      {trade && !data.cancelled && <>
         <Metric label="Ventas confirmadas" value={currency(trade.sales.total)} detail={`${numberFormatter.format(trade.sales.count)} operaciones`} />
         <Metric label="Compras confirmadas" value={currency(trade.purchases.total)} detail={`${numberFormatter.format(trade.purchases.count)} operaciones`} />
       </>}
     </Metrics>
-    {trade&&<Distribution groups={trade.distribution}/>}
+    {trade&&!data.cancelled&&<Distribution groups={trade.distribution}/>}
     {detailed && <Metrics>
       <Metric label="Saldo de caja acumulado" value={currency(cash.accumulated)} detail="Desde el primer movimiento hasta el fin del período" />
-      {trade && <>
+      {trade && !data.cancelled && <>
         <Metric label="Pendiente de cobro" value={currency(trade.sales.pending)} detail="Saldo vigente de las ventas del período" />
         <Metric label="Pendiente de pago" value={currency(trade.purchases.pending)} detail="Saldo vigente de las compras del período" />
       </>}
@@ -102,7 +102,7 @@ function AccountingPanel({ data, detailed }: { data: AccountingData; detailed: b
           format={currency} empty={!hasMovements && !hasBalanceHistory} series={[
             { name: 'Saldo acumulado', color: tones.purple, values: monthlyCash.map(({ accumulated }) => accumulated) },
           ]} />
-        {trade && <>
+        {trade && !data.cancelled && <>
           <Bars title="Compras y ventas por mes" caption="Importes comerciales confirmados de operaciones vigentes por fecha contable." labels={labels} format={currency}
             empty={trade.purchases.count + trade.sales.count === 0} series={[
               { name: 'Compras', color: tones.amber, values: trade.monthly.map(({ purchases }) => purchases) },
@@ -142,7 +142,7 @@ function StockPanel({ data, detailed }: { data: StockData; detailed: boolean }) 
         <Doughnut title="Estado de las existencias" caption="Cantidad de artículos activos por estado al momento de la consulta." slices={states} />
         <InventoryComparison items={ordered} limit={data.limit} />
       </>}
-      {detailed && movementKinds && <Bars title="Movimientos por tipo" caption="Cantidad de movimientos por fecha operativa en el período."
+      {movementKinds && <Bars title="Movimientos por tipo" caption="Cantidad de movimientos por fecha operativa en el período."
         labels={movementKinds.map(({ name }) => movementNames[name] ?? words(name))} horizontal series={[
           { name: 'Movimientos', color: tones.cyan, values: movementKinds.map(({ value }) => value) },
         ]} />}
@@ -194,7 +194,8 @@ function Distribution({ groups }: { groups: NonNullable<AccountingData['trade']>
 }
 
 function InventoryComparison({ items, limit }: { limit: number; items: NonNullable<StockData['items']> }) {
-  const [kind, setKind] = useState('MATERIA_PRIMA')
+  const kinds = new Set(items.map(item => item.kind))
+  const [kind, setKind] = useState(kinds.has('MATERIA_PRIMA') ? 'MATERIA_PRIMA' : 'PRODUCTO_TERMINADO')
   const [order, setOrder] = useState('critical')
   const subset = items.filter((i) => i.kind === kind)
   const units = [...new Set(subset.map(({ unit }) => unit))].sort((a, b) => a.localeCompare(b))
@@ -219,7 +220,7 @@ function InventoryComparison({ items, limit }: { limit: number; items: NonNullab
   const maxCoverage = slice.reduce((max, item) => Math.max(max, item.coverage ?? 0), 100)
   const controls = (
     <div className="flex flex-wrap gap-2 text-sm">
-      <select
+      {kinds.size > 1 && <select
         aria-label="Tipo de existencia"
         className="border p-1 rounded"
         value={kind}
@@ -230,7 +231,7 @@ function InventoryComparison({ items, limit }: { limit: number; items: NonNullab
       >
         <option value="MATERIA_PRIMA">Materias primas</option>
         <option value="PRODUCTO_TERMINADO">Productos terminados</option>
-      </select>
+      </select>}
       <select
         aria-label="Orden de existencias"
         className="border p-1 rounded"

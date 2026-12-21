@@ -1,6 +1,8 @@
 import { Prisma, type PrismaClient } from '@prisma/client'
 import { Router } from 'express'
 import { z } from 'zod'
+import { dashboardAccess } from '../domain/dashboard'
+import { HttpError } from './http'
 import { DomainError } from '../domain/errors'
 import { readPolicy } from './policy'
 import { transact } from './prisma'
@@ -28,7 +30,16 @@ const customer = z.strictObject({
   final: z.boolean().default(false),
 })
 const query = z.object({
-  entity: z.enum(['products', 'materials', 'clients']),
+  entity: z.enum([
+    'products',
+    'materials',
+    'clients',
+    'panelItems',
+    'panelProducts',
+    'panelMaterials',
+    'panelCustomers',
+    'panelPresentations',
+  ]),
   q: z.string().trim().max(150).default(''),
   page: z.coerce.number().int().min(0).max(100000).default(0),
   inactive: z.literal('1').optional(),
@@ -60,6 +71,29 @@ export function customerRouter(db: PrismaClient, security: PrismaSecurityService
   const router = Router()
   router.get('/search', async (req, res) => {
     const { entity, q, page, inactive } = query.parse(req.query)
+    if (entity !== 'products' && entity !== 'materials' && entity !== 'clients') {
+      const actor = await security.requireActor(req)
+      const access = dashboardAccess((code) => actor.user.effectivePermissions.includes(code))
+      const broad = access.inventory || access.trade
+      const permitted =
+        entity === 'panelCustomers'
+          ? access.customers
+          : broad || (access.production && ['panelProducts', 'panelPresentations'].includes(entity))
+      if (!permitted) throw new HttpError(403, 'Filtro no disponible para este perfil.', 'PERMISO_DENEGADO')
+      // Incluye registros históricos. Nunca devuelve contactos, existencias, proveedores ni precios.
+      const source =
+        entity === 'panelCustomers'
+          ? Prisma.sql`SELECT id, nombre name, 'C-'||id code FROM cliente`
+          : entity === 'panelPresentations'
+            ? Prisma.sql`SELECT min(id_item)::int id, presentacion name, 'Formato' code FROM producto GROUP BY presentacion`
+            : Prisma.sql`SELECT id_item::int id, nombre name, codigo code, tipo_item::text kind FROM item_inventariable
+              WHERE ${entity === 'panelItems' ? Prisma.sql`TRUE` : Prisma.sql`tipo_item::text=${entity === 'panelProducts' ? 'PRODUCTO_TERMINADO' : 'MATERIA_PRIMA'}`}`
+      const rows = await db.$queryRaw<unknown[]>(Prisma.sql`WITH options AS (${source})
+        SELECT * FROM options WHERE strpos(lower(unaccent(name||' '||code)), lower(unaccent(${q}::text)))>0
+        ORDER BY lower(unaccent(name)),id LIMIT 21 OFFSET ${page * 20}`)
+      res.json({ columns: ['name', 'code'], more: rows.length > 20, rows: rows.slice(0, 20) })
+      return
+    }
     await security.requireActor(
       req,
       ({ clients: 'CLI_VER', products: 'CON_VENTAS_REGISTRAR', materials: 'CON_COMPRAS_REGISTRAR' } as const)[
@@ -70,9 +104,7 @@ export function customerRouter(db: PrismaClient, security: PrismaSecurityService
     const sale = entity === 'products'
     // Un DNI o CUIT puede escribirse con los separadores del documento.
     const documentTerm = entity === 'clients' && /^[0-9.\s-]+$/.test(q) ? q.replace(/\D/g, '') : ''
-    const documentMatch = documentTerm
-      ? Prisma.sql`strpos(document, ${documentTerm}) > 0`
-      : Prisma.sql`FALSE`
+    const documentMatch = documentTerm ? Prisma.sql`strpos(document, ${documentTerm}) > 0` : Prisma.sql`FALSE`
     const exactDocument = documentTerm
       ? Prisma.sql`coalesce(document = ${documentTerm}, false)`
       : Prisma.sql`FALSE`
@@ -102,7 +134,7 @@ export function customerRouter(db: PrismaClient, security: PrismaSecurityService
     })
   })
   router.get('/customers/:id', async (req, res) => {
-    const actor=await security.requireActor(req, 'CLI_VER')
+    const actor = await security.requireActor(req, 'CLI_VER')
     const row = await db.cliente.findUniqueOrThrow({
       where: { id: numericId.parse(req.params.id) },
       include: {
@@ -118,7 +150,7 @@ export function customerRouter(db: PrismaClient, security: PrismaSecurityService
         },
       },
     })
-    await readAudit(db,actor,'CLIENTES','Cliente','CONSULTAR_CLIENTE',row.id)
+    await readAudit(db, actor, 'CLIENTES', 'Cliente', 'CONSULTAR_CLIENTE', row.id)
     res.json({ ...row, operaciones: row.operaciones.map((o) => ({ ...o, id: Number(o.id) })) })
   })
   for (const method of ['post', 'put'] as const)

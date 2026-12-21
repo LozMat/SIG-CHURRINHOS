@@ -6,6 +6,7 @@ import type { fields } from '../../domain/policy'
 
 export type Option = {
   id: number
+  kind?: string
   description?: string
   name: string
   code: string
@@ -21,7 +22,7 @@ export type Option = {
 }
 type Page = { rows: Option[]; more: boolean; columns: (keyof typeof fields)[] }
 type Props = {
-  entity: 'clients' | 'products' | 'materials' | 'local'
+  entity: 'clients' | 'products' | 'materials' | 'local' | 'panelItems' | 'panelProducts' | 'panelMaterials' | 'panelCustomers' | 'panelPresentations'
   options?: Option[]
   consume?: boolean
   label: string

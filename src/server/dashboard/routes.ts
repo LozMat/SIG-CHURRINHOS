@@ -1,4 +1,4 @@
-import type { Prisma, PrismaClient } from '@prisma/client'
+import { EstadoProduccion, TipoItem, TipoMovimientoStock, TipoOperacionContable, type Prisma, type PrismaClient } from '@prisma/client'
 import Decimal from 'decimal.js'
 import { Router } from 'express'
 import { z } from 'zod'
@@ -6,8 +6,9 @@ import { EconomicBalance, money } from '../../domain/accounting'
 import {participation,coverage} from '../../domain/participation'
 import { readPolicy } from '../policy'
 import type { Policy } from '../../domain/policy'
-import { dashboardAccess } from '../../domain/dashboard'
-import { operatingDate, operatingDateRange, rangeMonths, type DateRange } from '../../domain/operatingCalendar'
+import { readAudit } from '../security/audit'
+import { dashboardAccess, dashboardScope } from '../../domain/dashboard'
+import { operatingDate, operatingDateRange, rangeMonths } from '../../domain/operatingCalendar'
 import { dateFilter } from '../accounting/reports'
 import { settlement } from '../accounting/operations'
 import { HttpError, isoDate } from '../http'
@@ -18,8 +19,23 @@ type Tx = Prisma.TransactionClient
 type Access = ReturnType<typeof dashboardAccess>
 
 const dashboardDay = z.iso.date().refine((day) => day >= '1900-01-01' && day <= '2099-12-31', 'Ingresá una fecha entre 1900 y 2099.')
-const filters = z.object({ area: z.enum(['general', 'stock', 'production', 'accounting']), from: dashboardDay, to: dashboardDay })
+const positiveId = z.coerce.number().int().positive().safe().optional()
+const filters = z.strictObject({
+  area: z.enum(['general', 'stock', 'production', 'accounting']), from: dashboardDay, to: dashboardDay,
+  itemId: positiveId, kind: z.enum(TipoItem).optional(), presentation: z.string().trim().min(1).max(120).optional(),
+  movement: z.enum(TipoMovimientoStock).optional(), batchState: z.enum(EstadoProduccion).optional(),
+  operation: z.enum(TipoOperacionContable).optional(), customerId: positiveId,
+  status: z.enum(['VIGENTE','ANULADA']).optional(),
+})
   .refine(({ from, to }) => from <= to, { path: ['to'], message: 'La fecha final debe ser posterior o igual a la inicial.' })
+
+type Filters = z.infer<typeof filters>
+
+function itemFilter(input: Filters): Prisma.ItemInventariableWhereInput | undefined {
+  const {itemId, kind, presentation} = input
+  if (!itemId && !kind && !presentation) return
+  return { idItem: itemId, tipoItem: kind, producto: presentation ? { presentacion: presentation } : undefined }
+}
 
 function incrementAmount(totals: Map<string, Decimal>, name: string, value: string) {
   totals.set(name, (totals.get(name) ?? new Decimal(0)).plus(value))
@@ -34,13 +50,13 @@ function incrementCount(totals: Map<string, number>, name: string) {
   totals.set(name, (totals.get(name) ?? 0) + 1)
 }
 
-async function stockDashboard(tx: Tx, range: DateRange, access: Access, policy: Policy) {
+async function stockDashboard(tx: Tx, range: Filters, access: Access, policy: Policy) {
   const items = access.inventory ? await tx.itemInventariable.findMany({
-    where: { activo: true }, orderBy: [{ nombre: 'asc' }, { codigo: 'asc' }],
+    where: { ...itemFilter(range), activo: true }, orderBy: [{ nombre: 'asc' }, { codigo: 'asc' }],
     select: { tipoItem:true,codigo: true, nombre: true, stockMinimo: true, unidadBase: { select: { codigo: true } }, existencia: { select: { stockActual: true } } },
   }) : null
   const movements = access.stockMovements ? await tx.movimientoStock.groupBy({ by: ['tipoMovimiento'], _count: true,
-    where: { fechaHora: operatingDateRange(range) } }) : null
+    where: { fechaHora: operatingDateRange(range), item: itemFilter(range), tipoMovimiento:range.movement } }) : null
   return {
     limit:policy.limit,
     items: items?.map((item) => {
@@ -53,9 +69,9 @@ async function stockDashboard(tx: Tx, range: DateRange, access: Access, policy: 
   }
 }
 
-async function productionDashboard(tx: Tx, range: DateRange, policy: Policy) {
+async function productionDashboard(tx: Tx, range: Filters, policy: Policy) {
   const batches = await tx.produccion.findMany({
-    where: { fechaProduccion: operatingDateRange(range) }, orderBy: [{ fechaProduccion: 'desc' }, { idProduccion: 'desc' }],
+    where: { fechaProduccion: operatingDateRange(range), estado:range.batchState, producto: itemFilter(range) ? {item:itemFilter(range)} : undefined }, orderBy: [{ fechaProduccion: 'desc' }, { idProduccion: 'desc' }],
     select: { estado: true, fechaProduccion: true, codigoLote: true, cantidadObjetivo: true, cantidadObtenida: true,
       mermaProducto: true, motivoMermaProducto: true, producto: { select: { item: { select: { codigo: true, nombre: true, unidadBase: { select: { codigo: true } } } } } } },
   })
@@ -97,19 +113,32 @@ async function productionDashboard(tx: Tx, range: DateRange, policy: Policy) {
   }
 }
 
-async function accountingDashboard(tx: Tx, range: DateRange, access: Access, policy: Policy) {
+async function accountingDashboard(tx: Tx, range: Filters, access: Access, policy: Policy) {
   const fecha = dateFilter(range.from, range.to)
-  const ledger = await tx.movimientoEconomico.findMany({ where: { fecha }, select: {
+  // Se seleccionan comprobantes completos. El filtro de fecha corresponde a cada hecho
+  // (comprobante o movimiento), incluso cuando el cobro es de otro mes.
+  const item = access.trade ? itemFilter(range) : undefined
+  const matching: Prisma.OperacionContableWhereInput = {
+    tipo: range.operation, clienteId: range.customerId,
+    anuladaEn: range.status === 'ANULADA' ? {not:null} : range.status === 'VIGENTE' ? null : undefined,
+    detalles: item ? {some:{item}} : undefined,
+  }
+  const operacion = item || range.operation || range.status || range.customerId ? matching : undefined
+  const ledger = await tx.movimientoEconomico.findMany({ where: { fecha, operacion }, select: {
     fecha: true, tipo: true, importe: true, medio: true, compensacionDeId: true, categoria: { select: { nombre: true, codigo: true } },
     operacion: { select: { tipo: true } },
   } })
-  const earlier = await tx.movimientoEconomico.groupBy({ by: ['tipo'], where: { fecha: { lt: new Date(range.from) } }, _sum: { importe: true } })
-  const trades = access.trade ? await tx.operacionContable.findMany({ where: { tipo: { in: ['COMPRA', 'VENTA'] }, fecha, anuladaEn: null },
+  const earlier = await tx.movimientoEconomico.groupBy({ by: ['tipo'], where: { operacion, fecha: { lt: new Date(range.from) } }, _sum: { importe: true } })
+  const cancelled = range.status === 'ANULADA' ? await tx.operacionContable.aggregate({
+    where: { ...matching, fecha }, _count: true, _sum: { total:true },
+  }) : null
+  const trades = !access.trade ? null : cancelled ? [] : await tx.operacionContable.findMany({
+    where: { AND:[matching, {tipo:{in:['COMPRA','VENTA']}, fecha, anuladaEn:null}] },
     select: { fecha: true, tipo: true, total: true, anuladaEn: true,
       subtotal:true, descuento:{select:{importe:true}},
       detalles:{orderBy:{id:'asc'},select:{cantidad:true,subtotal:true,item:{select:{nombre:true,codigo:true,unidadBase:{select:{codigo:true}}}}}},
       movimientos: { select: { importe: true, categoria: true } } },
-  }) : null
+  })
   const months = rangeMonths(range)
   const balances = new Map(months.map((month) => [month, new EconomicBalance()]))
   const balance = new EconomicBalance()
@@ -190,16 +219,16 @@ async function accountingDashboard(tx: Tx, range: DateRange, access: Access, pol
     })),
     receiptsByMethod: amountRows(receiptsByMethod),
   }
-  return { cash: { ...balance.toJSON(), accumulated: accumulated.toNumber() }, monthlyCash, expensesByCategory: amountRows(expensesByCategory), trade,
+  return { cancelled:cancelled ? { count:cancelled._count, total:Number(cancelled._sum.total ?? 0) } : null, cash: { ...balance.toJSON(), accumulated: accumulated.toNumber() }, monthlyCash, expensesByCategory: amountRows(expensesByCategory), trade,
     hasMovements: ledger.length > 0, hasBalanceHistory: earlier.length > 0 }
 }
 
 async function readDashboard(tx: Tx, range: z.infer<typeof filters>, access: Access) {
-  const { area } = range
+  const scope = dashboardScope(range.area, access)
   const { policy } = await readPolicy(tx)
-  const stock = (area === 'general' || area === 'stock') && (access.inventory || access.stockMovements) ? await stockDashboard(tx, range, access, policy) : null
-  const production = (area === 'general' || area === 'production') && access.production ? await productionDashboard(tx, range, policy) : null
-  const accounting = (area === 'general' || area === 'accounting') && access.accounting ? await accountingDashboard(tx, range, access, policy) : null
+  const stock = scope.stock ? await stockDashboard(tx, range, access, policy) : null
+  const production = scope.production ? await productionDashboard(tx, range, policy) : null
+  const accounting = scope.accounting ? await accountingDashboard(tx, range, access, policy) : null
   return { stock, production, accounting }
 }
 
@@ -213,7 +242,14 @@ export function createDashboardRouter(db: PrismaClient, security: PrismaSecurity
     const access = dashboardAccess((code) => actor.user.effectivePermissions.includes(code))
     const permitted = { general: true, stock: access.inventory || access.stockMovements, production: access.production, accounting: access.accounting }
     if (!permitted[input.area]) throw new HttpError(403, 'No tenés permiso para realizar esta operación.', 'PERMISO_DENEGADO')
-    res.json(await db.$transaction((tx) => readDashboard(tx, input, access), { isolationLevel: 'RepeatableRead' }))
+    const scope = dashboardScope(input.area, access)
+    for (const [key, allowed] of Object.entries(scope.filters)) {
+      if (!allowed && input[key as keyof Filters] !== undefined)
+        throw new HttpError(403, 'Filtro no disponible para este panel o perfil.', 'PERMISO_DENEGADO')
+    }
+    const result = await db.$transaction((tx) => readDashboard(tx, input, access), { isolationLevel: 'RepeatableRead' })
+    if (scope.accounting) await readAudit(db, actor, 'CONTABILIDAD', 'Panel', 'CONSULTAR_INDICADORES', undefined, JSON.stringify(input))
+    res.json(result)
   })
   return router
 }

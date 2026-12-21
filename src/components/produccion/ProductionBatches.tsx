@@ -1,3 +1,4 @@
+import { batchStateLabels } from '../../domain/dashboard'
 import Search from '../ui/Search'
 import {matches} from '../../lib/search'
 import FinishForm from './FinishForm'
@@ -21,17 +22,6 @@ type FinishInput = FinishBatchForm
 type BatchAdjustment = Parameters<typeof stockApi.adjustBatch>[1]
 type BatchDetail = StockBatch
 
-const batchStateLabels: Record<string, string> = {
-  BORRADOR: 'Borrador',
-  VALIDANDO_STOCK: 'Validando stock',
-  RECHAZADO: 'Rechazado',
-  CONFIRMADO: 'Confirmado',
-  EN_PRODUCCION: 'En producción',
-  CON_MERMA: 'Con merma',
-  FINALIZADO: 'Finalizado',
-  AJUSTADO: 'Ajustado',
-  ANULADO: 'Anulado',
-}
 
 type BatchAction = 'edit' | 'rectify' | 'adjust' | 'cancel' | null
 

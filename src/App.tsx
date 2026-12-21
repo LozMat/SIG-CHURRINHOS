@@ -3,6 +3,7 @@ import { getVisibleModulesForUser, resolveDefaultModuleForUser } from './applica
 import { getAuthLink, securityApi, toDomainUser, type SecurityUser } from './application/securityApi'
 import { emptyStock, stockApi, type StockSnapshot } from './application/stockApi'
 import ArchitectureView from './components/ArchitectureView'
+import { DashboardProvider } from './components/dashboard/DashboardFilters'
 import Dashboard from './components/Dashboard'
 import Header from './components/Header'
 import LoginScreen from './components/LoginScreen'
@@ -160,7 +161,7 @@ function Workspace({ account, revision, onRefresh, onLogout, sessionError }: {
             <p className="mb-4 rounded-md border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700" role="alert">
               {sessionError || logoutError || stockError} <button className="ml-2 underline" onClick={onRefresh} type="button">Actualizar datos</button>
             </p>}
-          {renderModule()}
+          <DashboardProvider permissions={account.effectivePermissions}>{renderModule()}</DashboardProvider>
         </main>
       </div>
     </div>
