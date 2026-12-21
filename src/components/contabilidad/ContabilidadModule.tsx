@@ -69,8 +69,8 @@ export default function ContabilidadModule({ currentUser, onDataChange, revision
       {activeTab === 'operations' && <>
         <FormNotice message={operations.error || catalog.error} error />
         {operations.loading && !operations.data && <p className="text-sm text-slate-500" role="status">Cargando operaciones…</p>}
-        <OperationsPanel
-          operations={operations.data ?? []}
+        {operations.data && <OperationsPanel
+          operations={operations.data}
           catalog={catalog.data}
           writableTypes={writableTypes}
           createType={createType}
@@ -79,8 +79,9 @@ export default function ContabilidadModule({ currentUser, onDataChange, revision
           onCreateType={setCreateType}
           onChange={changed}
           onShowMovements={isAccountant ? ({ id, type }) => { setMovementOperation({ id, type }); setTab('movements') } : undefined}
-        />
+        />}
       </>}
+      {activeTab === 'movements' && <FormNotice message={catalog.error} error />}
       {activeTab === 'movements' && <MovementsPanel key={movementOperation?.id ?? 'all'} categories={catalog.data?.categories ?? []}
         revision={currentRevision} onOpenOperation={showOperation} operation={movementOperation} onClearOperation={() => setMovementOperation(null)} />}
       {activeTab === 'balances' && <BalancesPanel revision={currentRevision} canGenerate={canGenerate} canSetEquity={canGenerate} onChange={changed} onOpenOperation={canSeeOperations ? showOperation : undefined} />}

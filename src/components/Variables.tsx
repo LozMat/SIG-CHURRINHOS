@@ -23,15 +23,23 @@ export default function Variables({ user }: { user: User }) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [show, setShow] = useState(true)
+  const [attempt, retry] = useState(0)
   useEffect(() => {
-    api<State>('/api/policy')
+    const request = new AbortController()
+    setError('')
+    api<State>('/api/policy', {signal:request.signal})
       .then((s) => {
+        if (request.signal.aborted) return
+        if (!policySchema.safeParse(s.policy).success || !Array.isArray(s.recipes)) throw new Error('Configuración incompleta.')
         setState(s)
         setDraft(s.policy)
       })
-      .catch((e) => setError(e.message))
-  }, [])
-  if (!state) return <p>{error || 'Cargando variables…'}</p>
+      .catch((e) => { if (!request.signal.aborted) setError(e.message) })
+    return () => request.abort()
+  }, [attempt])
+  if (!state) return error
+    ? <p role="alert">{error} <button className={secondary} onClick={()=>retry(v=>v+1)}>Reintentar</button></p>
+    : <p role="status">Cargando variables…</p>
   const changes = differences(state.policy, draft)
   const validation = policySchema.safeParse(draft)
   const editable = action === 'edit' && user.hasPermission('VAR_EDITAR')

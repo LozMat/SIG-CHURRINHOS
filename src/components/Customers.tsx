@@ -114,23 +114,34 @@ export default function Customers({ user }: { user: User }) {
   const [rows, setRows] = useState<RequestRow[]>([])
   const [error, setError] = useState('')
   const [sale, setSale] = useState('')
+  const [loading, setLoading] = useState(true)
   const [revision, refresh] = useState(0)
   useEffect(() => {
     let live = true
+    const controller = new AbortController()
+    const { signal } = controller
+    setError('')
     setCustomer(undefined)
-    if (choice)
-      api<Customer>('/api/customers/' + choice.id)
-        .then((c) => {
-          if (live) setCustomer(c)
-        })
-        .catch((e) => setError(e.message))
-    api<RequestRow[]>('/api/assignments')
-      .then((r) => {
-        if (live) setRows(r)
-      })
-      .catch((e) => setError(e.message))
+    setLoading(true)
+    setRows([])
+    void Promise.all([
+      choice ? api<Customer>('/api/customers/' + choice.id, { signal }) : undefined,
+      api<RequestRow[]>('/api/assignments', { signal }),
+    ]).then(([detail, requests]) => {
+      if (!live) return
+      if (!Array.isArray(requests) || (choice && !Array.isArray(detail?.operaciones))) {
+        throw new Error('Información de clientes incompleta.')
+      }
+      setCustomer(detail)
+      setRows(requests)
+    }).catch((e) => {
+      if (live) setError(e.message)
+    }).finally(() => {
+      if (live) setLoading(false)
+    })
     return () => {
       live = false
+      controller.abort()
     }
   }, [choice, revision])
   async function change(path: string, body: unknown) {
@@ -181,7 +192,7 @@ export default function Customers({ user }: { user: User }) {
       </div>
       {error && (
         <p role="alert" className="text-red-700">
-          {error}
+          {error} <button type="button" className="underline" onClick={() => refresh(v=>v+1)}>Reintentar</button>
         </p>
       )}
       {form ? (
@@ -273,6 +284,8 @@ export default function Customers({ user }: { user: User }) {
           />
           <button className={primary}>Solicitar reasignación</button>
         </form>
+        {loading && <p role="status">Cargando clientes…</p>}
+        {!loading && !error && !rows.length && <p>Sin solicitudes pendientes.</p>}
         {rows.map((r) => (
           <div key={r.id} className="flex flex-wrap items-center gap-2">
             Pendiente · Venta #{r.sale} · {r.before ?? 'Sin registrar'} →{' '}
