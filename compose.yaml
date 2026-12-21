@@ -2,22 +2,31 @@ services:
   postgres:
     image: postgres:17-alpine
     environment:
-      POSTGRES_USER: sig
-      POSTGRES_PASSWORD: sig_dev_local
-      POSTGRES_DB: sig_churrinhos
+      POSTGRES_USER: ${POSTGRES_USER:?Usá npm run dev:services}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Configurá DATABASE_URL}
+      POSTGRES_DB: ${POSTGRES_DB:?Configurá DATABASE_URL}
     ports:
-      - "127.0.0.1:55432:5432"
+      - "127.0.0.1:${SIG_DB_PORT:-55432}:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "sig", "-d", "sig_churrinhos"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
       interval: 5s
       timeout: 3s
       retries: 10
   mailpit:
     image: axllent/mailpit:v1.27
     ports:
-      - "127.0.0.1:51025:1025"
-      - "127.0.0.1:58025:8025"
+      - "127.0.0.1:${SIG_SMTP_PORT:-51025}:1025"
+      - "127.0.0.1:${MAILPIT_WEB_PORT:-58025}:8025"
+  adminer:
+    image: adminer:5-standalone
+    environment:
+      ADMINER_DEFAULT_SERVER: postgres
+    ports:
+      - "127.0.0.1:${ADMINER_PORT:-58080}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
 volumes:
   postgres-data:

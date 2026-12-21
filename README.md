@@ -22,6 +22,12 @@ npm run db:seed:demo
 npm run dev
 ```
 
+`npm run dev` levanta los servicios locales y comprueba frontend, API, PostgreSQL, Adminer y las dos interfaces de Mailpit. `npm run dev:services` permite prepararlos antes de migrar. Para servicios propios usá `SIG_EXTERNAL_SERVICES=1`. Con hosts externos no se gestionan contenedores. Producción usa `npm start` y no necesita la infraestructura de desarrollo.
+
+- [Adminer](http://127.0.0.1:58080/) permite consultar esquemas, relaciones, filas y ejecutar SQL con el acceso PostgreSQL de `DATABASE_URL`. Elegí **PostgreSQL**, conservá el servidor sugerido (`postgres` en Compose, `10.0.2.2:55432` en Podman con pasta) e ingresá usuario, contraseña y base de tu entorno. Cada cambio SQL directo omite las validaciones de negocio. Reservalo para tareas administrativas autorizadas.
+- [Mailpit](http://127.0.0.1:58025/) recibe el correo SMTP local en 51025. Si figura detenido, revisá `podman ps -a` o `docker compose ps` y ejecutá `npm run dev:services`. El puerto 8025 es interno. Para trabajar desde otra máquina usá un túnel SSH al loopback del servidor.
+- Configurá `ADMINER_PORT`, `MAILPIT_WEB_PORT`, los puertos de `SMTP_URL` y `DATABASE_URL` en `.env`. Se publican solo en 127.0.0.1. Podman conserva los puertos al reiniciar un contenedor existente. Ante diferencias revisá `podman port` y la configuración antes de recrearlo, conservando el volumen. El administrador de Podman requiere pasta con `--map-host-loopback`.
+
 `npm run dev:services` usa Docker Compose si está disponible y, en su ausencia, usa Podman directamente. Espera a que PostgreSQL acepte conexiones por TCP. Con Podman, reutiliza los contenedores `sig-churrinhos-postgres` y `sig-churrinhos-mailpit` y el volumen `sig-churrinhos-data`. Si la migración devuelve `P1001` o el seed devuelve `ECONNREFUSED`, verificá primero este paso y la dirección `DATABASE_URL` de `.env`.
 
 Si ya tenés una instancia de PostgreSQL y un servidor SMTP, podés empezar en `npm ci`. Configurá `DATABASE_URL`, `SMTP_URL` y `MAIL_FROM` en `.env` y ejecutá la carga demo sobre una base de demostración.

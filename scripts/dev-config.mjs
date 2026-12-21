@@ -1,0 +1,108 @@
+import 'dotenv/config'
+import { readFileSync } from 'node:fs'
+import { parseEnv } from 'node:util'
+import { setTimeout as delay } from 'node:timers/promises'
+import pg from 'pg'
+import nodemailer from 'nodemailer'
+
+const defaults = parseEnv(readFileSync(new URL('../.env.example', import.meta.url), 'utf8'))
+const local = (host) => ['localhost', '127.0.0.1'].includes(host)
+function port(value) {
+  if (!/^\d+$/.test(value) || Number(value) < 1 || Number(value) > 65535)
+    throw new Error('Puerto de desarrollo inválido.')
+  return Number(value)
+}
+function address(key) {
+  try {
+    return new URL(process.env[key] ?? defaults[key])
+  } catch {
+    throw new Error('Revisá ' + key + ' en .env.')
+  }
+}
+export const database = address('DATABASE_URL')
+const smtp = address('SMTP_URL')
+export const ports = {
+  web: port(process.env.PORT ?? 8443),
+  api: port(process.env.API_PORT ?? 3001),
+  postgres: port(database.port || 5432),
+  adminer: port(process.env.ADMINER_PORT ?? 58080),
+  smtp: port(smtp.port || 25),
+  mailpit: port(process.env.MAILPIT_WEB_PORT ?? 58025),
+}
+export const managed =
+  process.env.NODE_ENV !== 'production' &&
+  process.env.SIG_EXTERNAL_SERVICES !== '1' &&
+  local(database.hostname) &&
+  local(smtp.hostname)
+const url = (n) => 'http://127.0.0.1:' + n
+const web = (endpoint, check) => async () => {
+  const response = await fetch(endpoint, { signal: AbortSignal.timeout(1500), redirect: 'error' })
+  return response.ok && check(await response.text())
+}
+const checks = [
+  ['Frontend', url(ports.web), web(url(ports.web), (body) => body.includes('id="root"'))],
+  [
+    'API',
+    url(ports.api) + '/api/health',
+    web(url(ports.api) + '/api/health', (body) => JSON.parse(body).status === 'ok'),
+  ],
+  [
+    'PostgreSQL',
+    database.hostname + ':' + ports.postgres,
+    async () => {
+      const client = new pg.Client({
+        connectionString: database.href,
+        connectionTimeoutMillis: 1800,
+        query_timeout: 1800,
+      })
+      try {
+        await client.connect()
+        await client.query('SELECT 1')
+        return true
+      } finally {
+        await client.end()
+      }
+    },
+  ],
+  ['Adminer', url(ports.adminer), web(url(ports.adminer), (body) => /Adminer/i.test(body))],
+  ['Mailpit Web', url(ports.mailpit), web(url(ports.mailpit) + '/api/v1/info', (body) => !!JSON.parse(body))],
+  [
+    'SMTP',
+    smtp.hostname + ':' + ports.smtp,
+    async () => {
+      const transport = nodemailer.createTransport({
+        url: smtp.href,
+        connectionTimeout: 1700,
+        greetingTimeout: 1700,
+        socketTimeout: 2000,
+      })
+      try {
+        return await transport.verify()
+      } finally {
+        transport.close()
+      }
+    },
+  ],
+]
+async function probe([name, endpoint, check], deadline) {
+  if (!managed && ['Adminer', 'Mailpit Web'].includes(name)) return [name, 'no verificable', 'gestión externa']
+  let status
+  do {
+    try {
+      if (await check()) return [name, 'disponible', endpoint]
+      status = 'respuesta inesperada'
+    } catch (err) {
+      status = [err.code, err.cause?.code, err.errno].includes('ECONNREFUSED') ? 'detenido' : 'no verificable'
+    }
+    if (Date.now() >= deadline) break
+    await delay(350)
+  } while (true)
+  return [name, status, endpoint]
+}
+export async function report(includeApp, waitMs = 0) {
+  const deadline = Date.now() + waitMs
+  const rows = await Promise.all(checks.slice(includeApp ? 0 : 2).map((row) => probe(row, deadline)))
+  console.log('\nSIG-Churrinhos · Servicios de desarrollo')
+  for (const [name, status, address] of rows) console.log(name.padEnd(14), status.padEnd(22), address)
+  return rows.every((row) => row[1] === 'disponible')
+}
