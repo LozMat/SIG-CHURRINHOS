@@ -7,8 +7,8 @@ Guía para verificar Seguridad, Stock, Producción y Contabilidad en una instala
 Usá Node.js 22 LTS desde 22.12, una base PostgreSQL exclusiva de pruebas y Mailpit para capturar correos. Para una instalación de prueba nueva, copiá `.env.example` a `.env` si el archivo todavía no existe. Verificá que apunte a la base y al servicio SMTP de prueba antes de migrar o cargar datos. [Arranque y configuración](README.md#ejecutar-en-desarrollo)
 
 ```bash
-npm run dev:services
 npm ci
+npm run dev:services
 npm run db:migrate
 npm run db:seed:demo
 npm run dev

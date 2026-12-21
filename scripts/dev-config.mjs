@@ -21,6 +21,10 @@ function address(key) {
 }
 export const database = address('DATABASE_URL')
 const smtp = address('SMTP_URL')
+const apiHost = process.env.API_HOST ?? '127.0.0.1'
+if (!/^[a-z0-9.:-]+$/i.test(apiHost)) throw new Error('API_HOST debe contener solo el nombre o IP del servidor.')
+const apiAddress = ['0.0.0.0', '::'].includes(apiHost) ? '127.0.0.1' : apiHost
+const apiUrl = 'http://' + (apiAddress.includes(':') ? '[' + apiAddress + ']' : apiAddress) + ':'
 export const ports = {
   web: port(process.env.PORT ?? 8443),
   api: port(process.env.API_PORT ?? 3001),
@@ -43,8 +47,8 @@ const checks = [
   ['Frontend', url(ports.web), web(url(ports.web), (body) => body.includes('id="root"'))],
   [
     'API',
-    url(ports.api) + '/api/health',
-    web(url(ports.api) + '/api/health', (body) => JSON.parse(body).status === 'ok'),
+    apiUrl + ports.api + '/api/health',
+    web(apiUrl + ports.api + '/api/health', (body) => JSON.parse(body).status === 'ok'),
   ],
   [
     'PostgreSQL',
@@ -100,6 +104,8 @@ async function probe([name, endpoint, check], deadline) {
   return [name, status, endpoint]
 }
 export async function report(includeApp, waitMs = 0) {
+  if (!process.env.SMTP_URL || !process.env.MAIL_FROM)
+    console.warn('Correo de la aplicación sin configurar. Revisá SMTP_URL y MAIL_FROM en .env.')
   const deadline = Date.now() + waitMs
   const rows = await Promise.all(checks.slice(includeApp ? 0 : 2).map((row) => probe(row, deadline)))
   console.log('\nSIG-Churrinhos · Servicios de desarrollo')
