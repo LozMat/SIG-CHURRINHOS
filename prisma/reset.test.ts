@@ -46,11 +46,14 @@ it.skipIf(!database)('restaura el mismo estado inicial dos veces y revierte una 
     const tables = await db.$queryRaw<{ tablename: string }[]>`SELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename`
     const rows: Record<string, unknown[]> = {}
     for (const { tablename } of tables) {
-      // Son tablas de la base exclusiva de reset. Las fechas de registro y los hashes con salt se generan en cada corrida.
+      // Son tablas de la base exclusiva de reset. Las correlaciones, fechas de registro y hashes con salt se generan en cada corrida.
       const name = `"${tablename.replace(/"/g, '""')}"`
       const data = await db.$queryRawUnsafe<{ value: Record<string, unknown> }[]>(`SELECT to_jsonb(t) AS value FROM ${name} AS t`)
+      if (tablename === 'evento_auditoria') {
+        for (const { value } of data) expect(value.correlacion).toMatch(/^[a-f0-9-]{36}$/)
+      }
       rows[tablename] = data.map(({ value }) => Object.fromEntries(Object.entries(value).filter(([key, field]) =>
-        key !== 'password_hash' && !(typeof field === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(field)),
+        key !== 'password_hash' && key !== 'correlacion' && !(typeof field === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(field)),
       ))).sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)))
     }
     return rows

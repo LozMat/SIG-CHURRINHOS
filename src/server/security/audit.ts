@@ -54,6 +54,7 @@ export async function recordFailure(req: Request, status: number) {
     accounting: 'CONTABILIDAD',
     policy: 'VARIABLES',
     dashboard: 'PANEL',
+    reports: 'INFORMES',
   }
   const target = ['customers', 'assignments'].includes(area) ? resource : id
   const paths: Record<string, string> = {
@@ -65,11 +66,11 @@ export async function recordFailure(req: Request, status: number) {
     'change-password': 'CAMBIAR_PASSWORD',
     login: 'LOGIN',
   }
-  const name = area === 'auth' ? paths[resource] : undefined
+  const name = area === 'auth' && Object.hasOwnProperty.call(paths, resource) ? paths[resource] : undefined
   const route = typeof req.route?.path === 'string' ? req.route.path : 'Solicitud'
   const entityId = target && /^\d{1,15}$/.test(target) ? BigInt(target) : undefined
   await writeAudit(db, {
-    module: modules[area] ?? 'SISTEMA',
+    module: Object.hasOwnProperty.call(modules, area) ? modules[area] : 'SISTEMA',
     action:
       status === 429
         ? 'LIMITE_SOLICITUDES'

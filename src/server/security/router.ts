@@ -106,6 +106,7 @@ export function createSecurityRouter(service: PrismaSecurityService, appUrl: str
   router.post('/auth/check-password', passwordLimit, async (req, res) => {
     const actor = await service.requireActor(req)
     await service.checkPassword(actor, currentPassword.parse(req.body).currentPassword)
+    await readAudit(service.db, actor, 'SEGURIDAD', 'Usuario', 'COMPROBAR_PASSWORD', actor.id)
     res.json({ valid: true })
   })
   router.post('/auth/change-password', passwordLimit, async (req, res) => {

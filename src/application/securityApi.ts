@@ -150,7 +150,7 @@ export const securityApi = {
     const { auditEvents, more, upperId } = await api<{ auditEvents: SerializedAuditEvent[];more:boolean;upperId:number }>(`/api/security/audit?${auditParameters(filters, { page, size })}`, { signal })
     return {events:auditEvents.map(parseAuditEvent),more,upperId}
   },
-  auditChanges: (id:number)=>api<{tabla:string;antes:unknown;despues:unknown}[]>('/api/security/audit/'+id+'/changes'),
+  auditChanges: (id:number,signal?:AbortSignal)=>api<{tabla:string;antes:Record<string,unknown>|null;despues:Record<string,unknown>|null}[]>('/api/security/audit/'+id+'/changes',{signal}),
   exportAudit: (filters: AuditQuery) => `/api/security/audit/export?${auditParameters(filters)}`,
   action: (input: SecurityAction) => request<{ warning: string } | undefined>('/security/actions', input),
 }

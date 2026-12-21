@@ -111,7 +111,30 @@ it.skipIf(!securityTestDatabaseUrl)(
         consumptions: [{ itemId: material, actual, waste: 2 }],
       })
       const submit = () => request(original + '/finish', { cookie: operator, body: close(10, 80) })
-      expect((await Promise.all([submit(), submit()])).map((r) => r.status).sort()).toEqual([200, 409])
+      const attempts = await Promise.all([submit(), submit()])
+      expect(attempts.map((r) => r.status).sort()).toEqual([200, 409])
+      for (const attempt of attempts) {
+        const where = { correlacion: attempt.headers.get('x-correlation-id')! }
+        const changes = await db.cambioAuditoria.findMany({ where })
+        const events = await db.eventoAuditoria.findMany({ where })
+        expect(events).toEqual([
+          expect.objectContaining({ accion: 'FINALIZAR_LOTE', resultado: attempt.ok ? 'OK' : 'RECHAZADO' }),
+        ])
+        if (attempt.ok) {
+          expect(changes).toContainEqual(
+            expect.objectContaining({
+              tabla: 'consumo_produccion',
+              despues: expect.objectContaining({ real: 10, merma: 2 }),
+            }),
+          )
+          expect(changes).toContainEqual(
+            expect.objectContaining({
+              tabla: 'produccion',
+              despues: expect.objectContaining({ estado: 'FINALIZADO' }),
+            }),
+          )
+        } else expect(changes).toHaveLength(0)
+      }
       expect(await stock(material)).toBe(90)
       expect(await stock(product)).toBe(80)
       const second = await start()
@@ -177,6 +200,36 @@ it.skipIf(!securityTestDatabaseUrl)(
       expect((await request(pending + '/approve', { cookie: operator, body: {} })).status).toBe(403)
       await call(pending + '/approve', {})
       await call(pending + '/start', {}, operator)
+      await call(pending + '/waste', { observations: code }, operator)
+      await call(pending + '/finish', close(10, 80), operator)
+      const idProduccion = (await batch(pending)).idProduccion
+      const output = await db.movimientoStock.findFirstOrThrow({
+        where: { idProduccion, tipoMovimiento: 'PRODUCCION_INGRESO' },
+      })
+      await call(pending + '/adjust', {
+        movementId: Number(output.idMovimientoStock),
+        quantity: 1,
+        direction: 'SALIDA',
+        reason: code,
+      })
+      const draft = await call('/stock/batches', { ...plan, direct: false })
+      const endpoint = '/stock/batches/' + draft.id
+      await call(endpoint, { ...plan, direct: false, targetUnits: 95 }, admin, 'PATCH')
+      await call(endpoint + '/validate', {})
+      for (const [entity, actions] of [
+        [idProduccion, ['APROBAR_LOTE', 'INICIAR_LOTE', 'INFORMAR_MERMA', 'FINALIZAR_LOTE', 'AJUSTAR_LOTE']],
+        [BigInt(draft.id), ['MODIFICAR_LOTE', 'VALIDAR_LOTE']],
+      ] as const) {
+        const entries = await db.eventoAuditoria.findMany({
+          where: {
+            modulo: 'PRODUCCION',
+            entidadAfectada: 'Produccion',
+            idEntidadAfectada: entity,
+            resultado: 'OK',
+          },
+        })
+        expect(entries.map((e) => e.accion)).toEqual(expect.arrayContaining([...actions]))
+      }
     } finally {
       await save({})
       await finish()

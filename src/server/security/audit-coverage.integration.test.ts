@@ -134,3 +134,120 @@ it.skipIf(!securityTestDatabaseUrl)(
     }
   },
 )
+
+it.skipIf(!securityTestDatabaseUrl)(
+  'RF-A02-03 · controles administrativos, cliente, compra, ajustes y caja',
+  async () => {
+    const { db, login, request, finish } = await startSecurityIntegration()
+    try {
+      const cookie = await login('admin')
+      const code = randomUUID().slice(0, 10)
+      const call = async (path: string, body: unknown, action: string, table?: string, method?: string) => {
+        const res = await request(path, { cookie, body, method })
+        expect(res.ok, await res.clone().text()).toBe(true)
+        const where = { correlacion: res.headers.get('x-correlation-id')! }
+        const entries = await db.eventoAuditoria.findMany({ where })
+        expect(entries).toEqual([
+          expect.objectContaining({ accion: action, resultado: 'OK', idUsuario: expect.any(BigInt) }),
+        ])
+        const changes = await db.cambioAuditoria.findMany({ where })
+        if (table) expect(changes.map((c) => c.tabla)).toContain(table)
+        return { changes, id: Number(entries[0].idEntidadAfectada) }
+      }
+      const security = (body: object, action: string, table: string) =>
+        call('/security/actions', body, action, table)
+      const role = { name: code, permissionCodes: ['STK_ITEMS_VER'] }
+      const { id: roleId } = await security({ ...role, action: 'createRole' }, 'CREAR_ROL', 'rol')
+      await security(
+        { ...role, action: 'updateRole', roleId, description: 'QA', permissionCodes: ['CLI_VER'] },
+        'ACTUALIZAR_ROL',
+        'rol_permiso',
+      )
+      await security({ action: 'deleteRole', roleId }, 'ELIMINAR_ROL', 'rol')
+      const { horasSesion } = await db.politicaSeguridad.findUniqueOrThrow({ where: { id: 1 } })
+      const policy = (sessionHours: number) =>
+        security(
+          { action: 'updateSecurityPolicy', policy: { sessionHours } },
+          'ACTUALIZAR_POLITICA',
+          'politica_seguridad',
+        )
+      try {
+        await policy(horasSesion === 8 ? 7 : 8)
+      } finally {
+        await policy(horasSesion)
+      }
+      const session = await login('auditor')
+      const { hashToken } = await import('./credentials')
+      const { idSesion } = await db.sesion.findUniqueOrThrow({
+        where: { tokenHash: hashToken(session.split('=')[1]) },
+      })
+      await call('/security/sessions', undefined, 'CONSULTAR_SESIONES')
+      await security({ action: 'revokeSession', sessionId: Number(idSesion) }, 'REVOCAR_SESION', 'sesion')
+      expect((await request('/security/audit', { cookie: session })).status).toBe(401)
+      const { id: client } = await call('/customers', { nombre: code }, 'ALTA_CLIENTE', 'cliente')
+      const email = code + '@example.test'
+      const edit = await call('/customers/' + client, { nombre: code, email }, 'EDITAR_CLIENTE', 'cliente', 'PUT')
+      expect(edit.changes[0].despues).toMatchObject({ campos_privados_modificados: ['email'] })
+      expect(JSON.stringify(edit.changes[0].despues)).not.toContain(email)
+      const { id: itemId } = await call(
+        '/stock/items',
+        { code, name: code, kind: 'MATERIA_PRIMA', unit: 'kg', minimumStock: 0 },
+        'ALTA_ARTICULO',
+        'materia_prima',
+      )
+      const move = { itemId, quantity: 5, reason: code, direction: 'ENTRADA' }
+      const { id: relatedMovementId } = await call(
+        '/stock/movements',
+        { ...move, kind: 'ENTRADA_MANUAL' },
+        'REGISTRAR_MOVIMIENTO',
+        'movimiento_stock',
+      )
+      const { id: adjust } = await call(
+        '/stock/movements',
+        { ...move, kind: 'AJUSTE', quantity: 1, relatedMovementId },
+        'AJUSTAR_MOVIMIENTO',
+        'existencia_stock',
+      )
+      await call(
+        '/stock/movements/' + adjust + '/cancel',
+        { reason: code },
+        'ANULAR_MOVIMIENTO',
+        'movimiento_stock',
+      )
+      const date = today(),
+        paymentMethod = 'EFECTIVO'
+      const { id: purchase } = await call(
+        '/accounting/operations',
+        { type: 'COMPRA', date, paymentMethod, lines: [{ itemId, price: 12, quantity: 1 }] },
+        'REGISTRAR_COMPRA',
+        'detalle_operacion',
+      )
+      await call(
+        '/accounting/operations/' + purchase + '/cancel',
+        { date, reason: code, returnStock: true },
+        'ANULAR_OPERACION',
+        'movimiento_economico',
+      )
+      const { id: categoryId } = await db.categoriaMovimiento.findUniqueOrThrow({
+        where: { codigo: 'OTRO_INGRESO' },
+      })
+      await call(
+        '/accounting/operations',
+        { type: 'INGRESO', concept: code, categoryId, date, paymentMethod, amount: 25 },
+        'REGISTRAR_INGRESO',
+        'movimiento_economico',
+      )
+      const { patrimonio } = await db.configuracionContable.findUniqueOrThrow({ where: { id: 1 } })
+      const equity = (amount: number) =>
+        call('/accounting/settings/equity', { amount }, 'CONFIGURAR_PATRIMONIO', 'configuracion_contable', 'PUT')
+      try {
+        await equity(Number(patrimonio) + 1)
+      } finally {
+        await equity(Number(patrimonio))
+      }
+    } finally {
+      await finish()
+    }
+  },
+  20000,
+)

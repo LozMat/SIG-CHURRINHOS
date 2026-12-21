@@ -282,7 +282,7 @@ export async function runSecurityAction(service: PrismaSecurityService, actor: A
         const merged = { ...await readSecurityPolicy(tx), ...input.policy }
         const data = { longitudMinima: merged.minPasswordLength, intentosPermitidos: merged.maxFailedAttempts, minutosBloqueo: merged.lockMinutes, horasSesion: merged.sessionHours }
         await tx.politicaSeguridad.upsert({ where: { id: 1 }, update: data, create: { id: 1, ...data } })
-        await audit('ACTUALIZAR_POLITICA', 'PoliticaSeguridad', null, 'Política de seguridad actualizada.')
+        await audit('ACTUALIZAR_POLITICA', 'PoliticaSeguridad', 1, 'Política de seguridad actualizada.')
         return null
       }
       case 'revokeSession': {

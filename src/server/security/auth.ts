@@ -216,13 +216,13 @@ export class PrismaSecurityService {
     try {
       await this.mailer({ email: user.email, name: user.nombre, kind, token })
     } catch (error) {
-      await this.db.$transaction([
-        this.db.tokenUsuario.updateMany({ where: { tokenHash: hashToken(token), usadoEn: null }, data: { usadoEn: new Date() } }),
-        writeAudit(this.db, {
-          actorId: user.idUsuario, module: 'SEGURIDAD', action: 'ENVIAR_CORREO', entity: 'Usuario',
+      await transact(this.db, async tx => {
+        await tx.tokenUsuario.updateMany({ where: { tokenHash: hashToken(token), usadoEn: null }, data: { usadoEn: new Date() } })
+        await writeAudit(tx, {
+          actorId: auditContext.getStore()?.actorId, module: 'SEGURIDAD', action: 'ENVIAR_CORREO', entity: 'Usuario',
           entityId: user.idUsuario, result: 'ERROR', detail: `Falló el envío del correo de ${kind}.`, ip,
-        }),
-      ])
+        })
+      })
       console.error('No se pudo entregar correo de cuenta.', error instanceof Error ? error.name : 'Error')
       if (reportError) throw new HttpError(503, 'El correo no pudo enviarse. Podés volver a solicitarlo.', 'CORREO_NO_ENVIADO')
     }
