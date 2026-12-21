@@ -1,3 +1,4 @@
+import { setTimeout as delay } from 'node:timers/promises'
 import type { Prisma, PrismaClient, TipoTokenUsuario, Usuario } from '@prisma/client'
 import type { Request } from 'express'
 import type { SecurityPolicy } from '../../application/securityPolicy'
@@ -177,24 +178,31 @@ export class PrismaSecurityService {
   }
 
   async requestEmail(email: string, kind: PublicTokenKind, ip: string) {
-    const token = generateToken()
-    const user = await transact(this.db, async (tx) => {
+    const floor = delay(350)
+    const action = kind === 'VERIFICAR_EMAIL' ? 'SOLICITAR_VERIFICACION' : 'SOLICITAR_RESTABLECIMIENTO'
+    const delivery = await transact(this.db, async (tx) => {
       const row = await tx.usuario.findUnique({ where: { email } })
-      if (!row || row.estado === 'INACTIVO') return null
-      if (kind === 'RESTABLECER_PASSWORD' && !row.emailVerificadoEn) return null
-      if (kind === 'VERIFICAR_EMAIL' && (row.emailVerificadoEn || await hasInvitation(tx, row.idUsuario))) return null
-      const recent = await tx.tokenUsuario.findFirst({
-        where: { idUsuario: row.idUsuario, tipo: kind, usadoEn: null, creadoEn: { gt: new Date(Date.now() - 60_000) } },
+      const eligible = row && row.estado !== 'INACTIVO' && (kind === 'RESTABLECER_PASSWORD'
+        ? Boolean(row.emailVerificadoEn)
+        : !row.emailVerificadoEn && !await hasInvitation(tx, row.idUsuario))
+      const recent = eligible && await tx.tokenUsuario.findFirst({
+        where: { idUsuario: row.idUsuario, tipo: kind, creadoEn: { gt: new Date(Date.now() - 60_000) } },
+        select: { idToken: true },
       })
-      if (recent) return null
-      await createEmailToken(tx, row.idUsuario, kind, token)
-      await writeAudit(tx, {
-        module: 'SEGURIDAD', action: kind === 'VERIFICAR_EMAIL' ? 'SOLICITAR_VERIFICACION' : 'SOLICITAR_RESTABLECIMIENTO',
-        entity: 'Usuario', entityId: row.idUsuario, ip,
-      })
-      return row
+      if (!eligible || recent) {
+        await writeAudit(tx, { module:'SEGURIDAD', action, entity:'Usuario', entityId:row?.idUsuario, ip,
+          result:'RECHAZADO', detail:recent?'Solicitud reciente.':'Cuenta no habilitada para este trámite.' })
+        return null
+      }
+      await tx.tokenUsuario.updateMany({where:{idUsuario:row.idUsuario,tipo:kind,usadoEn:null},data:{usadoEn:new Date()}})
+      const token = await createEmailToken(tx, row.idUsuario, kind)
+      await writeAudit(tx, { module: 'SEGURIDAD', action, entity: 'Usuario', entityId: row.idUsuario, ip })
+      return {row,token}
     })
-    if (user) await this.sendToken(user, kind, token, ip, false)
+    // El tiempo de respuesta público es independiente de la latencia del servidor SMTP.
+    if (delivery) void this.sendToken(delivery.row, kind, delivery.token, ip, false)
+      .catch(() => console.error('No se pudo registrar la incidencia de correo.'))
+    await floor
   }
 
   async sendToken(user: Usuario, kind: TipoTokenUsuario, token: string, ip: string, reportError = true) {

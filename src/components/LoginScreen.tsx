@@ -13,7 +13,7 @@ import {
   secondaryButton,
 } from './seguridad/AccountFields'
 
-type Mode = 'login' | 'register' | 'forgot' | 'resend' | AuthLink['mode']
+type Mode = 'login' | 'register' | 'forgot' | AuthLink['mode']
 
 interface LoginScreenProps {
   onLogin: (account: SecurityUser) => void
@@ -25,7 +25,6 @@ const copy: Record<Mode, { title: string; action: string }> = {
   login: { title: 'Iniciar sesión', action: 'Ingresar' },
   register: { title: 'Crear cuenta', action: 'Registrarme' },
   forgot: { title: 'Recuperar contraseña', action: 'Enviar enlace' },
-  resend: { title: 'Verificar mi correo', action: 'Reenviar enlace' },
   'verify-email': { title: 'Confirmá tu correo', action: 'Verificar correo' },
   'accept-invitation': { title: 'Aceptá tu invitación', action: 'Aceptar invitación' },
   'reset-password': { title: 'Recuperá tu contraseña', action: 'Guardar contraseña' },
@@ -70,11 +69,7 @@ export default function LoginScreen({ onLogin, authLink, onReturn }: LoginScreen
           break
         case 'forgot':
           await securityApi.forgotPassword(fieldValue(form, 'email'))
-          setConfirmation('Si la cuenta está habilitada, vas a recibir un enlace para restablecer tu contraseña.')
-          break
-        case 'resend':
-          await securityApi.resendVerification(fieldValue(form, 'email'))
-          setConfirmation('Si hay una cuenta pendiente de verificación, vas a recibir un nuevo enlace.')
+          setConfirmation('Si la cuenta está habilitada, vas a recibir un enlace. Si todavía no tenés cuenta, registrate primero.')
           break
         case 'verify-email':
           if (!authLink) return
@@ -124,7 +119,7 @@ export default function LoginScreen({ onLogin, authLink, onReturn }: LoginScreen
               {mode === 'register' && <AccountIdentityFields />}
               {mode === 'accept-invitation' && <p className="text-sm leading-6 text-slate-600">Elegí una contraseña para completar la configuración de tu cuenta.</p>}
               {(mode === 'register' || setsPassword) && <PasswordFields />}
-              {(mode === 'forgot' || mode === 'resend') && (
+              {(mode === 'forgot') && (
                 <AccountField label="Correo electrónico" name="email" type="email" autoComplete="email" required />
               )}
               {mode === 'verify-email' && (
@@ -140,7 +135,6 @@ export default function LoginScreen({ onLogin, authLink, onReturn }: LoginScreen
           <nav className="mt-5 flex flex-wrap gap-x-4 gap-y-2 border-t border-slate-200 pt-4" aria-label="Opciones de cuenta">
             <AccountLink onClick={() => selectMode('register')}>Crear cuenta</AccountLink>
             <AccountLink onClick={() => selectMode('forgot')}>Olvidé mi contraseña</AccountLink>
-            <AccountLink onClick={() => selectMode('resend')}>Reenviar verificación</AccountLink>
           </nav>
         ) : (
           <button className={`${secondaryButton} mt-4`} onClick={returnToLogin} type="button" disabled={busy}>Volver al inicio</button>

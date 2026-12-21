@@ -71,7 +71,7 @@ export function createSecurityRouter(service: PrismaSecurityService, appUrl: str
   })
   router.post('/auth/forgot-password', emailLimit, async (req, res) => {
     await service.requestEmail(mailAddress.parse(req.body).email, 'RESTABLECER_PASSWORD', getRequestIp(req))
-    res.json({ message: 'Si existe una cuenta para ese correo, recibirás un enlace.' })
+    res.json({ message: 'Si la cuenta está habilitada, vas a recibir un enlace. Si todavía no tenés cuenta, registrate primero.' })
   })
   const passwordLinks: { path: string; kind: PasswordTokenKind; message: string }[] = [
     { path: 'reset-password', kind: 'RESTABLECER_PASSWORD', message: 'Contraseña actualizada. Volvé a iniciar sesión.' },
