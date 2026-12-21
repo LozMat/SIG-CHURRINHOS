@@ -1,3 +1,4 @@
+import ViewBoundary from '../ViewBoundary'
 import { useEffect, useRef, type ReactNode } from 'react'
 import { LineController,LineElement,PointElement, ArcElement, BarController, BarElement, CategoryScale, Chart, DoughnutController, LinearScale, Tooltip, type ChartConfiguration } from 'chart.js'
 import { numberFormatter } from '../../lib/format'
@@ -28,11 +29,22 @@ export function Empty({ children = 'No hay datos para esta selección.' }: { chi
 }
 
 function Canvas({ config, title, height }: { config: ChartConfiguration<'line'> | ChartConfiguration<'bar'> | ChartConfiguration<'doughnut'>; title: string; height: number }) {
+  return <ViewBoundary label={`el gráfico «${title}»`}><ChartCanvas config={config} title={title} height={height} /></ViewBoundary>
+}
+
+function ChartCanvas({ config, title, height }: Parameters<typeof Canvas>[0]) {
   const canvas = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
     if (!canvas.current) return
-    const chart = new Chart<'bar'|'line'|'doughnut'>(canvas.current, config)
-    return () => chart.destroy()
+    const element = canvas.current
+    try {
+      const chart = new Chart<'bar'|'line'|'doughnut'>(element, config)
+      if (!chart.ctx) throw new Error('Canvas no disponible')
+      return () => chart.destroy()
+    } catch (error) {
+      Chart.getChart(element)?.destroy()
+      throw error
+    }
   }, [config])
   return <div className="relative w-full" style={{ height }}><canvas aria-label={title} ref={canvas} role="img" /></div>
 }

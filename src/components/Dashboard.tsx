@@ -1,4 +1,5 @@
 import { PdfReport } from './ui/PdfReport'
+import ViewBoundary from './ViewBoundary'
 import { lazy, Suspense, useState, type FormEvent } from 'react'
 import { displayAccountingDate } from '../application/accountingApi'
 import { loadDashboard } from '../application/dashboardApi'
@@ -15,7 +16,7 @@ const reportTitles: Record<DashboardArea, string> = {
   accounting: 'Indicadores de contabilidad',
 }
 
-const Sections = lazy(() => import('./dashboard/DashboardSections'))
+const createSections = () => lazy(() => import('./dashboard/DashboardSections'))
 
 type Preset = RangePreset | 'custom'
 const presets: { id: Preset; label: string }[] = [
@@ -153,6 +154,7 @@ function DashboardResult({
   retry: () => void
 }) {
   // La clave del componente fija una consulta completa y desmonta las solicitudes anteriores.
+  const [Sections] = useState(createSections)
   const [load] = useState(() => (signal: AbortSignal) => loadDashboard(area, range, criteria, signal))
   const { data, error } = useAccountingQuery(load, 0)
   const loading = (
@@ -170,6 +172,7 @@ function DashboardResult({
       </p>
     )
   return data ? (
+    <ViewBoundary label="el panel de indicadores" retry={retry}>
     <Suspense fallback={loading}>
       <PdfReport
         kind="Panel"
@@ -184,6 +187,7 @@ function DashboardResult({
         <Sections area={area} data={data} onNavigate={onNavigate} />
       </PdfReport>
     </Suspense>
+    </ViewBoundary>
   ) : (
     loading
   )

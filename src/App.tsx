@@ -4,6 +4,7 @@ import { getAuthLink, securityApi, toDomainUser, type SecurityUser } from './app
 import { emptyStock, stockApi, type StockSnapshot } from './application/stockApi'
 import ArchitectureView from './components/ArchitectureView'
 import { DashboardProvider } from './components/dashboard/DashboardFilters'
+import ViewBoundary from './components/ViewBoundary'
 import Dashboard from './components/Dashboard'
 import Header from './components/Header'
 import LoginScreen from './components/LoginScreen'
@@ -25,13 +26,22 @@ export default function App() {
   const [revision, setRevision] = useState(0)
   const refresh = useCallback(() => setRevision((current) => current + 1), [])
 
+  useEffect(() => {
+    const expire = () => {
+      setAccount(null)
+      setSessionError('La sesión venció. Volvé a iniciar sesión.')
+    }
+    window.addEventListener('sig:session-expired', expire)
+    return () => window.removeEventListener('sig:session-expired', expire)
+  }, [])
+
   // La cookie HttpOnly se restaura desde el servidor al abrir o volver a enfocar la aplicación.
   useEffect(() => {
     let active = true
     void securityApi.session().then((user) => {
       if (active) {
         setAccount(user)
-        setSessionError('')
+        if (user) setSessionError('')
       }
     }).catch((error: unknown) => {
       if (active) setSessionError(error instanceof Error ? error.message : 'No se pudo consultar la sesión.')
@@ -45,8 +55,8 @@ export default function App() {
   }, [refresh])
 
   if (authLink || account === null) {
-    return <LoginScreen authLink={authLink} onReturn={() => { setAuthLink(null); setAccount(undefined); refresh() }}
-      onLogin={(user) => { setSessionError(''); setAccount(user) }} />
+    return <>{sessionError && <p role="alert" className="bg-amber-50 p-3 text-center">{sessionError}</p>}<LoginScreen authLink={authLink} onReturn={() => { setAuthLink(null); setAccount(undefined); refresh() }}
+      onLogin={(user) => { setSessionError(''); setAccount(user) }} /></>
   }
   if (account === undefined) {
     return (
@@ -161,7 +171,7 @@ function Workspace({ account, revision, onRefresh, onLogout, sessionError }: {
             <p className="mb-4 rounded-md border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700" role="alert">
               {sessionError || logoutError || stockError} <button className="ml-2 underline" onClick={onRefresh} type="button">Actualizar datos</button>
             </p>}
-          <DashboardProvider permissions={account.effectivePermissions}>{renderModule()}</DashboardProvider>
+          <DashboardProvider permissions={account.effectivePermissions}><ViewBoundary key={showAccount ? 'account' : descriptor.id} label="esta vista">{renderModule()}</ViewBoundary></DashboardProvider>
         </main>
       </div>
     </div>
