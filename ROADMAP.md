@@ -4,6 +4,8 @@ Hoja de ruta revisada para la defensa de diciembre de 2026. Cada tarea tiene evi
 
 ## Punto de partida comprobado
 
+La [evolución RF-A02](docs/segunda-evolucion.md) amplía los recorridos de seguridad, auditoría, análisis y servicios locales. El [registro de progreso](TODO.md) separa los resultados de Podman de la validación pendiente en Docker.
+
 El [registro de la candidata](docs/aceptacion.md) actualiza la etapa 2 con regresiones de caja, stock y lotes. Siguen abiertos el tratamiento de regalos, la paginación de historiales y las definiciones de cierre contable.
 
 | Entrega del alcance G02 | Estado observado |

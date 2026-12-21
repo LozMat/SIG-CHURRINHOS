@@ -4,6 +4,8 @@ Sistema de gestión de stock, producción por lote y contabilidad para el empren
 
 La [matriz de aceptación](docs/aceptacion.md) reúne decisiones, pruebas y límites de la candidata. Para reproducirla seguí la [demostración](testing.md#demostración-de-la-candidata). El [inventario de reglas](docs/reglas.md) distingue las ubicaciones originales de las actuales.
 
+La [segunda evolución operativa](docs/segunda-evolucion.md) incluye la matriz de auditoría, capturas y límites de verificación. En una instalación existente ejecutá `npm run db:generate` y `npm run db:migrate` antes de levantar esta versión. Las dos migraciones nuevas agregan la marca de contraseña temporal y el historial de cambios. Conservá los datos existentes sin volver a ejecutar el seed.
+
 ## Ejecutar en desarrollo
 
 El flujo por defecto es **GNU/Linux**. Si clonás y ejecutás el proyecto con herramientas nativas de Windows, seguí [Windows con Git y PowerShell](#windows-con-git-y-powershell). Si trabajás dentro de WSL, usá el flujo de GNU/Linux con Git, Node y npm dentro de la distribución.
@@ -105,6 +107,10 @@ NODE_ENV=development DB_RESET_TARGET=localhost:55432/sig_churrinhos npm run db:r
 En PowerShell, asigná `$env:NODE_ENV='development'` y `$env:DB_RESET_TARGET='localhost:55432/sig_churrinhos'`, y ejecutá `npm run db:reset`. El comando elimina las operaciones de la base confirmada y carga los datos iniciales de `db:seed:demo`. Para volver al estado inicial después de la defensa, repetí `db:reset` y ejecutá `npm run dev`. Para sostener los casos contables que requieren meses vacíos, usá una base aparte con el seed inicial. [Pruebas por preparación](testing.md#preparar-el-entorno)
 
 ## Criterios operativos
+
+- En Seguridad → Usuarios, **Restablecer contraseña** asigna una clave temporal. Solo un administrador autorizado puede hacerlo. El próximo ingreso exige cambiarla. **Enviar enlace por correo** conserva el circuito por correo para cuentas verificadas. Para una cuenta pendiente elegí **Reenviar activación**. La recuperación personal se inicia desde **Olvidé mi contraseña**.
+- Para investigar una solicitud, buscá el encabezado `X-Correlation-ID` en Seguridad → Auditoría → Correlación y abrí **Cambios vinculados**. El acceso requiere permiso de auditoría.
+- Los paneles conservan filtros compatibles al cambiar de módulo. **Limpiar filtros** vuelve al mes en curso. El filtro por artículo selecciona comprobantes completos. Ventas y compras se agrupan por fecha contable y los cobros y pagos por fecha efectiva. El stock indica el saldo actual. Los intervalos se interpretan en Hora de Rosario.
 
 - El inventario cambia por movimientos trazables. Las anulaciones conservan el original y registran su compensación.
 - Los productos se gestionan en kg o unidades enteras (`u`). Cada insumo conserva su unidad base. Iniciar valida disponibilidad sin reservar. Finalizar registra el consumo real y el resultado obtenido. Una pérdida opcional queda incluida en el consumo o en el descarte de producto.

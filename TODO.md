@@ -2,6 +2,12 @@
 
 Backlog revisado para la defensa de diciembre de 2026. **Reproducido** indica una ejecución local acotada con datos sintéticos. **Observado** indica una comprobación por inspección. **Por acordar** marca una decisión de producto. Prioridades propuestas en [ROADMAP.md](ROADMAP.md). Hallazgos académicos y evidencia en la [guía de defensa](docs/defensa.md#hallazgos-para-priorizar).
 
+## Segunda evolución operativa · 21 de diciembre de 2026
+
+- [x] RF-A02-01 a 09 implementados. [Matriz, decisiones y capturas](docs/segunda-evolucion.md). Typecheck, build, validación Prisma, ocho migraciones, 95 pruebas integradas en 33 archivos y dos recorridos de Chromium. Arranque y diagnóstico comprobados sobre Podman local.
+- [ ] Probar Compose en Docker Desktop y GNU/Linux en un entorno con Docker disponible. Medir crecimiento de la bitácora con el volumen de operación real. La mejora de entrega de correo sigue en T10.
+- [ ] Revisar el uso concurrente de la misma conexión antes de pasar a pg 9. La suite actual emite una advertencia de deprecación.
+
 ## Evidencia de la preparación de la defensa
 
 - **Concurrencia.** La primera corrida integrada aprobó 56 de 58 pruebas. Dos solicitudes fallaron por conflictos de serialización. `03e635d` reconoce los conflictos señalados por Prisma y su adaptador PostgreSQL, escalona los reintentos y devuelve 409 si se agotan. La suite final aprobó **65 de 65 pruebas** en 16 suites, con las integraciones habilitadas. [Transacciones](src/server/prisma.ts) · [Prueba concurrente](src/server/prisma.integration.test.ts)

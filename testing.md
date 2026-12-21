@@ -69,7 +69,7 @@ Probá las operaciones que cambian credenciales, permisos o política con una cu
 | SEG-03 · Bloqueo · PT-SEG-02 | Consultá en **Seguridad → Sesiones y política** el límite vigente. Intentá ingresar a la cuenta de prueba con clave incorrecta hasta alcanzarlo. Probá con la clave correcta durante el bloqueo y luego del tiempo configurado o de un desbloqueo administrativo. | La cuenta se bloquea para ambos intentos durante el período configurado. Después del desbloqueo, la clave correcta vuelve a funcionar. El rechazo y el bloqueo figuran en auditoría. |
 | SEG-04 · Recuperación y cambio de contraseña · CU-SEG-05 | Con la cuenta de prueba abierta en otro perfil de navegador, pedí un enlace desde **Olvidé mi contraseña**. Abrí el mensaje de Mailpit, guardá una clave nueva, repetí el enlace y probá la clave anterior. Luego comprobá y cambiá la clave desde **Mi cuenta**. | El enlace ya usado es rechazado. La clave anterior deja de funcionar y la sesión anterior vence al recargar. El cambio desde Mi cuenta requiere la clave actual y vuelve al login con la clave nueva. |
 | SEG-05 · Roles y permisos · CU-SEG-04, PT-SEG-03 | Como `admin`, creá un rol de prueba en **Roles y permisos** que incluya a Responsable de Stock. Asignalo a la cuenta sintética en **Acceso por usuario**. Refrescá esa sesión. Quitá el rol y repetí la consulta. | Acceso efectivo muestra los permisos heredados. Stock aparece con el rol y desaparece después de retirarlo, si la cuenta no tiene otras asignaciones aplicables. |
-| SEG-06 · Administración de usuarios · CU-SEG-03 | Como `admin`, usá **Usuarios → Invitar usuario** con otra cuenta de prueba. Completá la invitación en Mailpit. Editá su nombre, inactivala con motivo y probá que no pueda entrar. Reactivala y probá **Restablecer contraseña**. | Los cambios y motivos aparecen en auditoría. Durante la inactivación se rechaza el login. El restablecimiento envía un enlace administrativo y revoca la clave y sesiones anteriores. |
+| SEG-06 · Administración de usuarios · CU-SEG-03 | Como `admin`, usá **Usuarios → Invitar usuario** con otra cuenta de prueba. Completá la invitación en Mailpit. Editá su nombre, inactivala con motivo y probá que no pueda entrar. Reactivala y probá **Restablecer contraseña**. Repetí con **Enviar enlace por correo**. | Los cambios y motivos aparecen en auditoría. Durante la inactivación se rechaza el login. La contraseña temporal exige renovación. La segunda acción envía un enlace administrativo. Ambas revocan sesiones y enlaces anteriores. |
 | SEG-07 · Sesiones y política | Anotá la política inicial. En la base de prueba configurá 3 intentos fallidos, 1 minuto de bloqueo y sesiones de 1 hora. Guardá la política, repetí SEG-03 y consultá el vencimiento de una sesión nueva. Revocá esa sesión con **Cerrar sesión** en la vista administrativa y restaurá la política anotada. | La sesión nueva tiene la duración configurada. La sesión revocada figura cerrada y exige login al recargar en el otro perfil. El cambio de política y la revocación quedan auditados. |
 | SEG-08 · Auditoría y control del servidor · CU-SEG-06, PT-SEG-03 | Como `vendedor`, comprobá que Seguridad no figure en el menú y abrí `http://localhost:8443/api/security/audit` en ese mismo perfil. Luego, como `auditor`, filtrá la bitácora por acción o usuario y exportá el CSV. | La consulta directa de vendedor devuelve HTTP 403. Auditor puede consultar sesiones, filtrar y exportar su bitácora, sin acceder a los controles de edición. El CSV corresponde al filtro aplicado. |
 
@@ -189,7 +189,7 @@ En los formularios de compra y venta, elegí un artículo en kg y escribí `1,12
 
 ## Demostración de la candidata
 
-Usá una base demo nueva para este recorrido. La prueba crea operaciones, clientes y lotes. Partí de 40 kg de `MP-DEMO` y 94 u de `PT-DEMO`. Verificá las seis migraciones con `npm exec -- prisma migrate status`. Para la suite completa definí conjuntamente las cinco variables de pruebas del apartado de automatización y ejecutá `npm test`. La configuración de Vitest desactiva el paralelismo entre archivos si está definida `SIG_TEST_DATABASE_URL`. Reservá otra base, también con migraciones y seed demo, para el navegador.
+Usá una base demo nueva para este recorrido. La prueba crea operaciones, clientes y lotes. Partí de 40 kg de `MP-DEMO` y 94 u de `PT-DEMO`. Verificá las ocho migraciones con `npm exec -- prisma migrate status`. Para la suite completa definí conjuntamente las cinco variables de pruebas del apartado de automatización y ejecutá `npm test`. La configuración de Vitest desactiva el paralelismo entre archivos si está definida `SIG_TEST_DATABASE_URL`. Reservá otra base, también con migraciones y seed demo, para el navegador.
 
 Compilá con `npm run build`. Con `DATABASE_URL` y SMTP de la demo de navegador, iniciá en la primera terminal lo siguiente.
 
@@ -206,6 +206,17 @@ NODE_PATH="$qa_dir/node_modules" SIG_PORTABLE_CHROMIUM=1 SIG_BROWSER_URL=http://
 ```
 
 La prueba cambia entre Vendedor, Administrador y Producción. Controlá los mensajes de venta, corrección, compra, lote, panel, variables y reposición. Para repetir los casos a mano usá datos independientes. La [matriz de evidencia](docs/aceptacion.md) registra qué partes se ejecutaron.
+
+### Segunda evolución operativa
+
+Con la aplicación de prueba anterior, `APP_URL` apuntando al mismo origen y un Mailpit exclusivo de pruebas, ejecutá el [segundo recorrido](scripts/aceptacion-a02.mjs). Ajustá la URL de Mailpit al puerto web asociado al SMTP de esa instancia. Para guardar dos capturas indicá un directorio existente en `SIG_SCREEN_DIR`.
+
+```bash
+NODE_PATH="$qa_dir/node_modules" SIG_PORTABLE_CHROMIUM=1 SIG_BROWSER_URL=http://127.0.0.1:58993 \
+SIG_TEST_MAILPIT_URL=http://127.0.0.1:58025 node_modules/.bin/tsx scripts/aceptacion-a02.mjs
+```
+
+Comprobá la persistencia de filtros al pasar de Panel a Stock, la limpieza y el ancho móvil. El recorrido crea un usuario por invitación, acepta el enlace, recupera la cuenta y valida su acceso. Como administrador le asigna una clave temporal y abre las diferencias de su evento por correlación. Luego prueba el cambio forzoso y el ingreso con la clave definitiva. Los datos, alcances y pruebas de servidor figuran en la [matriz RF-A02](docs/segunda-evolucion.md).
 
 ### Seguridad, inventario y producción
 

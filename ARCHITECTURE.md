@@ -49,6 +49,12 @@ Versiones declaradas y configuración en [package.json](package.json), [package-
 
 La API implementa alta e invitación, verificación, recuperación y cambio de contraseña, login y logout, bloqueo temporal, sesiones con expiración y revocación, y administración de usuarios, roles, permisos, política y auditoría. Los enlaces de invitación, verificación, recuperación personal y restablecimiento administrativo tienen propósitos independientes y consumo único. Las contraseñas usan scrypt con sal. Los tokens se guardan por hash. La sesión viaja en una cookie HttpOnly y SameSite con Secure según la URL configurada. El servidor recompone los permisos efectivos a partir de roles activos, roles hijos y permisos directos. Las revocaciones de cuenta identifican una asignación por su clave compuesta. [Autenticación](src/server/security/auth.ts) · [Correo](src/server/security/mail.ts) · [Credenciales](src/server/security/credentials.ts) · [Roles y usuarios](src/server/security/model.ts) · [Administración](src/server/security/admin.ts) · [Rutas](src/server/security/router.ts)
 
+En cada inicio de sesión la marca `claveTemporal` determina si se debe renovar la contraseña. `requireActor` impide el acceso operativo hasta completar el cambio. Los enlaces públicos rotan dentro de la transacción. El envío de recuperación es asíncrono y sus errores quedan en la bitácora.
+
+### Auditoría correlacionada
+
+[El middleware](src/server/security/auditContext.ts) genera un UUID por solicitud mediante AsyncLocalStorage. [transact](src/server/prisma.ts) lo asocia a cada intento en PostgreSQL con configuración local. Los disparadores registran las diferencias de columnas permitidas en `cambio_auditoria`. [writeAudit](src/server/security/audit.ts) guarda el evento de negocio con el mismo UUID. La API registra fallos después de revertir si no existe ya un rechazo o error confirmado. Las consultas de auditoría usan un límite superior de identificador y cargan las diferencias bajo demanda. [Cobertura y límites](docs/segunda-evolucion.md).
+
 ### Clientes, búsqueda y políticas
 
 [Clientes](src/server/customers.ts) resuelve alta, consulta, edición, baja lógica y reasignación aprobada. Los campos personales comunes se guardan en la tabla de cliente. La venta conserva una referencia opcional y el nombre de contraparte. [Search](src/components/ui/Search.tsx) consulta `GET /api/search` por entidad con Prisma, SQL parametrizado y `unaccent`. Recupera veinte resultados por página y descarta respuestas tardías. El formulario pide el catálogo contable compacto. Las vistas que ya reciben una colección también pueden filtrarla en memoria.
@@ -69,7 +75,11 @@ La referencia de venta procede de `precioVenta` y la de compra de `costoReferenc
 
 Los balances mensuales guardan totales y referencias a movimientos de origen por versión. Si se incorporan movimientos del mismo mes, la última versión figura como desactualizada. El balance general agrega las últimas versiones generadas de los meses del intervalo y el patrimonio inicial. El panel general y las pestañas de indicadores consultan sus agregados en el servidor, según los permisos y sin tomar una página de las grillas como fuente. Los rangos se interpretan con el calendario operativo de Rosario y la fecha civil cuando corresponde. [Reportes](src/server/accounting/reports.ts) · [Consulta de indicadores](src/server/dashboard/routes.ts) · [Calendario](src/domain/operatingCalendar.ts) · [Dashboard](src/components/Dashboard.tsx)
 
+[DashboardProvider](src/components/dashboard/DashboardFilters.tsx) vive en el espacio de trabajo de la cuenta. La [regla compartida](src/domain/dashboard.ts) determina filtros disponibles por área y permisos. [El servidor](src/server/dashboard/routes.ts) valida cada parámetro y calcula indicadores con una lectura consistente de PostgreSQL. Se conserva el criterio de caja al filtrar saldo anterior y movimientos del período.
+
 ### Exportación de reportes
+
+Los informes locales declaran su tipo y formato en `POST /api/reports/prepare`. La API valida el permiso del informe antes de registrar la preparación. Los CSV de caja y auditoría se registran en sus propios endpoints.
 
 El frontend prepara una vista de impresión con los datos autorizados de cada panel o grilla. Incluye los filtros aplicados, la fecha de emisión en hora de Rosario, los gráficos y los totales de la vista cuando corresponden. Auditoría y sesiones recorren las páginas de sus consultas HTTP. El navegador genera el PDF desde el diálogo de impresión. [Componente de exportación](src/components/ui/PdfReport.tsx) · [Paginación de Seguridad](src/components/seguridad/loadReportPages.ts)
 

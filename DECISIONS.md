@@ -72,6 +72,16 @@ Registro inicial del 10 de diciembre de 2026. **Vigente** describe una decisión
 - **Indicadores.** Se atribuye al producto su parte del descuento según subtotales acumulados redondeados a centavos. Se excluyen fletes y ventas anuladas. El cambio comercial se refleja en la fecha de venta y la diferencia de caja en la fecha de registro. El calendario de Rosario usa extremos inclusivos. Semana desde el lunes, mes desde el día uno, ambos hasta hoy. Últimos tres meses usa los tres meses completos anteriores.
 - **Alcance contable pendiente.** D06 cubre caja y versiones mensuales. El modelo carece de períodos bloqueados, reapertura formal y plan de cuentas de partida doble. Una alternativa es agregar bloqueo y reapertura auditada a los balances de caja, definiendo qué fecha rige. Llevar mayor y pérdidas contables requiere además definir cuentas, contrapartidas y método de valuación. El costo de pérdida disponible es analítico y no modifica el costo de producto.
 
+## D09 · Recuperación, auditoría y entorno de desarrollo
+
+**Vigente desde el 21 de diciembre de 2026.** Las respuestas públicas de recuperación mantienen texto y estado uniformes para direcciones válidas. Se sugiere registrarse condicionalmente. Esta resolución del conflicto entre orientar al usuario y evitar enumeración sigue la [guía de OWASP sobre recuperación](https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html). Para la clave administrativa se exige gestión de roles y usuarios, con revocación y renovación obligatoria.
+
+El evento de negocio da contexto y los disparadores guardan los cambios de la solicitud dentro de la transacción. Se seleccionan campos por tabla para limitar la captura de datos personales y excluir secretos. La [guía de registro de OWASP](https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html) orienta esta decisión. Cada tabla nueva que requiera historial necesita una revisión de sus columnas.
+
+El calendario operativo de Rosario se centraliza en [operatingCalendar](src/domain/operatingCalendar.ts). Los filtros contables seleccionan comprobantes enteros para conservar el importe y la relación con la caja. Los artículos se clasifican por tipo y presentación.
+
+Para desarrollo se eligió [Adminer](https://www.adminer.org/) por la posibilidad de reutilizar los usuarios PostgreSQL en un contenedor independiente. [Mailpit](https://mailpit.axllent.org/docs/install/docker/) usa dos puertos publicados en loopback. La gestión de estos servicios queda fuera del inicio productivo.
+
 ## Decisiones abiertas
 
 | Tema | Resolución pendiente |
