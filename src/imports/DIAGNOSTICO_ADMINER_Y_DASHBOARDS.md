@@ -1,6 +1,7 @@
 # Diagnóstico de Adminer y de la pantalla blanca en Indicadores
 
 > Registro anterior a la corrección. Consultá [PROGRESS.md](../../PROGRESS.md) para ver qué se corrigió y qué falta confirmar en el cliente remoto.
+
 Registro del 21 de diciembre de 2026, 13:38, hora de Rosario. Se probó la instancia de desarrollo que estaba ejecutándose, con Chromium, Vite en 8443, Express en 3001 y los contenedores Podman existentes. Las pruebas de navegador generaron sesiones y eventos normales de auditoría.
 
 ## Adminer
