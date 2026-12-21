@@ -1,0 +1,91 @@
+21-12-2026 · Podman · prueba de caída y recuperación
+Adminer       inicio sin confirmar | TCP sin verificar | salud detenido | 127.0.0.1 · puerto 58080
+Adminer       iniciado | TCP accesible | salud correcta | http://127.0.0.1:58080
+Frontend ya tiene el puerto 8443 ocupado. Consultá npm run dev:ports antes de iniciar otra instancia.
+
+SIG-Churrinhos · Servicios de desarrollo
+Frontend      iniciado | TCP accesible | salud correcta | http://127.0.0.1:8443
+API           iniciado | TCP accesible | salud correcta | http://127.0.0.1:3001/api/health
+PostgreSQL    iniciado | TCP accesible | salud correcta | localhost · puerto 55432
+Adminer       iniciado | TCP accesible | salud correcta | http://127.0.0.1:58080
+Mailpit Web   iniciado | TCP accesible | salud correcta | http://127.0.0.1:58025
+SMTP          iniciado | TCP accesible | salud correcta | localhost · puerto 51025
+VS Code · Reenvío y acceso remoto sin verificar desde el servidor.
+Proxy web /api/health · salud correcta
+
+Chromium · HTTP y proxy HTTPS local
+HTTPS Login + cookie secure + dashboard 6
+Mailpit OK
+Adminer http://127.0.0.1:58080/
+STATUS 302 /
+STATUS 302 /
+Adminer login and unidad_medida OK
+SELECT OK
+Adminer https://localhost:58999/
+STATUS 302 /
+STATUS 302 /
+Adminer login and unidad_medida OK
+SELECT OK
+
+Chromium · aplicación
+OK Panel general canvas 6
+Reporte preparado con gráfico OK
+OK VENTA y SQL canvas 6
+OK COMPRA y SQL canvas 4
+OK Stock canvas 0
+OK Stock · Planillas mensuales canvas 0
+OK Stock · Productos canvas 0
+OK Filtro vacío · Productos canvas 0
+OK Stock · Materias primas canvas 0
+OK Filtro vacío · Materias primas canvas 0
+OK Stock · Movimientos canvas 0
+OK Filtro vacío · Movimientos canvas 0
+OK Stock · Indicadores canvas 2
+OK Recarga tras Stock canvas 0
+OK Producción canvas 0
+OK Producción · Lotes canvas 0
+OK Filtro vacío · Lotes canvas 0
+OK Producción · Recetas canvas 0
+OK Filtro vacío · Recetas canvas 0
+OK Producción · Indicadores canvas 4
+OK Recarga tras Producción canvas 0
+OK Contabilidad canvas 0
+OK Contabilidad · Operaciones canvas 0
+OK Detalle de Venta canvas 0
+OK Detalle de Compra canvas 0
+OK Contabilidad · Movimientos canvas 0
+OK Contabilidad · Balances canvas 0
+OK Contabilidad · Balance general canvas 0
+OK Contabilidad · Indicadores canvas 8
+OK Recarga tras Contabilidad canvas 0
+OK Clientes canvas 0
+OK Recarga tras Clientes canvas 0
+OK Variables internas canvas 0
+OK Recarga tras Variables internas canvas 0
+OK Seguridad canvas 0
+OK Seguridad · Usuarios canvas 0
+OK Filtro vacío · Usuarios canvas 0
+OK Seguridad · Roles y permisos canvas 0
+OK Seguridad · Acceso por usuario canvas 0
+OK Filtro vacío · Acceso por usuario canvas 0
+OK Seguridad · Sesiones y política canvas 0
+OK Seguridad · Auditoría canvas 0
+OK Recarga tras Seguridad canvas 0
+OK Arquitectura canvas 0
+OK Mi cuenta canvas 0
+Consulta vacía y limpieza OK
+Recuperación /503/
+Recuperación /permiso/
+Recuperación /incompleta/
+Recuperación /incompleta/
+Corte de conexión comunicado
+Fallo de gráfico aislado OK
+Módulo fallido aislado
+401 vuelve al login
+OK Vendedor canvas 1
+Peticiones API 82 excepciones sin controlar 0
+
+Vitest · base aislada
+      Tests  92 passed | 3 skipped (95)
+Vitest · carga histórica en segunda base aislada
+      Tests  2 passed (2)
