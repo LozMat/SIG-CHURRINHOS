@@ -1,3 +1,4 @@
+import { operatingTimeZone, operatingDateRange } from '../../domain/operatingCalendar'
 import Search,{type Option} from '../ui/Search'
 import { PdfButton } from '../ui/PdfReport'
 import { loadReportPages } from './loadReportPages'
@@ -14,7 +15,7 @@ interface AccessLogProps {
 }
 
 const pageSize = 50
-const operatingDay = new Intl.DateTimeFormat('es-AR', { timeZone: 'America/Argentina/Cordoba', dateStyle: 'short' })
+const operatingDay = new Intl.DateTimeFormat('es-AR', { timeZone: operatingTimeZone, dateStyle: 'short' })
 
 export default function AccessLog({ suggestions, users, revision }: AccessLogProps) {
   const filterId = useId()
@@ -179,9 +180,8 @@ function eventLabel(action: string) {
 function dateBoundary(date: string | undefined, end: boolean) {
   if (!date) return undefined
   // El rango usa el calendario argentino y un límite superior exclusivo.
-  const boundary = new Date(`${date}T00:00:00-03:00`)
-  if (end) boundary.setUTCDate(boundary.getUTCDate() + 1)
-  return boundary.toISOString()
+  const range = operatingDateRange({ from: date, to: date })
+  return (end ? range.lt : range.gte).toISOString()
 }
 
 function unique<T>(items: T[]) {

@@ -6,7 +6,7 @@ const modules = [
 ]
 
 const indicators = [
-  ['Período', 'Elegí un rango para comparar actividad en hora de Córdoba. Los movimientos de stock se agrupan por fecha operativa, los lotes por fecha prevista y la caja por fecha contable. Las existencias y alertas muestran el saldo actual.'],
+  ['Período', 'Elegí un rango para comparar actividad en hora de Rosario. Los movimientos de stock se agrupan por fecha operativa, los lotes por fecha prevista y la caja por fecha contable. Las existencias y alertas muestran el saldo actual.'],
   ['Barras y donas', 'Las barras comparan importes, cantidades de eventos o cantidades en la misma unidad. Las donas muestran la participación dentro del total indicado. Al consultar un punto del gráfico podés ver su valor.'],
   ['Resultado y saldo', 'El resultado de caja es ingresos menos egresos, con sus compensaciones. El saldo de caja acumulado suma los resultados hasta el fin del período. El total de ventas y compras corresponde al importe comercial, que puede estar pendiente de cobro o pago.'],
   ['Balances', 'Cada balance mensual conserva una versión con sus asientos de origen. La última versión queda desactualizada si se registran nuevos asientos en ese mes. El balance general suma las últimas versiones generadas en el intervalo e incorpora el patrimonio inicial configurado.'],

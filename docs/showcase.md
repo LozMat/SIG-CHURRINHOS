@@ -70,7 +70,7 @@ En el panel, elegí **Últimos tres meses completos**. Ese filtro coincide con l
 npm run db:seed:showcase -- --reference-date=2026-12-14 --seed=churrinhos
 ```
 
-La fecha por defecto es el día operativo de Córdoba. Todos los días de referencia de un mismo mes y con la misma semilla identifican el mismo conjunto. Los códigos de artículos, lotes y comprobantes empiezan por `HIST-` y contienen el período inicial y la identidad del conjunto. Los artículos también muestran la marca **[Histórico]**. Las auditorías registran la fecha real de carga y la referencia de la operación histórica.
+La fecha por defecto es el día operativo de Rosario. Todos los días de referencia de un mismo mes y con la misma semilla identifican el mismo conjunto. Los códigos de artículos, lotes y comprobantes empiezan por `HIST-` y contienen el período inicial y la identidad del conjunto. Los artículos también muestran la marca **[Histórico]**. Las auditorías registran la fecha real de carga y la referencia de la operación histórica.
 
 La carga usa compras, ventas, caja, inventario, lotes y balances del servidor en una única transacción. Las fechas comerciales y de caja son civiles. Las fechas efectivas de los lotes y movimientos pertenecen al período generado. Los lotes y los movimientos de stock conservan su fecha real de registro. La validación comprueba volúmenes mensuales, referencias, vínculos, compensaciones, consumos, mermas y saldos históricos, además de conciliar los balances con sus asientos. [Transacción de carga](../prisma/showcase-runner.ts#L11) · [Generación de operaciones](../prisma/showcase-data.ts#L80) · [Validación](../prisma/showcase-integrity.ts#L12)
 

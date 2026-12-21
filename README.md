@@ -117,7 +117,7 @@ En PowerShell, asigná `$env:NODE_ENV='development'` y `$env:DB_RESET_TARGET='lo
 
 ## Reportes PDF
 
-Usá **Exportar PDF** en el panel de gestión, en las pestañas de indicadores o en las tablas de los módulos. En el diálogo de impresión, elegí **Guardar como PDF**. Los reportes incluyen la fecha de emisión en hora de Córdoba y los filtros aplicados. Los indicadores incluyen los gráficos y sus valores. Las planillas y los balances incluyen los totales de la vista, y el detalle del balance mensual identifica la versión.
+Usá **Exportar PDF** en el panel de gestión, en las pestañas de indicadores o en las tablas de los módulos. En el diálogo de impresión, elegí **Guardar como PDF**. Los reportes incluyen la fecha de emisión en hora de Rosario y los filtros aplicados. Los indicadores incluyen los gráficos y sus valores. Las planillas y los balances incluyen los totales de la vista, y el detalle del balance mensual identifica la versión.
 
 Los reportes de auditoría y sesiones consultan todas las páginas autorizadas. El de auditoría usa los filtros aplicados con el botón **Aplicar filtros**. En los gráficos con selector de unidad se usa la unidad seleccionada.
 

@@ -69,7 +69,7 @@ export default function Dashboard({ area = 'general', revision = 0, onNavigate }
       </div>
       <p aria-live="polite" className="text-sm font-semibold tabular-nums text-slate-700">
         {displayAccountingDate(range.from)} al {displayAccountingDate(range.to)}
-        <span className="block text-xs font-normal text-slate-500">Hora de Córdoba</span>
+        <span className="block text-xs font-normal text-slate-500">Hora de Rosario</span>
       </p>
     </div>
     <DashboardResult area={area} range={range} key={`${area}-${range.from}-${range.to}-${revision}-${attempt}`} onNavigate={onNavigate}

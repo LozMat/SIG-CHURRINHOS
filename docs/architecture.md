@@ -22,7 +22,7 @@ SIG-Churrinhos es un monolito modular con una SPA React servida desde el mismo o
 
 ## Persistencia
 
-El esquema y la migración en `prisma/` conservan la clave de cada origen, receta, lote, usuario y asiento. PostgreSQL almacena cantidades con tres decimales y dinero con dos. Los eventos de auditoría son de solo anexado. Los períodos contables usan fechas civiles y la aplicación determina el día operativo con la zona de Córdoba.
+El esquema y la migración en `prisma/` conservan la clave de cada origen, receta, lote, usuario y asiento. PostgreSQL almacena cantidades con tres decimales y dinero con dos. Los eventos de auditoría son de solo anexado. Los períodos contables usan fechas civiles y la aplicación determina el día operativo con la zona de Rosario.
 
 El esquema agrupa compra, venta, ingreso y egreso en `OperacionContable` con su tipo y sus relaciones. Los detalles de compra y venta guardan cantidad y precio histórico. Envío y descuento son dependencias opcionales de venta. Los movimientos económicos registran cobros y pagos efectivos, y las compensaciones conservan la referencia al asiento original.
 

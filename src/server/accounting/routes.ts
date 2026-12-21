@@ -1,3 +1,4 @@
+import { operatingTime } from '../../domain/operatingCalendar'
 import type { Prisma, PrismaClient } from '@prisma/client'
 import { Router, type Request } from 'express'
 import { z } from 'zod'
@@ -124,7 +125,7 @@ export function createAccountingRouter(db: PrismaClient, security: PrismaSecurit
     const data = await movements(req)
     const info = movementFilters.parse(req.query)
     const rows: (string | number | null)[][] = [
-      ['Exportado', new Date().toISOString()],
+      ['Exportado · Hora de Rosario', operatingTime.format(new Date())],
       ['Desde', info.from ?? 'Todo el histórico', 'Hasta', info.to ?? 'Hoy', 'Tipo', info.type ?? 'Todos', 'Estado', info.status ?? 'Todos',
         'Categoría', info.categoryId ?? 'Todas', 'Medio', info.paymentMethod ?? 'Todos', 'Referencia', info.reference ?? 'Todas',
         'Operación', info.operationId ?? 'Todas'],

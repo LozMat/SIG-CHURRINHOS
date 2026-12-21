@@ -1,4 +1,8 @@
-const operatingCalendar = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Argentina/Cordoba' })
+export const operatingTimeZone = 'America/Argentina/Buenos_Aires'
+const operatingCalendar = new Intl.DateTimeFormat('sv-SE', { timeZone: operatingTimeZone })
+export const operatingTime = new Intl.DateTimeFormat('es-AR', {
+  timeZone: operatingTimeZone, hourCycle: 'h23', dateStyle: 'short', timeStyle: 'medium',
+})
 
 export function operatingDate(date = new Date()) {
   return operatingCalendar.format(date)
@@ -35,7 +39,7 @@ export function rangeMonths({ from, to }: DateRange) {
 }
 
 // Busca el inicio civil en el huso del negocio, incluso con los cambios históricos de huso.
-function startOfOperatingDay(day: string) {
+export function startOfOperatingDay(day: string) {
   const nominal = new Date(day).getTime()
   let lower = nominal - 86_400_000
   let upper = nominal + 86_400_000

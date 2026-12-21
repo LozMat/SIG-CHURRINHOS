@@ -1,3 +1,4 @@
+import { operatingTimeZone } from '../domain/operatingCalendar'
 import type { InventoryRow, MonthlyStockCategory, MonthlyStockRow, MonthlyStockSheet, MovementRow, ProductionBatchRow, ProductionRequirementRow, RecipeRow } from './services'
 import type { ItemKind, MovementDirection, ProductionStateName } from '../domain/stock'
 import { api, sendJson } from '../lib/api'
@@ -122,7 +123,7 @@ export const stockApi = {
   cancelBatch: (id: number, reason: string) => sendJson<{ stateName: ProductionStateName }>(batchRoute(id, 'cancel'), { reason }),
 }
 
-const periodFormat = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Argentina/Cordoba', year: 'numeric', month: '2-digit' })
+const periodFormat = new Intl.DateTimeFormat('sv-SE', { timeZone: operatingTimeZone, year: 'numeric', month: '2-digit' })
 const monthFormat = new Intl.DateTimeFormat('es-AR', { timeZone: 'UTC', month: 'long', year: 'numeric' })
 const colors = [
   ['#f1f5f9', '#243144'], ['#e0f2fe', '#17354d'], ['#dcfce7', '#1d3931'],

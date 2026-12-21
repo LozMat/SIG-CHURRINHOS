@@ -1,3 +1,4 @@
+import { operatingTime } from '../../domain/operatingCalendar'
 import { Router, type RequestHandler } from 'express'
 import { z } from 'zod'
 import { csvRow } from '../csv'
@@ -142,11 +143,11 @@ export function createSecurityRouter(service: PrismaSecurityService, appUrl: str
     const filters = auditFilters.parse(req.query)
     const events = await listAuditEvents(service, 0, null, auditWhere(filters))
     const lines = [
-      csvRow(['Exportado', new Date().toISOString()]),
+      csvRow(['Exportado · Hora de Rosario', operatingTime.format(new Date())]),
       csvRow(['Filtros', JSON.stringify(filters)]),
       csvRow(['Fecha', 'Usuario', 'Módulo', 'Acción', 'Entidad', 'Registro afectado', 'Resultado', 'Detalle', 'IP']),
       ...events.map((event) => csvRow([
-        event.occurredAt.toISOString(), event.userUsername, event.module, event.action, event.affectedEntity,
+        operatingTime.format(event.occurredAt), event.userUsername, event.module, event.action, event.affectedEntity,
         event.affectedEntityId, event.result, event.detail, event.ipAddress,
       ])),
     ]

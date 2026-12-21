@@ -1,4 +1,6 @@
+import { operatingTimeZone } from '../domain/operatingCalendar'
 export const dateFormatter = new Intl.DateTimeFormat('es-AR', {
+  timeZone: operatingTimeZone, hourCycle: 'h23',
   day: '2-digit',
   month: '2-digit',
   year: 'numeric',
@@ -7,6 +9,7 @@ export const dateFormatter = new Intl.DateTimeFormat('es-AR', {
 })
 
 export const shortDateFormatter = new Intl.DateTimeFormat('es-AR', {
+  timeZone: operatingTimeZone, hourCycle: 'h23',
   day: '2-digit',
   month: '2-digit',
   year: 'numeric',

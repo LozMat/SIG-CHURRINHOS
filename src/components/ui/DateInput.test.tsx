@@ -6,7 +6,7 @@ import DateInput from './DateInput'
 
 afterEach(() => vi.useRealTimers())
 
-it('usa el día operativo de Córdoba como referencia para fechas que permanecen vacías', () => {
+it('usa el día operativo de Rosario como referencia para fechas que permanecen vacías', () => {
   vi.useFakeTimers()
   vi.setSystemTime(new Date('2026-12-15T02:30:00.000Z'))
   const controls = [

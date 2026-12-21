@@ -1,3 +1,4 @@
+import { operatingDate } from '../../domain/operatingCalendar'
 import { Prisma } from '@prisma/client'
 import {readPolicy} from '../policy'
 import {yieldEstimate,exceeds} from '../../domain/yield'
@@ -65,7 +66,7 @@ export async function saveBatch(tx: Tx, actorId: bigint, input: z.infer<typeof b
   }
   const now = new Date()
   return tx.produccion.create({ data: {
-    ...data, codigoLote: historical?.code ?? `LOT-${now.getFullYear()}-${randomUUID().slice(0, 8).toUpperCase()}`,
+    ...data, codigoLote: historical?.code ?? `LOT-${operatingDate(now).slice(0, 4)}-${randomUUID().slice(0, 8).toUpperCase()}`,
     idUsuarioResponsable: actorId, cantidadObtenida: 0,
     fechaProduccion: historical?.productionAt ?? data.fechaProduccion ?? now, estado: 'BORRADOR',
   } })

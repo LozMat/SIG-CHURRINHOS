@@ -1,3 +1,4 @@
+import { startOfOperatingDay } from '../src/domain/operatingCalendar'
 import type { Prisma } from '@prisma/client'
 import { createSeedDatabase } from '../src/data/seed'
 import { FinishedProduct, RawMaterial } from '../src/domain/stock'
@@ -45,7 +46,7 @@ export async function seedInitialData(tx: Prisma.TransactionClient, demo: boolea
 
   const items = new Map<number, bigint>()
   const sampleDate = today()
-  const stockDate = new Date(`${sampleDate}T03:00:00Z`)
+  const stockDate = startOfOperatingDay(sampleDate)
   for (const item of baseline.items) {
     const row = await tx.itemInventariable.upsert({ where: { codigo: item.code }, update: {}, create: {
       codigo: item.code, nombre: item.name, descripcion: item.description, tipoItem: item.kind,

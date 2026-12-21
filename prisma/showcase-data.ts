@@ -133,7 +133,7 @@ export async function populateShowcase(tx: Tx, actor: Actor, plan: ShowcasePlan)
     if (month.index === 0) {
       await operation({
         type: 'COMPRA', date: month.firstDay, condition: 'CONTADO', paymentMethod: 'TRANSFERENCIA',
-        party: 'Proveeduría Córdoba Centro', concept: 'Abastecimiento inicial del taller',
+        party: 'Proveeduría Rosario Centro', concept: 'Abastecimiento inicial del taller',
         reference: concept(month.index, 'APERTURA'),
         lines: inputs.map((item) => ({ itemId: Number(item.id), quantity: item.opening, price: item.price, extras: 1800 })),
       }, at(month.firstDay, 8))

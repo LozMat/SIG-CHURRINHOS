@@ -1,7 +1,8 @@
+import { operatingDate, operatingTimeZone } from '../domain/operatingCalendar'
 import styles from './printReport.css?inline'
 
 const generatedAt = new Intl.DateTimeFormat('es-AR', {
-  timeZone: 'America/Argentina/Cordoba', dateStyle: 'short', timeStyle: 'short',
+  timeZone: operatingTimeZone, hourCycle: 'h23', dateStyle: 'short', timeStyle: 'short',
 })
 
 type Report = {
@@ -77,7 +78,7 @@ export async function printReport(content: HTMLElement, { title, metadata = [], 
   try {
     const now = new Date()
     page.documentElement.lang = 'es-AR'
-    page.title = `SIG Churrinhos - ${title} - ${now.toISOString().slice(0, 10)}`
+    page.title = `SIG Churrinhos - ${title} - ${operatingDate(now)}`
     const style = page.createElement('style')
     style.textContent = `@page { size: A4 ${dashboard ? 'portrait' : 'landscape'}; margin: 12mm; }\n${styles}`
     page.head.append(style)
@@ -90,7 +91,7 @@ export async function printReport(content: HTMLElement, { title, metadata = [], 
     const heading = page.createElement('h1')
     heading.textContent = title
     header.append(brand, heading)
-    for (const line of [`Generado el ${generatedAt.format(now)} · Hora de Córdoba`, ...metadata]) {
+    for (const line of [`Generado el ${generatedAt.format(now)} · Hora de Rosario`, ...metadata]) {
       if (!line) continue
       const paragraph = page.createElement('p')
       paragraph.textContent = line

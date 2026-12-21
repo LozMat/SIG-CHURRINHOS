@@ -775,7 +775,7 @@ Categoría activa por tipo y recurrencias con confirmación manual. Se recomiend
 
 ## R18 · Transversal · Movimiento y Operación · satisfecho
 
-Fecha civil Córdoba y stock por registro. Se recomienda mantener calendario contra desfases.
+Fecha civil Rosario y stock por registro. Se recomienda mantener calendario contra desfases.
 
 <details><summary>Ubicaciones y símbolos en la revisión base</summary>
 

@@ -75,7 +75,7 @@ Se cuentan botones de acción desde el listado de cada módulo, excluyendo naveg
 | RF-01.3 | Conservar centavos al agrupar en Otros y contemplar listas vacías. | Prueba | A | `f6cdf84` |
 | RF-01.4 | Otros ocupa un lugar solo si existe un residual. | Prueba | A | `f6cdf84` |
 | RF-01.5 | Orden descendente estable y excedente acumulado en Otros. | Prueba | A | `f6cdf84` |
-| RF-01.6 | Hoy, semana desde lunes, mes actual inicial, tres meses completos previos y rango inclusivo de Córdoba. | Prueba | B+V | `f6cdf84` |
+| RF-01.6 | Hoy, semana desde lunes, mes actual inicial, tres meses completos previos y rango inclusivo de Rosario. | Prueba | B+V | `f6cdf84` |
 | RF-01.7 | Ventas vigentes netas de correcciones y descuentos. Anuladas fuera de participación. | Prueba | A+H | `f6cdf84` |
 | RF-01.8 | Priorizar críticos y ordenar por mayor o menor saldo. Valorización descartada por costos incompletos. | Inspección | B+V | `9a880fe` |
 | RF-01.9 | Separar materias primas y productos terminados. | Inspección | V | `f6cdf84` |

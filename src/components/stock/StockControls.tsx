@@ -1,3 +1,4 @@
+import { operatingDate, operatingTimeZone } from '../../domain/operatingCalendar'
 import { useState, type ReactNode } from 'react'
 import { numberFormatter } from '../../lib/format'
 
@@ -6,9 +7,7 @@ export const fieldClass = 'w-full min-w-0 rounded-md border border-slate-300 bg-
 export const primaryClass = 'rounded-md bg-cyan-700 px-4 py-2 text-sm font-bold text-white hover:bg-cyan-800 disabled:cursor-not-allowed disabled:opacity-40'
 export const secondaryClass = 'rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40'
 export const cellClass = 'px-4 py-3 align-top'
-const timezone = 'America/Argentina/Cordoba'
-const localDate = new Intl.DateTimeFormat('es-AR', { timeZone: timezone, dateStyle: 'short', timeStyle: 'short' })
-const inputDate = new Intl.DateTimeFormat('sv-SE', { timeZone: timezone })
+const localDate = new Intl.DateTimeFormat('es-AR', { timeZone: operatingTimeZone, hourCycle: 'h23', dateStyle: 'short', timeStyle: 'short' })
 const dateOnly = /^\d{4}-\d{2}-\d{2}$/u
 
 export function Field({ label, children }: { label: string; children: ReactNode }) {
@@ -118,7 +117,7 @@ export function dateLabel(value: string | Date | null | undefined) {
 }
 
 export function dateInputValue(value: string | Date = new Date()) {
-  return typeof value === 'string' && dateOnly.test(value) ? value : inputDate.format(new Date(value))
+  return typeof value === 'string' && dateOnly.test(value) ? value : operatingDate(new Date(value))
 }
 
 export { exportCsv } from '../../lib/csv'

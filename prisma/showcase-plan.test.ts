@@ -3,7 +3,7 @@ import { today } from '../src/server/http'
 import { productionDays, randomInt, showcasePlan, showcaseTarget } from './showcase-plan'
 
 describe('calendario de la demostración histórica', () => {
-  it('usa el día operativo de Córdoba y tres meses completos anteriores, incluido febrero bisiesto', () => {
+  it('usa el día operativo de Rosario y tres meses completos anteriores, incluido febrero bisiesto', () => {
     const beforeMidnight = today(new Date('2028-04-01T02:59:59Z'))
     const afterMidnight = today(new Date('2028-04-01T03:00:00Z'))
     expect(beforeMidnight).toBe('2028-03-31')
