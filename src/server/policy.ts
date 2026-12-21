@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { defaults, differences, policySchema } from '../domain/policy'
 import { DomainError } from '../domain/errors'
 import { transact } from './prisma'
-import { writeAudit } from './security/audit'
+import { readAudit, writeAudit } from './security/audit'
 import type { PrismaSecurityService } from './security/auth'
 
 export async function readPolicy(tx: Prisma.TransactionClient) {
@@ -28,7 +28,7 @@ const update = z.strictObject({
 export function policyRouter(db: PrismaClient, security: PrismaSecurityService) {
   const router = Router()
   router.get('/', async (req, res) => {
-    await security.requireActor(req, 'VAR_VER')
+    const actor = await security.requireActor(req, 'VAR_VER')
     const recipes = await db.receta.findMany({
       select: {
         idReceta: true,
@@ -39,8 +39,10 @@ export function policyRouter(db: PrismaClient, security: PrismaSecurityService) 
       },
       orderBy: { idReceta: 'asc' },
     })
+    const current=await readPolicy(db)
+    await readAudit(db,actor,'VARIABLES','PoliticaComercial','CONSULTAR_VARIABLES',current.revision)
     res.json({
-      ...(await readPolicy(db)),
+      ...current,
       recipes: recipes.map((r) => ({
         id: Number(r.idReceta),
         name: r.producto.item.nombre + ' · ' + r.producto.item.codigo + ' v' + r.version,
@@ -83,6 +85,8 @@ export function policyRouter(db: PrismaClient, security: PrismaSecurityService) 
           create: { id: 1, ...data },
           update: data,
         })
+        if (!changes.length) await writeAudit(tx, {actorId:actor.id,ip:actor.ip,module:'VARIABLES',
+          action:actions[input.action],entity:'PoliticaComercial',entityId:data.version,detail:'Sin diferencias.'})
         for (const change of changes)
           await writeAudit(tx, {
             actorId: actor.id,

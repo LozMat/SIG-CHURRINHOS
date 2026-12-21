@@ -69,7 +69,7 @@ export default function StockModule({ currentUser, snapshot, revision, onDataCha
 
       {view === 'planilla' && <>
         <Tabs active={sheet} onSelect={setSheet} options={sheetOptions} />
-        <PdfReport title="Planillas mensuales de stock" metadata={[sheetOptions.find(({ id }) => id === sheet)?.label]}>
+        <PdfReport kind="Existencias" title="Planillas mensuales de stock" metadata={[sheetOptions.find(({ id }) => id === sheet)?.label]}>
           <MonthlyStockSheet sheets={listMonthlyStockSheets(snapshot, sheet)} />
         </PdfReport>
       </>}

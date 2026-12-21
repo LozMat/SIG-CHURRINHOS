@@ -96,7 +96,7 @@ export default function RolesView({ roles, permissions, canManage, onSaveRole, o
             </div>
             {canManage && <button className={accountButton} disabled={busy} type="button" onClick={() => setEditing('new')}>Crear rol</button>}
           </div>
-          <PdfReport className="px-4 py-2" title="Permisos efectivos por rol" metadata={[`${roles.length} roles`]}>
+          <PdfReport kind="Roles" className="px-4 py-2" title="Permisos efectivos por rol" metadata={[`${roles.length} roles`]}>
             <div className="overflow-auto">
               <table className="w-full min-w-[620px] text-sm">
                 <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">

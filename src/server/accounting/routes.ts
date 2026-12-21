@@ -8,7 +8,7 @@ import { csvRow } from '../csv'
 import { readPolicy } from '../policy'
 import { today } from '../http'
 import { transact } from '../prisma'
-import { writeAudit } from '../security/audit'
+import { readAudit, writeAudit } from '../security/audit'
 import type { Actor, PrismaSecurityService } from '../security/auth'
 import { itemInclude } from '../stock/repository'
 import { id } from '../stock/validation'
@@ -59,12 +59,14 @@ export function createAccountingRouter(db: PrismaClient, security: PrismaSecurit
     const filters = operationFilters.parse(req.query)
     const visible = Object.entries(operationPermissions).filter(([, permission]) => hasPermission(actor, permission)).map(([type]) => type) as (keyof typeof operationPermissions)[]
     const full = hasPermission(actor, 'CON_MOVIMIENTOS_VER')
-    res.json((await db.operacionContable.findMany({
+    const operations=await db.operacionContable.findMany({
       where: { id:filters.operationId, fecha: dateFilter(filters.from, filters.to), AND: [
         { tipo: filters.type }, full ? {} : { actorId: actor.id, tipo: { in: visible } },
       ] },
       include: operationInclude, orderBy: [{ fecha: 'desc' }, { id: 'desc' }],
-    })).map(operationRow))
+    })
+    await readAudit(db,actor,'CONTABILIDAD','OperacionContable','CONSULTAR_OPERACIONES',filters.operationId,operations.length+' registros')
+    res.json(operations.map(operationRow))
   })
 
   router.post('/operations', async (req, res) => {
@@ -116,8 +118,10 @@ export function createAccountingRouter(db: PrismaClient, security: PrismaSecurit
   })
 
   async function movements(req: Request) {
-    await security.requireActor(req, 'CON_MOVIMIENTOS_VER')
-    return queryMovements(db, movementFilters.parse(req.query))
+    const actor=await security.requireActor(req, 'CON_MOVIMIENTOS_VER')
+    const data=await queryMovements(db, movementFilters.parse(req.query))
+    await readAudit(db,actor,'CONTABILIDAD','MovimientoEconomico',req.path.endsWith('/export')?'EXPORTAR_CAJA':'CONSULTAR_CAJA',undefined,data.rows.length+' registros')
+    return data
   }
 
   router.get('/movements', async (req, res) => res.json(await movements(req)))
@@ -137,8 +141,10 @@ export function createAccountingRouter(db: PrismaClient, security: PrismaSecurit
   })
 
   router.get('/balances', async (req, res) => {
-    await security.requireActor(req, ...readBalance)
-    res.json(await listBalances(db, periodFilters.parse(req.query)))
+    const actor = await security.requireActor(req, ...readBalance)
+    const data=await listBalances(db,periodFilters.parse(req.query))
+    await readAudit(db,actor,'CONTABILIDAD','BalanceMensual','CONSULTAR_BALANCES')
+    res.json(data)
   })
   router.post('/balances', async (req, res) => {
     const actor = await security.requireActor(req, 'CON_BALANCES_GENERAR')
@@ -149,17 +155,23 @@ export function createAccountingRouter(db: PrismaClient, security: PrismaSecurit
     }))
   })
   router.get('/balances/:id', async (req, res) => {
-    await security.requireActor(req, ...readBalance)
-    res.json(await detailBalance(db, id(req.params.id)))
+    const actor = await security.requireActor(req, ...readBalance)
+    const data=await detailBalance(db,id(req.params.id))
+    await readAudit(db,actor,'CONTABILIDAD','BalanceMensual','CONSULTAR_BALANCE',id(req.params.id))
+    res.json(data)
   })
   router.get('/general', async (req, res) => {
-    await security.requireActor(req, ...readBalance)
-    res.json(await generalBalance(db, periodFilters.parse(req.query)))
+    const actor = await security.requireActor(req, ...readBalance)
+    const data=await generalBalance(db,periodFilters.parse(req.query))
+    await readAudit(db,actor,'CONTABILIDAD','BalanceMensual','CONSULTAR_BALANCE_GENERAL')
+    res.json(data)
   })
   router.get('/summary', async (req, res) => {
     const actor = await security.requireActor(req, 'CON_BALANCES_VER', 'CON_BALANCES_GENERAR', 'CON_MOVIMIENTOS_VER')
     const filters = z.object({ month: period.default(today().slice(0, 7)) }).parse(req.query)
-    res.json(await accountingSummary(db, filters.month, hasPermission(actor, 'CON_MOVIMIENTOS_VER')))
+    const data=await accountingSummary(db, filters.month, hasPermission(actor, 'CON_MOVIMIENTOS_VER'))
+    await readAudit(db,actor,'CONTABILIDAD','BalanceMensual','CONSULTAR_RESUMEN',undefined,filters.month)
+    res.json(data)
   })
   router.put('/settings/equity', async (req, res) => {
     const actor = await security.requireActor(req, 'CON_BALANCES_GENERAR')

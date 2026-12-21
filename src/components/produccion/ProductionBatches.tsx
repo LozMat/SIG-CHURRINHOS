@@ -268,7 +268,7 @@ export default function ProductionBatches({
             </Field>}
           </>}
         </div>
-        <PdfReport className="px-4 pb-3" title="Lotes de producción"
+        <PdfReport kind="Lotes" className="px-4 pb-3" title="Lotes de producción"
           metadata={[`${filtered.length} lotes`, !!search.trim() && `Búsqueda: ${search.trim()}`,
             !!from && `Desde ` + from, !!to && `Hasta ` + to,
             lossOnly && 'Solo con merma', lossOnly && !!lossQuantity && 'Cantidad perdida ' + lossQuantity,
@@ -555,7 +555,7 @@ function BatchTrace({ batch, movements }: { batch: BatchDetail; movements: Inven
   const consumptions = batch.consumptions.filter((line) => line.actual !== null)
   if (!movements.length && !consumptions.length && !batch.productWaste) return null
   return (
-    <PdfReport className="px-4 py-2" title={`Trazabilidad del lote ${batch.code}`}
+    <PdfReport kind="Lotes" className="px-4 py-2" title={`Trazabilidad del lote ${batch.code}`}
       metadata={[batch.productName, `Receta v${batch.recipeVersion}`, `Fecha prevista ${dateLabel(batch.productionDate ?? batch.createdAt)}`]}>
       <div className="grid gap-3 border-t border-slate-200">
         {batch.lossCost!==undefined&&<p className="px-3 pt-3">Costo de la merma · ARS {numberFormatter.format(batch.lossCost)}</p>}

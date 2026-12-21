@@ -87,7 +87,7 @@ export default function SecurityControlPanel({ canManage, policy, sessions, revi
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <Badge tone={activeSessions > 0 ? 'success' : 'neutral'}>{activeSessions} activas en esta página</Badge>
-            <PdfButton title="Sesiones" source={reportSource} loadRows={async (signal) => {
+            <PdfButton kind="Sesiones" title="Sesiones" source={reportSource} loadRows={async (signal) => {
               const all = await loadReportPages(securityApi.sessions, signal)
               return all.map((session) => [`${session.userName} (@${session.username})`, formatDate(session.startedAt),
                 formatDate(session.expiresAt), session.closedAt ? formatDate(session.closedAt) : '—', sessionStatus(session), session.ipAddress])

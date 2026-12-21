@@ -97,7 +97,7 @@ export default function BalancesPanel({ revision, canGenerate, canSetEquity, onC
       {view === 'general' && currentGeneral && (
         <>
           <h2 className="text-lg font-bold text-slate-950">Balance general simplificado</h2>
-          <PdfReport title="Balance general simplificado" metadata={periodFilters} disabled={activeQuery.loading}>
+          <PdfReport kind="Balances" title="Balance general simplificado" metadata={periodFilters} disabled={activeQuery.loading}>
             <div className="space-y-4">
               {currentGeneral.initialEquity === null && <p className="text-sm text-slate-600">Patrimonio inicial sin definir. El resumen utiliza un valor de {accountingMoney.format(0)}.</p>}
               {!currentGeneral.periodCount && <p className="text-sm text-slate-600">No existen balances mensuales generados para consultar.</p>}
@@ -113,7 +113,7 @@ export default function BalancesPanel({ revision, canGenerate, canSetEquity, onC
           </PdfReport>
         </>
       )}
-      {view === 'history' && history.data && <PdfReport title="Balances mensuales"
+      {view === 'history' && history.data && <PdfReport kind="Balances" title="Balances mensuales"
         metadata={[...periodFilters, `${history.data.length} versiones`]} disabled={activeQuery.loading}>
         <BalanceTable balances={history.data} onSelect={setSelectedId} />
       </PdfReport>}
@@ -123,7 +123,7 @@ export default function BalancesPanel({ revision, canGenerate, canSetEquity, onC
           <div className={`${card} flex flex-wrap items-center justify-between gap-2`}>
             <div><h2 className="text-lg font-bold text-slate-950">{snapshot.period.split('-').reverse().join('/')} · Versión {snapshot.version}</h2><p className="text-sm text-slate-600">Generado {formatDate(new Date(snapshot.generatedAt))} · {snapshot.generatedBy}</p></div>
             <div className="flex flex-wrap gap-2">
-              <button className={secondary} type="button" onClick={() => exportCsv(`balance-${snapshot.period}-v${snapshot.version}.csv`, [
+              <button className={secondary} type="button" onClick={() => exportCsv('Balances', `balance-${snapshot.period}-v${snapshot.version}.csv`, [
                 ['Período', snapshot.period, 'Versión', snapshot.version, 'Generado el', snapshot.generatedAt, 'Generado por', snapshot.generatedBy],
                 ['Ingresos', snapshot.income, 'Egresos', snapshot.expenses, 'Resultado', snapshot.result],
                 ['Fecha', 'Operación', 'Tipo', 'Categoría', 'Concepto', 'Importe ARS', 'Estado', 'Saldo ARS'],
@@ -132,7 +132,7 @@ export default function BalancesPanel({ revision, canGenerate, canSetEquity, onC
               <button className={secondary} onClick={() => setSelectedId(null)} type="button">Cerrar detalle</button>
             </div>
           </div>
-          <PdfReport title={`Balance mensual · ${snapshot.period.split('-').reverse().join('/')} · Versión ${snapshot.version}`}
+          <PdfReport kind="Balances" title={`Balance mensual · ${snapshot.period.split('-').reverse().join('/')} · Versión ${snapshot.version}`}
             metadata={[`Balance generado el ${formatDate(new Date(snapshot.generatedAt))} por ${snapshot.generatedBy}`,
               `Estado: ${snapshot.status} · ${snapshot.rows.length} movimientos`]} disabled={details.loading}>
             <LedgerTotals totals={snapshot} />

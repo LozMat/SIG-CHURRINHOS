@@ -85,7 +85,7 @@ function DashboardResult({ area, range, onNavigate, retry }: DashboardProps & { 
     {error} <button className="ml-2 font-semibold underline" onClick={retry} type="button">Reintentar</button>
   </p>
   return data ? <Suspense fallback={loading}>
-    <PdfReport title={reportTitles[area]} dashboard disabled={!data.stock && !data.production && !data.accounting}
+    <PdfReport kind="Panel" title={reportTitles[area]} dashboard disabled={!data.stock && !data.production && !data.accounting}
       metadata={[`Período del ${displayAccountingDate(range.from)} al ${displayAccountingDate(range.to)}`]}>
       <Sections area={area} data={data} onNavigate={onNavigate} />
     </PdfReport>

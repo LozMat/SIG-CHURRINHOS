@@ -1,3 +1,4 @@
+import { correlate } from './auditContext'
 import { once } from 'node:events'
 import type { AddressInfo } from 'node:net'
 import express from 'express'
@@ -24,7 +25,7 @@ export async function startSecurityIntegration(mailer: AccountMailer = async () 
   const db = createPrisma(url.toString())
   const app = express()
   const security = new PrismaSecurityService(db, mailer)
-  app.use('/api', express.json(), createSecurityRouter(security, 'http://localhost'))
+  app.use('/api', correlate(db), express.json(), createSecurityRouter(security, 'http://localhost'))
   app.use('/api', customerRouter(db, security))
   app.use('/api/policy', policyRouter(db, security))
   app.use('/api/stock', createStockRouter(db, security))

@@ -1,3 +1,4 @@
+import { auditContext } from './security/auditContext'
 import { randomInt } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 import { Prisma, PrismaClient } from '@prisma/client'
@@ -19,7 +20,14 @@ export function isTransactionConflict(error: unknown) {
 export async function transact<T>(db: PrismaClient, work: (tx: Prisma.TransactionClient) => Promise<T>, options?: { timeout?: number }): Promise<T> {
   for (let attempt = 1; ; attempt += 1) {
     try {
-      return await db.$transaction(work, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, ...options })
+      return await db.$transaction(async (tx) => {
+        const context = auditContext.getStore()
+        if (context) {
+          // SET LOCAL se revierte al terminar el intento, incluso si el pool reutiliza la conexión.
+          await tx.$queryRaw`SELECT set_config('sig.correlacion', ${context.correlationId}, true)`
+        }
+        return work(tx)
+      }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, ...options })
     } catch (error) {
       if (attempt >= 6 || !isTransactionConflict(error)) throw error
       await delay(5 * 2 ** attempt + randomInt(15))

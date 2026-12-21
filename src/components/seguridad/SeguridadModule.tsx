@@ -121,7 +121,7 @@ export default function SeguridadModule({ currentUser, onDataChange, revision = 
           revision={refresh + revision}
         />
       )}
-      {tab === 'auditoria' && data && <AccessLog suggestions={data.auditEvents} users={data.auditUsers} revision={refresh + revision} />}
+      {tab === 'auditoria' && data && <AccessLog key={refresh + revision} suggestions={data.auditEvents} users={data.auditUsers} revision={refresh + revision} />}
     </div>
   )
 }

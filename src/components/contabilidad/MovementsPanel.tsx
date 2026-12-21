@@ -52,7 +52,7 @@ export default function MovementsPanel({ categories, revision, onOpenOperation, 
       </form>
       <FormNotice message={error} error />
       {loading && <p className="text-sm text-slate-500" role="status">Cargando movimientos…</p>}
-      {data && <PdfReport title="Movimientos económicos" disabled={loading} metadata={[
+      {data && <PdfReport kind="Caja" title="Movimientos económicos" disabled={loading} metadata={[
         `${data.rows.length} movimientos`, !!operation && `${operationLabels[operation.type]} #${operation.id}`,
         !!filters.from && `Desde ${displayAccountingDate(filters.from)}`, !!filters.to && `Hasta ${displayAccountingDate(filters.to)}`,
         filters.type && `Tipo: ${filters.type === 'INGRESO' ? 'Ingreso' : 'Egreso'}`,

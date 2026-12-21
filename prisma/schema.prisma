@@ -196,6 +196,7 @@ model PoliticaSeguridad {
 }
 
 model EventoAuditoria {
+  correlacion       String   @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   idEvento          BigInt   @id @default(autoincrement()) @map("id_evento")
   idUsuario         BigInt?  @map("id_usuario")
   fechaHora         DateTime @default(now()) @map("fecha_hora")
@@ -210,6 +211,8 @@ model EventoAuditoria {
 
   @@index([fechaHora])
   @@index([idUsuario, fechaHora])
+  @@index([correlacion])
+  @@index([modulo, accion, fechaHora])
   @@map("evento_auditoria")
 }
 
@@ -638,4 +641,15 @@ model RevisionProduccion {
 
   @@id([loteId, revision])
   @@map("revision_produccion")
+}
+
+model CambioAuditoria {
+  id          BigInt @id @default(autoincrement())
+  correlacion String @db.Uuid
+  tabla       String
+  antes       Json?
+  despues     Json?
+
+  @@index([correlacion, id])
+  @@map("cambio_auditoria")
 }

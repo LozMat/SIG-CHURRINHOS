@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { DomainError } from '../domain/errors'
 import { readPolicy } from './policy'
 import { transact } from './prisma'
-import { writeAudit } from './security/audit'
+import { readAudit, writeAudit } from './security/audit'
 import type { Actor, PrismaSecurityService } from './security/auth'
 import { id, numericId, requiredText } from './stock/validation'
 
@@ -102,7 +102,7 @@ export function customerRouter(db: PrismaClient, security: PrismaSecurityService
     })
   })
   router.get('/customers/:id', async (req, res) => {
-    await security.requireActor(req, 'CLI_VER')
+    const actor=await security.requireActor(req, 'CLI_VER')
     const row = await db.cliente.findUniqueOrThrow({
       where: { id: numericId.parse(req.params.id) },
       include: {
@@ -118,6 +118,7 @@ export function customerRouter(db: PrismaClient, security: PrismaSecurityService
         },
       },
     })
+    await readAudit(db,actor,'CLIENTES','Cliente','CONSULTAR_CLIENTE',row.id)
     res.json({ ...row, operaciones: row.operaciones.map((o) => ({ ...o, id: Number(o.id) })) })
   })
   for (const method of ['post', 'put'] as const)

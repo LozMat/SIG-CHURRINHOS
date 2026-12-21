@@ -1,3 +1,5 @@
+import { auditContext } from './auditContext'
+import type { Request } from 'express'
 import type { Prisma, PrismaClient } from '@prisma/client'
 import type { AuditResult } from '../../domain/security'
 
@@ -13,9 +15,13 @@ export type AuditInput = {
 }
 
 // El evento de un cambio comparte la transacción con la entidad afectada.
-export function writeAudit(db: Pick<PrismaClient | Prisma.TransactionClient, 'eventoAuditoria'>, event: AuditInput) {
+export function writeAudit(
+  db: Pick<PrismaClient | Prisma.TransactionClient, 'eventoAuditoria'>,
+  event: AuditInput,
+) {
   return db.eventoAuditoria.create({
     data: {
+      correlacion: auditContext.getStore()?.correlationId,
       idUsuario: event.actorId,
       accion: event.action,
       modulo: event.module,
@@ -26,4 +32,65 @@ export function writeAudit(db: Pick<PrismaClient | Prisma.TransactionClient, 'ev
       ipOrigen: event.ip.slice(0, 45),
     },
   })
+}
+
+// Luego del rollback solo se conservan eventos que se hayan confirmado por separado.
+export async function recordFailure(req: Request, status: number) {
+  const context = auditContext.getStore()
+  if (!context) return
+  const { db, correlationId, actorId } = context
+  const recorded = await db.eventoAuditoria.findFirst({
+    where: { correlacion: correlationId, resultado: { in: ['RECHAZADO', 'ERROR'] } },
+    select: { idEvento: true },
+  })
+  if (recorded) return
+  const [area, resource, id] = req.originalUrl.split('?')[0].split('/').slice(2)
+  const modules: Record<string, string> = {
+    auth: 'SEGURIDAD',
+    security: 'SEGURIDAD',
+    customers: 'CLIENTES',
+    assignments: 'CLIENTES',
+    stock: resource === 'batches' || resource === 'recipes' ? 'PRODUCCION' : 'STOCK',
+    accounting: 'CONTABILIDAD',
+    policy: 'VARIABLES',
+    dashboard: 'PANEL',
+  }
+  const target = ['customers', 'assignments'].includes(area) ? resource : id
+  const paths: Record<string, string> = {
+    'reset-password': 'RESTABLECER_PASSWORD',
+    'forgot-password': 'SOLICITAR_RESTABLECIMIENTO',
+    'accept-invitation': 'ACEPTAR_INVITACION',
+    'verify-email': 'VERIFICAR_EMAIL',
+    'reset-admin-password': 'CONFIRMAR_RESTABLECIMIENTO_ADMIN',
+    'change-password': 'CAMBIAR_PASSWORD',
+    login: 'LOGIN',
+  }
+  const name = area === 'auth' ? paths[resource] : undefined
+  const route = typeof req.route?.path === 'string' ? req.route.path : 'Solicitud'
+  const entityId = target && /^\d{1,15}$/.test(target) ? BigInt(target) : undefined
+  await writeAudit(db, {
+    module: modules[area] ?? 'SISTEMA',
+    action:
+      status === 429
+        ? 'LIMITE_SOLICITUDES'
+        : (name ?? (status === 401 || status === 403 ? 'AUTORIZACION_DENEGADA' : 'SOLICITUD_FALLIDA')),
+    entity: route.slice(0, 80),
+    entityId,
+    ip: req.ip ?? 'local',
+    actorId,
+    result: status >= 500 ? 'ERROR' : 'RECHAZADO',
+    detail: req.method + ' ' + route + ' · HTTP ' + status,
+  })
+}
+
+export function readAudit(
+  db: PrismaClient,
+  actor: { id: bigint; ip: string },
+  module: string,
+  entity: string,
+  action: string,
+  entityId?: bigint | number,
+  detail?: string,
+) {
+  return writeAudit(db, { actorId: actor.id, ip: actor.ip, module, entity, entityId, action, detail })
 }

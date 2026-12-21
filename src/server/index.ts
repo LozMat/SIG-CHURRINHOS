@@ -10,6 +10,7 @@ import { apiError, HttpError } from './http'
 import { createPrisma } from './prisma'
 import { PrismaSecurityService } from './security/auth'
 import { createAccountMailer } from './security/mail'
+import { correlate } from './security/auditContext'
 import { createSecurityRouter } from './security/router'
 import { createStockRouter } from './stock/routes'
 
@@ -28,7 +29,7 @@ app.use((_req, res, next) => {
   res.set({ 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY' })
   next()
 })
-app.use('/api', express.json({ limit: '128kb' }), (req, res, next) => {
+app.use('/api', correlate(db), express.json({ limit: '128kb' }), (req, res, next) => {
   res.set('Cache-Control', 'no-store')
   const origin = req.get('origin')
   const write = !['GET', 'HEAD', 'OPTIONS'].includes(req.method)

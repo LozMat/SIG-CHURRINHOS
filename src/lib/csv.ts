@@ -1,5 +1,14 @@
+import type { ReportKind } from '../domain/reports'
+import { sendJson } from './api'
+
 // El CSV neutraliza fórmulas de hoja de cálculo en los textos ingresados por usuarios.
-export function exportCsv(filename: string, rows: ReadonlyArray<ReadonlyArray<string | number>>) {
+export async function exportCsv(kind: ReportKind, filename: string, rows: ReadonlyArray<ReadonlyArray<string | number>>) {
+  try {
+    await sendJson('/api/reports/prepare', { kind, format: 'CSV' })
+  } catch (error) {
+    window.alert(error instanceof Error ? error.message : 'No se pudo preparar el CSV.')
+    return
+  }
   const escape = (value: string | number) => {
     const text = String(value)
     const cell = typeof value === 'string' && /^[\s]*[=+\-@]/u.test(text) ? `'${text}` : text

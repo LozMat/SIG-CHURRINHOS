@@ -48,7 +48,7 @@ export default function InventoryCatalog({ kind, items, units, editable, onSave,
   })
 
   function download() {
-    exportCsv('existencias.csv', [
+    exportCsv('Existencias', 'existencias.csv', [
       ['Código', 'Artículo', 'Unidad', 'Existencia', 'Mínimo', 'Estado', 'Actualizado'],
       ...filtered.map((item) => [
         item.code, item.name, item.unit, item.currentStock, item.minimumStock,
@@ -98,7 +98,7 @@ export default function InventoryCatalog({ kind, items, units, editable, onSave,
             Solo alertas de stock
           </label>
         </div>
-        <PdfReport className="px-4 pb-3" title={rawMaterial ? 'Materias primas' : 'Productos terminados'}
+        <PdfReport kind="Existencias" className="px-4 pb-3" title={rawMaterial ? 'Materias primas' : 'Productos terminados'}
           metadata={[`${filtered.length} artículos · Estado ${state === 'active' ? 'activo' : state === 'inactive' ? 'inactivo' : 'cualquiera'}`,
             !!filter.trim() && `Búsqueda: ${filter.trim()}`, alertsOnly && 'Solo alertas de stock']}>
           <Table

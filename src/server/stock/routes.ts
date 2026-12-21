@@ -6,7 +6,7 @@ import { operatingDate } from '../../domain/operatingCalendar'
 import type { PermissionCode } from '../../domain/security'
 import { today } from '../http'
 import { transact } from '../prisma'
-import { writeAudit } from '../security/audit'
+import { readAudit, writeAudit } from '../security/audit'
 import type { Actor, PrismaSecurityService } from '../security/auth'
 import {readPolicy} from '../policy'
 import { approveBatch, adjustBatch, cancelBatch, finishBatch, getRecipe, preview, reportWaste, saveBatch, startBatch, validateBatch } from './production'
@@ -127,7 +127,12 @@ export function createStockRouter(db: PrismaClient, security: PrismaSecurityServ
     }
   }
 
-  router.get('/', async (req, res) => res.json(await readStock(db, await security.requireActor(req, ...inventoryPermissions))))
+  router.get('/', async (req, res) => {
+    const actor = await security.requireActor(req, ...inventoryPermissions)
+    const data = await readStock(db, actor)
+    await readAudit(db, actor, 'STOCK', 'Inventario', 'CONSULTAR_INVENTARIO')
+    res.json(data)
+  })
 
   router.post('/items', async (req, res) => res.status(201).json(await change(req, 'STK_ITEMS_GESTIONAR', 'STOCK', 'ALTA_ARTICULO', 'ItemInventariable', async (tx) => {
     const input = newItem.parse(req.body)

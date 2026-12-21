@@ -5,6 +5,7 @@ import type { SecurityPolicy } from '../../application/securityPolicy'
 import type { PermissionCode, RoleComposite } from '../../domain/security'
 import { HttpError } from '../http'
 import { transact } from '../prisma'
+import { auditContext } from './auditContext'
 import { writeAudit } from './audit'
 import { DEFAULT_DATABASE_SECURITY_POLICY, containsLettersAndNumbers, generateToken, hashPassword, hashToken, verifyPassword } from './credentials'
 import { tokenValidityMinutes, type AccountMailer } from './mail'
@@ -87,13 +88,16 @@ export class PrismaSecurityService {
   async requireActor(req: Request, ...codes: PermissionCode[]): Promise<Actor> {
     const actor = await this.getActor(req)
     if (!actor) throw new HttpError(401, 'Iniciá sesión para continuar.', 'SESION_REQUERIDA')
+    const context = auditContext.getStore()
+    if (context) context.actorId = actor.id
     if (actor.user.mustChangePassword && !['/auth/check-password','/auth/change-password'].includes(req.path)) {
       throw new HttpError(403, 'Reemplazá la contraseña temporal antes de continuar.', 'CAMBIO_REQUERIDO')
     }
     if (codes.length && !codes.some((code) => actor.user.effectivePermissions.includes(code))) {
+      const target = Object.values(req.params).find(v => typeof v === 'string' && /^\d{1,15}$/.test(v))
       await writeAudit(this.db, {
         actorId: actor.id, module: permissionModules[codes[0].slice(0, 3)] ?? 'SEGURIDAD', action: 'AUTORIZACION_DENEGADA',
-        entity: 'Permiso', detail: `${req.method} ${req.originalUrl.split('?')[0]} · ${codes.join(', ')}`, result: 'RECHAZADO', ip: actor.ip,
+        entity: 'Permiso', entityId: target ? Number(target) : undefined, detail: `${req.method} ${req.baseUrl + (req.route?.path ?? '')} · ${codes.join(', ')}`, result: 'RECHAZADO', ip: actor.ip,
       })
       throw new HttpError(403, 'No tenés permiso para realizar esta operación.', 'PERMISO_DENEGADO')
     }

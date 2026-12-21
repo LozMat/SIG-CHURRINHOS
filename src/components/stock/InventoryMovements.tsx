@@ -79,7 +79,7 @@ export default function InventoryMovements({
   })
 
   function download() {
-    exportCsv('movimientos-stock.csv', [
+    exportCsv('MovimientosStock', 'movimientos-stock.csv', [
       ['Fecha del movimiento', 'Fecha de registro', 'Artículo', 'Tipo', 'Dirección', 'Cantidad', 'Unidad', 'Saldo anterior', 'Saldo posterior', 'Referencia', 'Usuario', 'Motivo'],
       ...filtered.map((movement) => [
         dateLabel(movement.occurredAt), dateLabel(movement.recordedAt), movement.itemName, movementKindLabel(movement.kind),
@@ -136,7 +136,7 @@ export default function InventoryMovements({
             <Field label="Desde"><DateInput className={fieldClass} max={to || undefined} onChange={(event) => setFrom(event.target.value)} value={from} /></Field>
             <Field label="Hasta"><DateInput className={fieldClass} min={from || undefined} onChange={(event) => setTo(event.target.value)} value={to} /></Field>
           </div>
-          <PdfReport className="px-4 pb-3" title="Trazabilidad de stock"
+          <PdfReport kind="MovimientosStock" className="px-4 pb-3" title="Trazabilidad de stock"
             metadata={[`${filtered.length} movimientos`, !!search.trim() && `Búsqueda: ${search.trim()}`,
               !!kind && `Tipo: ${movementKindLabel(kind)}`, !!from && `Desde ${dateLabel(from)}`, !!to && `Hasta ${dateLabel(to)}`]}>
             <Table

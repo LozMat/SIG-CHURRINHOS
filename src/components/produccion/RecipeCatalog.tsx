@@ -62,7 +62,7 @@ export default function RecipeCatalog({ inventory, units, recipes, editable, onS
             Incluir versiones anteriores
           </label>
         </div>
-        <PdfReport className="px-4 pb-3" title="Recetas versionadas"
+        <PdfReport kind="Recetas" className="px-4 pb-3" title="Recetas versionadas"
           metadata={[`${filtered.length} recetas · ${showHistory ? 'Incluye versiones anteriores' : 'Solo versiones vigentes'}`,
             !!search.trim() && `Producto: ${search.trim()}`]}>
           <Table

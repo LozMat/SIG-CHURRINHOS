@@ -121,7 +121,7 @@ export default function UsersTable({ users, currentUserId, canManage, onInviteUs
           </div>
         </div>
 
-        <PdfReport className="px-4 py-2" title="Usuarios" metadata={[`${visibleUsers.length} de ${users.length} cuentas · Estado ${status || 'cualquiera'}`]}>
+        <PdfReport kind="Usuarios" className="px-4 py-2" title="Usuarios" metadata={[`${visibleUsers.length} de ${users.length} cuentas · Estado ${status || 'cualquiera'}`]}>
           <div className="overflow-auto">
             <table className="w-full min-w-[880px] text-sm">
               <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">

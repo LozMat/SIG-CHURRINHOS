@@ -73,7 +73,7 @@ export default function OperationsPanel({ operations, catalog, writableTypes, se
           <Field label="Desde" type="date" value={startDate} max={endDate || undefined} onChange={(event) => setStartDate(event.target.value)} />
           <Field label="Hasta" type="date" value={endDate} min={startDate || undefined} onChange={(event) => setEndDate(event.target.value)} />
         </div>
-        <PdfReport title="Historial de operaciones"
+        <PdfReport kind="Operaciones" title="Historial de operaciones"
           metadata={[`${visible.length} operaciones`, !!type && `Operación: ${operationLabels[type as OperationType]}`,
             !!startDate && `Desde ${displayAccountingDate(startDate)}`, !!endDate && `Hasta ${displayAccountingDate(endDate)}`]}>
           <LedgerTable headings={['Fecha', 'Operación', 'Concepto / contraparte', 'Total', 'Pagado o cobrado', 'Pendiente', 'Estado']}>
@@ -145,7 +145,7 @@ function OperationDetails({ operation, catalog, canWrite, onClose, onChange, onR
         </div>
       </div>
       <FormNotice message={message} error={error} />
-      <PdfReport title={`${operationLabels[operation.type]} #${operation.id}`}
+      <PdfReport kind="Operaciones" title={`${operationLabels[operation.type]} #${operation.id}`}
         metadata={[displayAccountingDate(operation.date), operation.party ?? undefined, operation.concept ?? undefined]}>
         <dl className="grid gap-3 text-sm text-slate-700 sm:grid-cols-2 xl:grid-cols-4">
           <Detail label="Total" value={accountingMoney.format(operation.total)} />

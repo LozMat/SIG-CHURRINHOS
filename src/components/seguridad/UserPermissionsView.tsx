@@ -40,7 +40,7 @@ export default function UserPermissionsView({
           <p className="mt-1 text-xs text-slate-500">Los permisos efectivos reúnen las asignaciones directas y los permisos de todos los roles del usuario.</p>
         </div>
         <input type="search" className="m-3 rounded border p-2" aria-label="Buscar usuario" placeholder="Buscar usuario" value={query} onChange={e=>setQuery(e.target.value)}/>
-        <PdfReport className="px-4 py-2" title="Acceso efectivo por usuario" metadata={[`${filtered.length} cuentas`]}>
+        <PdfReport kind="Usuarios" className="px-4 py-2" title="Acceso efectivo por usuario" metadata={[`${filtered.length} cuentas`]}>
           <div className="overflow-auto">
             <table className="w-full min-w-[960px] text-sm">
               <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">

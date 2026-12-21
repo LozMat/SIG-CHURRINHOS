@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { printReport, replaceReportRows, snapshotReport } from '../../lib/printReport'
 
+import { sendJson } from '../../lib/api'
+import type { ReportKind } from '../../domain/reports'
+
 type Options = {
+  kind: ReportKind
   title: string
   metadata?: (string | undefined | false)[]
   disabled?: boolean
@@ -32,6 +36,8 @@ export function PdfButton({ source, disabled, loadRows, empty = 'Sin registros p
         const rows = await loadRows(request.signal)
         replaceReportRows(content, rows, empty)
       }
+      if (request.signal.aborted) return
+      await sendJson('/api/reports/prepare', { kind: report.kind, format: 'PDF' })
       if (!request.signal.aborted) await printReport(content, report)
     } catch (caught) {
       if (!request.signal.aborted) setError(caught instanceof Error ? caught.message : 'No se pudo preparar el PDF.')
