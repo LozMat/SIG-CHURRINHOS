@@ -1,12 +1,12 @@
 import { PdfReport } from '../ui/PdfReport'
 import {matches} from '../../lib/search'
 import { useState, type FormEvent } from 'react'
-import type { AccountIdentity, SecurityUser } from '../../application/securityApi'
+import type { AccountIdentity, SecurityUser, PasswordInput } from '../../application/securityApi'
 import type { UserStatus } from '../../domain/security'
 import { formatDate } from '../../lib/format'
 import Badge from '../ui/Badge'
 import AccountDialog from './AccountDialog'
-import { AccountField, AccountIdentityFields, FormNotice, accountButton, readIdentity, secondaryButton } from './AccountFields'
+import { PasswordFields, readPassword, AccountField, AccountIdentityFields, FormNotice, accountButton, readIdentity, secondaryButton } from './AccountFields'
 import { useActionFeedback } from './useActionFeedback'
 
 interface UsersTableProps {
@@ -16,12 +16,14 @@ interface UsersTableProps {
   onInviteUser: (identity: AccountIdentity) => Promise<void>
   onEditUser: (userId: number, identity: AccountIdentity) => Promise<string | undefined>
   onToggleUser: (userId: number, active: boolean, reason?: string) => Promise<void>
+  onSetTemporaryPassword?: (userId:number, input:PasswordInput)=>Promise<void>
   onResetPassword: (userId: number) => Promise<void>
 }
 
-type UserAction = { kind: 'invite' } | { kind: 'edit' | 'deactivate' | 'activate' | 'unlock'; userId: number }
+type UserAction = { kind: 'invite' } | { kind: 'password' | 'edit' | 'deactivate' | 'activate' | 'unlock'; userId: number }
 
 const actionText = {
+  password: { title: 'Restablecer contraseña de', submit: 'Confirmar restablecimiento', success: 'Contraseña temporal asignada. Se cerraron las sesiones anteriores.' },
   invite: { title: 'Invitar usuario', submit: 'Enviar invitación', success: 'Invitación enviada. La persona podrá configurar su contraseña desde el correo.' },
   edit: { title: 'Editar a', submit: 'Guardar cambios', success: 'Usuario actualizado.' },
   deactivate: { title: 'Inactivar a', submit: 'Inactivar cuenta', success: 'Cuenta inactivada y sesiones cerradas.' },
@@ -29,7 +31,7 @@ const actionText = {
   unlock: { title: 'Desbloquear a', submit: 'Desbloquear cuenta', success: 'Cuenta desbloqueada.' },
 }
 
-export default function UsersTable({ users, currentUserId, canManage, onInviteUser, onEditUser, onToggleUser, onResetPassword }: UsersTableProps) {
+export default function UsersTable({ users, currentUserId, canManage, onInviteUser, onEditUser, onToggleUser, onSetTemporaryPassword, onResetPassword }: UsersTableProps) {
   const [action, setAction] = useState<UserAction | null>(null)
   const [status, setStatus] = useState<UserStatus | ''>('')
   const { busy, message, error, perform, clear } = useActionFeedback()
@@ -58,7 +60,8 @@ export default function UsersTable({ users, currentUserId, canManage, onInviteUs
     if (action.kind === 'invite') {
       submitAction(() => onInviteUser(readIdentity(form)))
     } else if (account) {
-      if (action.kind === 'edit') submitAction(() => onEditUser(account.id, readIdentity(form)))
+      if (action.kind === 'password' && onSetTemporaryPassword) submitAction(() => onSetTemporaryPassword(account.id, readPassword(form)))
+      else if (action.kind === 'edit') submitAction(() => onEditUser(account.id, readIdentity(form)))
       else if (action.kind === 'deactivate') {
         submitAction(() => {
           const reason = String(form.get('reason') ?? '').trim()
@@ -78,6 +81,10 @@ export default function UsersTable({ users, currentUserId, canManage, onInviteUs
             <FormNotice message={message} error={error} />
             <fieldset className="space-y-4" disabled={busy}>
               {(action.kind === 'invite' || action.kind === 'edit') && <AccountIdentityFields account={account} />}
+              {action.kind === 'password' && <>
+                <p>Se cerrarán las sesiones y se invalidarán los enlaces de {account?.username}. Deberá cambiar esta contraseña al ingresar.</p>
+                <PasswordFields />
+              </>}
               {action.kind === 'deactivate' && <>
                 <p className="text-sm text-slate-600">Las sesiones abiertas de esta cuenta se cerrarán cuando confirmes.</p>
                 <AccountField label="Motivo de la inactivación" name="reason" required maxLength={250} />
@@ -156,11 +163,15 @@ export default function UsersTable({ users, currentUserId, canManage, onInviteUs
                               {user.status === 'BLOQUEADO' ? 'Desbloquear' : user.status === 'INACTIVO' ? 'Reactivar' : 'Inactivar'}
                             </button>
                           )}
-                          {user.id !== currentUserId && user.status !== 'INACTIVO' && (
+                          {onSetTemporaryPassword && user.id !== currentUserId && user.status !== 'INACTIVO' && user.emailVerifiedAt && (
+                            <button className={secondaryButton} disabled={busy} type="button"
+                              onClick={() => openAction({ kind: 'password', userId: user.id })}>Restablecer contraseña</button>
+                          )}
+                          {(onSetTemporaryPassword || !user.emailVerifiedAt) && user.id !== currentUserId && user.status !== 'INACTIVO' && (
                             <button className={secondaryButton} disabled={busy} type="button" onClick={() => {
                               if (!window.confirm(`¿Cerrar las sesiones de ${user.name} y enviarle un enlace para restablecer su contraseña?`)) return
                               void perform(() => onResetPassword(user.id), 'Enlace de restablecimiento enviado.')
-                            }}>Restablecer contraseña</button>
+                            }}>Enviar enlace por correo</button>
                           )}
                         </div>
                       </td>

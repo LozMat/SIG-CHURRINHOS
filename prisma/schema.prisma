@@ -71,6 +71,7 @@ model Usuario {
   passwordHash          String                @map("password_hash") @db.VarChar(255)
   estado                EstadoUsuario
   intentosFallidos      Int                   @default(0) @map("intentos_fallidos")
+  claveTemporal         Boolean               @default(false) @map("clave_temporal")
   bloqueadoHasta        DateTime?             @map("bloqueado_hasta")
   fechaAlta             DateTime              @default(now()) @map("fecha_alta")
   ultimoAcceso          DateTime?             @map("ultimo_acceso")

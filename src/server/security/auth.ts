@@ -37,7 +37,7 @@ export async function readSecurityPolicy(db: Pick<PrismaClient, 'politicaSegurid
   } : { ...DEFAULT_DATABASE_SECURITY_POLICY }
 }
 
-function validatePassword(input: PasswordInput, policy: SecurityPolicy) {
+export function validatePassword(input: PasswordInput, policy: SecurityPolicy) {
   if (input.password.length < policy.minPasswordLength) {
     throw new HttpError(400, `La contraseña debe tener al menos ${policy.minPasswordLength} caracteres.`, 'PASSWORD_CORTA')
   }
@@ -87,6 +87,9 @@ export class PrismaSecurityService {
   async requireActor(req: Request, ...codes: PermissionCode[]): Promise<Actor> {
     const actor = await this.getActor(req)
     if (!actor) throw new HttpError(401, 'Iniciá sesión para continuar.', 'SESION_REQUERIDA')
+    if (actor.user.mustChangePassword && !['/auth/check-password','/auth/change-password'].includes(req.path)) {
+      throw new HttpError(403, 'Reemplazá la contraseña temporal antes de continuar.', 'CAMBIO_REQUERIDO')
+    }
     if (codes.length && !codes.some((code) => actor.user.effectivePermissions.includes(code))) {
       await writeAudit(this.db, {
         actorId: actor.id, module: permissionModules[codes[0].slice(0, 3)] ?? 'SEGURIDAD', action: 'AUTORIZACION_DENEGADA',
@@ -236,7 +239,7 @@ export class PrismaSecurityService {
     await transact(this.db, async (tx) => {
       const record = await consumeEmailToken(tx, token, kind)
       await tx.usuario.update({ where: { idUsuario: record.idUsuario }, data: {
-        passwordHash, emailVerificadoEn: record.usuario.emailVerificadoEn ?? now, estado: 'ACTIVO', intentosFallidos: 0, bloqueadoHasta: null,
+        passwordHash, claveTemporal: false, emailVerificadoEn: record.usuario.emailVerificadoEn ?? now, estado: 'ACTIVO', intentosFallidos: 0, bloqueadoHasta: null,
       } })
       await tx.tokenUsuario.updateMany({ where: { idUsuario: record.idUsuario, usadoEn: null }, data: { usadoEn: now } })
       await closeUserSessions(tx, record.idUsuario, now)
@@ -260,11 +263,12 @@ export class PrismaSecurityService {
 
   async changePassword(actor: Actor, currentPassword: string, input: PasswordInput) {
     const user = await this.checkPassword(actor, currentPassword)
+    if (user.claveTemporal && input.password === currentPassword) throw new HttpError(400, 'Elegí una contraseña distinta de la temporal.')
     validatePassword(input, await readSecurityPolicy(this.db))
     const passwordHash = await hashPassword(input.password)
     const now = new Date()
     await transact(this.db, async (tx) => {
-      const updated = await tx.usuario.updateMany({ where: { idUsuario: actor.id, passwordHash: user.passwordHash }, data: { passwordHash } })
+      const updated = await tx.usuario.updateMany({ where: { idUsuario: actor.id, passwordHash: user.passwordHash }, data: { passwordHash, claveTemporal: false } })
       if (!updated.count) throw new HttpError(409, 'Las credenciales cambiaron. Volvé a iniciar sesión.')
       await tx.tokenUsuario.updateMany({ where: { idUsuario: actor.id, usadoEn: null }, data: { usadoEn: now } })
       await closeUserSessions(tx, actor.id, now)

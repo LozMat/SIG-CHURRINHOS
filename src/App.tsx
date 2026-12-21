@@ -56,6 +56,14 @@ export default function App() {
       </div>
     )
   }
+  if (account.mustChangePassword) return (
+    <main className="mx-auto max-w-lg space-y-4 p-6">
+      <h1 className="text-2xl font-bold">Reemplazá tu contraseña temporal</h1>
+      <p>Ingresá la contraseña que recibiste y elegí una nueva para habilitar tu acceso.</p>
+      <AccountPasswordForm onChange={() => setAccount(null)} />
+      <button type="button" onClick={async () => { await securityApi.logout(); setAccount(null) }}>Salir</button>
+    </main>
+  )
   return <Workspace key={account.id} account={account} revision={revision} onRefresh={refresh}
     onLogout={() => setAccount(null)} sessionError={sessionError} />
 }

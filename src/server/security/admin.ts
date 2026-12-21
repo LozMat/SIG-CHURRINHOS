@@ -4,7 +4,7 @@ import type { PermissionCode, RoleComposite } from '../../domain/security'
 import { HttpError } from '../http'
 import { transact } from '../prisma'
 import { writeAudit } from './audit'
-import { closeUserSessions, createEmailToken, ensureUniqueIdentity, hasInvitation, readSecurityPolicy, requireCurrentActor, type Actor, type PrismaSecurityService } from './auth'
+import { validatePassword, closeUserSessions, createEmailToken, ensureUniqueIdentity, hasInvitation, readSecurityPolicy, requireCurrentActor, type Actor, type PrismaSecurityService } from './auth'
 import { generateToken, hashPassword } from './credentials'
 import { loadRoles, roleRelations, toDomainUser, toPermission, toPublicRole, toPublicUser, userRelations } from './model'
 
@@ -28,7 +28,9 @@ export const securityActionSchema = z.discriminatedUnion('action', [
   identitySchema.extend({ action: z.literal('createUser') }),
   identitySchema.extend({ action: z.literal('updateUser'), userId: id }),
   z.object({ action: z.literal('setUserActive'), userId: id, active: z.boolean(), reason: z.string().trim().max(250).optional() }),
-  z.object({ action: z.literal('resetUserPassword'), userId: id }),
+  z.strictObject({ action: z.literal('resetUserPassword'), userId: id }),
+  z.strictObject({ action: z.literal('setTemporaryPassword'), userId: id, confirmed: z.literal(true),
+    password: z.string().min(1).max(128), passwordConfirmation: z.string().min(1).max(128) }),
   role.extend({ action: z.literal('createRole') }),
   role.extend({ action: z.literal('updateRole'), roleId: id }),
   z.object({ action: z.literal('deleteRole'), roleId: id }),
@@ -47,6 +49,7 @@ export const securityActionPermission = {
   updateUser: 'SEG_USUARIOS_GESTIONAR',
   setUserActive: 'SEG_USUARIOS_GESTIONAR',
   resetUserPassword: 'SEG_USUARIOS_GESTIONAR',
+  setTemporaryPassword: 'SEG_USUARIOS_GESTIONAR',
   createRole: 'SEG_ROLES_GESTIONAR',
   updateRole: 'SEG_ROLES_GESTIONAR',
   deleteRole: 'SEG_ROLES_GESTIONAR',
@@ -123,7 +126,12 @@ export async function runSecurityAction(service: PrismaSecurityService, actor: A
     return
   }
 
-  const replacementHash = input.action === 'resetUserPassword' ? await hashPassword(generateToken()) : undefined
+  if (input.action === 'setTemporaryPassword') {
+    if (!can(actor, 'SEG_ROLES_GESTIONAR')) throw denied()
+    validatePassword(input, await readSecurityPolicy(service.db))
+  }
+  const replacementHash = input.action === 'setTemporaryPassword' ? await hashPassword(input.password)
+    : input.action === 'resetUserPassword' ? await hashPassword(generateToken()) : undefined
   const emailToSend = await transact(service.db, async (tx) => {
     const audit = (action: string, entity: string, entityId: bigint | number | null, detail?: string) =>
       writeAudit(tx, { action, entity, entityId, detail, ip: actor.ip, actorId: actor.id, module: 'SEGURIDAD' })
@@ -169,15 +177,32 @@ export async function runSecurityAction(service: PrismaSecurityService, actor: A
         await audit(action, 'Usuario', person.idUsuario, `${person.nombreUsuario}: ${person.estado} → ${estado}. Motivo: ${reason}`)
         return null
       }
+      case 'setTemporaryPassword':
       case 'resetUserPassword': {
         const person = await getUser(tx, input.userId)
         if (person.idUsuario === actor.id) throw new HttpError(400, 'Usá Cambiar contraseña para actualizar tu propia cuenta.')
         if (person.estado === 'INACTIVO') throw new HttpError(409, 'Activá la cuenta antes de restablecer sus credenciales.')
-        await assertCanAdministerUser(tx, person, actor)
+        const { roles } = await loadRoles(tx)
+        const current = await requireCurrentActor(tx, actor, roles)
+        if (!can(current, 'SEG_USUARIOS_GESTIONAR')) throw denied()
+        await assertCanAdministerUser(tx, person, current, roles)
+        const temporary = input.action === 'setTemporaryPassword'
+        if ((temporary || person.emailVerificadoEn) && !can(current, 'SEG_ROLES_GESTIONAR')) throw denied()
+        if (temporary) {
+          if (!person.emailVerificadoEn) throw new HttpError(409, 'Completá la verificación de correo primero.')
+          validatePassword(input, await readSecurityPolicy(tx))
+        }
         const now = new Date()
-        const user = await tx.usuario.update({ where: { idUsuario: person.idUsuario }, data: { passwordHash: replacementHash } })
+        const user = await tx.usuario.update({ where: { idUsuario: person.idUsuario }, data: {
+          passwordHash: replacementHash, claveTemporal: temporary,
+          ...(temporary && {estado:'ACTIVO', intentosFallidos:0, bloqueadoHasta:null}),
+        } })
         await closeUserSessions(tx, person.idUsuario, now)
         await tx.tokenUsuario.updateMany({ where: { idUsuario: person.idUsuario, usadoEn: null }, data: { usadoEn: now } })
+        if (temporary) {
+          await audit('ASIGNAR_CLAVE_TEMPORAL', 'Usuario', person.idUsuario, 'Sesiones y enlaces revocados. Cambio obligatorio al ingresar.')
+          return null
+        }
         const pendingInvitation = !person.emailVerificadoEn && await hasInvitation(tx, person.idUsuario)
         const kind = pendingInvitation ? 'INVITAR_USUARIO' : 'RESTABLECER_PASSWORD_ADMIN'
         const token = await createEmailToken(tx, person.idUsuario, kind)

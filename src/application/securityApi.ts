@@ -8,10 +8,11 @@ type NullableDate = string | null
 type SerializedUser = Omit<UserListItem, 'lastAccessAt' | 'lockedUntil'> & {
   lastAccessAt: NullableDate
   lockedUntil: NullableDate
+  mustChangePassword?: boolean
   emailVerifiedAt?: NullableDate
 }
 
-export type SecurityUser = UserListItem & { emailVerifiedAt?: Date | null }
+export type SecurityUser = UserListItem & { mustChangePassword?: boolean; emailVerifiedAt?: Date | null }
 export type SecurityRole = RoleSummary & { childRoleIds?: number[]; directPermissionCodes?: PermissionCode[] }
 export type AuditIdentity = Pick<UserListItem, 'id' | 'name' | 'username'>
 export type SecuritySession = SessionRow & { closedAt?: Date | null }
@@ -158,6 +159,7 @@ export type SecurityAction =
   | ({ action: 'updateUser'; userId: number } & AccountIdentity)
   | { action: 'setUserActive'; userId: number; active: boolean; reason?: string }
   | { action: 'resetUserPassword'; userId: number }
+  | ({ action: 'setTemporaryPassword'; userId: number; confirmed: true } & PasswordInput)
   | ({ action: 'createRole' } & RoleInput)
   | ({ action: 'updateRole'; roleId: number } & RoleInput)
   | { action: 'deleteRole'; roleId: number }

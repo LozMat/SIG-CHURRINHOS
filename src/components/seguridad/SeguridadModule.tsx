@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState } from 'react'
 import { securityApi, type SecurityAction, type SecurityOverview } from '../../application/securityApi'
 import { moduleCatalog } from '../../config/modules'
 import type { User } from '../../domain/security'
-import AccountPasswordForm from './AccountPasswordForm'
 import { FormNotice, secondaryButton } from './AccountFields'
 import AccessLog from './AccessLog'
 import RolesView from './RolesView'
@@ -10,7 +9,7 @@ import SecurityControlPanel from './SecurityControlPanel'
 import UserPermissionsView from './UserPermissionsView'
 import UsersTable from './UsersTable'
 
-type Tab = 'usuarios' | 'roles' | 'permisos' | 'sesiones' | 'auditoria' | 'cuenta'
+type Tab = 'usuarios' | 'roles' | 'permisos' | 'sesiones' | 'auditoria'
 
 interface SeguridadModuleProps {
   currentUser: User
@@ -29,7 +28,6 @@ export default function SeguridadModule({ currentUser, onDataChange, revision = 
     { id: 'permisos', label: 'Acceso por usuario', visible: canSeeUsers },
     { id: 'sesiones', label: 'Sesiones y política', visible: canManageUsers || canAudit },
     { id: 'auditoria', label: 'Auditoría', visible: canAudit },
-    { id: 'cuenta', label: 'Mi contraseña', visible: true },
   ]
   const visibleTabs = tabs.filter((tab) => tab.visible)
   const [selected, setSelected] = useState<Tab>(canAudit && !canManageUsers ? 'auditoria' : visibleTabs[0].id)
@@ -37,7 +35,7 @@ export default function SeguridadModule({ currentUser, onDataChange, revision = 
   const [error, setError] = useState('')
   const [refresh, setRefresh] = useState(0)
   const tab = visibleTabs.some(({ id }) => id === selected) ? selected : visibleTabs[0].id
-  const canReadSecurity = visibleTabs.some(({ id }) => id !== 'cuenta')
+  const canReadSecurity = visibleTabs.length > 0
 
   useEffect(() => {
     if (!canReadSecurity) return
@@ -79,10 +77,11 @@ export default function SeguridadModule({ currentUser, onDataChange, revision = 
         ))}
       </nav>
       <FormNotice message={error} error />
-      {!data && !error && tab !== 'cuenta' && <p className="text-sm text-slate-500" role="status">Cargando seguridad…</p>}
-      {tab === 'cuenta' && <AccountPasswordForm onChange={onDataChange} />}
+      {!data && !error && <p className="text-sm text-slate-500" role="status">Cargando seguridad…</p>}
       {tab === 'usuarios' && data && (
         <UsersTable
+          onSetTemporaryPassword={canManageUsers && canManageRoles ? (userId, input) =>
+            mutate({ action: 'setTemporaryPassword', userId, confirmed: true, ...input }) : undefined}
           canManage={canManageUsers}
           currentUserId={currentUser.id}
           onInviteUser={(identity) => mutate({ action: 'createUser', ...identity })}

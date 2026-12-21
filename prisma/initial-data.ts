@@ -27,7 +27,7 @@ export async function seedInitialData(tx: Prisma.TransactionClient, demo: boolea
   const baseline = createSeedDatabase()
   const admin = await tx.usuario.findUniqueOrThrow({ where: { idUsuario: adminId } })
   const actor: Actor = { id: adminId, sessionId: 0n, ip: '127.0.0.1', user: {
-    id: Number(adminId), name: admin.nombre, email: admin.email, username: admin.nombreUsuario, status: admin.estado, roles: ['Administrador'],
+    mustChangePassword: admin.claveTemporal, id: Number(adminId), name: admin.nombre, email: admin.email, username: admin.nombreUsuario, status: admin.estado, roles: ['Administrador'],
     roleAssignments: [], directPermissions: [], effectivePermissions: ['CLI_VER','CON_COMPRAS_REGISTRAR', 'CON_VENTAS_REGISTRAR',
       'CON_MOVIMIENTOS_REGISTRAR', 'CON_DESCUENTOS_AUTORIZAR'], failedAttempts: 0, lockedUntil: null, lastAccessAt: null, emailVerifiedAt: admin.emailVerificadoEn,
   } }

@@ -7,7 +7,7 @@ export const userRelations = { usuarioRoles: true, usuarioPermisos: { include: {
 
 type StoredUser = Prisma.UsuarioGetPayload<{ include: typeof userRelations }>
 export type StoredRole = Prisma.RolGetPayload<{ include: typeof roleRelations }>
-export type PublicUser = UserListItem & { emailVerifiedAt: Date | null }
+export type PublicUser = UserListItem & { mustChangePassword: boolean; emailVerifiedAt: Date | null }
 export type PublicRole = RoleSummary & { childRoleIds: number[]; directPermissionCodes: PermissionCode[] }
 
 export function toPermission(row: Permiso) {
@@ -56,6 +56,7 @@ export function toPublicUser(row: StoredUser, user: User): PublicUser {
     failedAttempts: user.failedAttempts,
     lockedUntil: user.lockedUntil,
     lastAccessAt: user.lastAccessAt,
+    mustChangePassword: row.claveTemporal,
     emailVerifiedAt: row.emailVerificadoEn,
   }
 }
