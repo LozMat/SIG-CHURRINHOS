@@ -27,7 +27,7 @@ npm run dev
 `npm run dev` levanta los servicios locales y comprueba frontend, API, PostgreSQL, Adminer y las dos interfaces de Mailpit. `npm run dev:services` permite prepararlos antes de migrar. Para servicios propios usá `SIG_EXTERNAL_SERVICES=1`. Con hosts externos no se gestionan contenedores. Producción usa `npm start` y no necesita la infraestructura de desarrollo.
 
 - [Adminer](http://127.0.0.1:58080/) permite consultar esquemas, relaciones, filas y ejecutar SQL con el acceso PostgreSQL de `DATABASE_URL`. Elegí **PostgreSQL**, conservá el servidor sugerido (`postgres` en Compose, `10.0.2.2:55432` en Podman con pasta) e ingresá usuario, contraseña y base de tu entorno. Cada cambio SQL directo omite las validaciones de negocio. Reservalo para tareas administrativas autorizadas.
-- [Mailpit](http://127.0.0.1:58025/) recibe el correo SMTP local en 51025. Si figura detenido, revisá `podman ps -a` o `docker ps -a` y ejecutá `npm run dev:services`. El puerto 8025 es interno. Para trabajar desde otra máquina usá un túnel SSH al loopback del servidor.
+- [Mailpit](http://127.0.0.1:58025/) recibe el correo SMTP local en 51025. Si figura detenido, revisá `podman ps -a` o `docker ps -a` y ejecutá `npm run dev:services`. El puerto 8025 es interno. Para trabajar desde otra máquina usá el reenvío privado descrito más abajo.
 - Configurá `ADMINER_PORT`, `MAILPIT_WEB_PORT`, los puertos de `SMTP_URL` y `DATABASE_URL` en `.env`. Se publican solo en 127.0.0.1. Podman conserva los puertos al reiniciar un contenedor existente. Ante diferencias revisá `podman port` y la configuración antes de recrearlo, conservando el volumen. El administrador de Podman requiere pasta con `--map-host-loopback`.
 
 `npm run dev:services` usa Docker Compose si está disponible y, en su ausencia, usa Podman directamente. Espera a que PostgreSQL acepte conexiones por TCP. Con Podman, reutiliza los contenedores `sig-churrinhos-postgres`, `sig-churrinhos-mailpit` y `sig-churrinhos-adminer` y el volumen `sig-churrinhos-data`. Si la migración devuelve `P1001` o el seed devuelve `ECONNREFUSED`, verificá primero este paso y la dirección `DATABASE_URL` de `.env`.
@@ -39,6 +39,28 @@ Si ya tenés una instancia de PostgreSQL y un servidor SMTP, podés empezar en `
 - PostgreSQL en `localhost:55432` y API interna en `localhost:3001`.
 
 Para elegir otro puerto web, usá `PORT=5173 npm run dev`. En PowerShell, asigná `$env:PORT=5173` antes de ejecutar el comando. Si publicás la aplicación, configurá `APP_URL` con su URL HTTPS para los enlaces de correo y la cookie segura.
+
+### Puertos para VS Code Tunnels
+
+Abrí la raíz del proyecto en una ventana remota de confianza y ejecutá en la terminal integrada una vez configurado el entorno:
+
+```bash
+npm run dev:services
+npm run dev
+```
+
+El primer comando inicia o reutiliza PostgreSQL, Mailpit y Adminer. El segundo comprueba puertos, inicia Express y Vite y verifica también el proxy. [La configuración del workspace](.vscode/settings.json) solicita a VS Code detectar las URL de la terminal y restaurar los puertos anteriores. La columna de salud refleja pruebas locales. El cliente de VS Code controla el reenvío y la autenticación. Verificá **Privado** en Puertos y abrí cada dirección en el navegador externo. Adminer bloquea su inclusión en un marco.
+
+| Destino HTTP en el anfitrión | Uso |
+| --- | --- |
+| 8443 | Aplicación y API por `/api` |
+| 58080 | Adminer con PostgreSQL y el servidor sugerido |
+| 58025 | Bandeja de Mailpit |
+| 3001 | Diagnóstico opcional en `/api/health` |
+
+Si falta una dirección, ejecutá `npm run dev:ports` para volver a emitir las URL verificadas. Si el cliente sigue sin detectarla, usá **Reenviar un puerto** solo para esa dirección. Conservá HTTP como protocolo de destino aun si el túnel ofrece HTTPS en el navegador. El comando devuelve un código de error si no pudo comprobar todos los servicios.
+
+Si la dirección reenviada es HTTPS, copiá el origen completo de **la web** en `APP_URL` dentro de `.env` y reiniciá `npm run dev`. Vite admitirá ese host y la API usará ese origen para las solicitudes del navegador y los enlaces de correo. PostgreSQL (55432) y SMTP (51025) usan TCP y permanecen disponibles para sus clientes locales.
 
 ### Windows con Git y PowerShell
 

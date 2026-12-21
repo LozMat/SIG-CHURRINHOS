@@ -1,8 +1,9 @@
 import concurrently from 'concurrently'
 import { startServices } from './dev-services.mjs'
-import { managed, report } from './dev-config.mjs'
+import { checkAppPorts, managed, report } from './dev-config.mjs'
 try {
   if (!process.env.DATABASE_URL) throw new Error('Prepará .env según el README antes de iniciar la aplicación.')
+  await checkAppPorts()
   await startServices()
   const { result } = concurrently(
     [

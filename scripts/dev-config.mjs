@@ -2,6 +2,7 @@ import 'dotenv/config'
 import { readFileSync } from 'node:fs'
 import { parseEnv } from 'node:util'
 import { setTimeout as delay } from 'node:timers/promises'
+import { createConnection } from 'node:net'
 import pg from 'pg'
 import nodemailer from 'nodemailer'
 
@@ -39,12 +40,33 @@ export const managed =
   local(database.hostname) &&
   local(smtp.hostname)
 const url = (n) => 'http://127.0.0.1:' + n
+export function listening(host, port) {
+  return new Promise(resolve => {
+    const socket = createConnection({ host, port, timeout: 1200 })
+    const done = result => {
+      socket.destroy()
+      resolve(result)
+    }
+    socket.once('connect', () => done(true))
+    socket.once('timeout', () => done(false))
+    socket.once('error', () => done(false))
+  })
+}
+
+export async function checkAppPorts() {
+  for (const [name, host, port] of [['Frontend', '127.0.0.1', ports.web], ['API', apiAddress, ports.api]]) {
+    if (await listening(host, port)) {
+      throw new Error(name + ' ya tiene el puerto ' + port + ' ocupado. Consultá npm run dev:ports antes de iniciar otra instancia.')
+    }
+  }
+}
+
 const web = (endpoint, check) => async () => {
   const response = await fetch(endpoint, { signal: AbortSignal.timeout(1500), redirect: 'error' })
   return response.ok && check(await response.text())
 }
 const checks = [
-  ['Frontend', url(ports.web), web(url(ports.web), (body) => body.includes('id="root"'))],
+  ['Frontend', url(ports.web), web(url(ports.web), (body) => body.includes('id="root"') && body.includes('/src/main.tsx'))],
   [
     'API',
     apiUrl + ports.api + '/api/health',
@@ -68,7 +90,7 @@ const checks = [
       }
     },
   ],
-  ['Adminer', url(ports.adminer), web(url(ports.adminer), (body) => /Adminer/i.test(body))],
+  ['Adminer', url(ports.adminer), web(url(ports.adminer), (body) => body.includes('auth[driver]') && body.includes('pgsql'))],
   ['Mailpit Web', url(ports.mailpit), web(url(ports.mailpit) + '/api/v1/info', (body) => !!JSON.parse(body))],
   [
     'SMTP',
@@ -108,7 +130,27 @@ export async function report(includeApp, waitMs = 0) {
     console.warn('Correo de la aplicación sin configurar. Revisá SMTP_URL y MAIL_FROM en .env.')
   const deadline = Date.now() + waitMs
   const rows = await Promise.all(checks.slice(includeApp ? 0 : 2).map((row) => probe(row, deadline)))
+
   console.log('\nSIG-Churrinhos · Servicios de desarrollo')
-  for (const [name, status, address] of rows) console.log(name.padEnd(14), status.padEnd(22), address)
+  for (const [name, status, endpoint] of rows) {
+    if (endpoint === 'gestión externa') {
+      console.log(name, '· gestión externa, inicio, TCP y salud sin verificar')
+      continue
+    }
+    const http = endpoint.startsWith('http://')
+    const target = http ? new URL(endpoint) : name === 'SMTP' ? smtp : database
+    const number = http ? Number(target.port || 80) : name === 'SMTP' ? ports.smtp : ports.postgres
+    const healthy = status === 'disponible'
+    const reachable = healthy || await listening(target.hostname.replace(/^\[|\]$/g, ''), number)
+    const address = http && healthy ? endpoint : target.hostname + ' · puerto ' + number
+    const state = healthy ? 'iniciado' : 'inicio sin confirmar'
+    console.log(name.padEnd(13), state, '| TCP', reachable ? 'accesible' : 'sin verificar', '| salud', healthy ? 'correcta' : status, '|', address)
+  }
+  console.log('VS Code · Reenvío y acceso remoto sin verificar desde el servidor.')
+  if (includeApp) {
+    const proxy = await web(url(ports.web) + '/api/health', body => JSON.parse(body).status === 'ok')().catch(() => false)
+    console.log('Proxy web /api/health ·', proxy ? 'salud correcta' : 'sin respuesta válida')
+    if (!proxy) return false
+  }
   return rows.every((row) => row[1] === 'disponible')
 }

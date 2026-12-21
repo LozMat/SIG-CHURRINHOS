@@ -1,22 +1,40 @@
 {
   "remote.portsAttributes": {
     "3001": {
-      "label": "API Express"
+      "label": "API Express",
+      "protocol": "http",
+      "onAutoForward": "silent"
     },
     "5173": {
-      "label": "SIG-Churrinhos (web alternativo)"
+      "label": "SIG-Churrinhos (web alternativo)",
+      "protocol": "http",
+      "onAutoForward": "silent"
     },
     "8443": {
-      "label": "SIG-Churrinhos (web)"
+      "label": "SIG-Churrinhos (web)",
+      "protocol": "http",
+      "onAutoForward": "silent"
     },
     "51025": {
-      "label": "Mailpit (SMTP)"
+      "label": "Mailpit (SMTP)",
+      "onAutoForward": "ignore"
     },
     "55432": {
-      "label": "PostgreSQL"
+      "label": "PostgreSQL",
+      "onAutoForward": "ignore"
     },
     "58025": {
-      "label": "Mailpit (bandeja web)"
+      "label": "Mailpit (bandeja web)",
+      "protocol": "http",
+      "onAutoForward": "silent"
+    },
+    "58080": {
+      "label": "Adminer (PostgreSQL web)",
+      "protocol": "http",
+      "onAutoForward": "silent"
     }
-  }
+  },
+  "remote.autoForwardPorts": true,
+  "remote.restoreForwardedPorts": true,
+  "remote.autoForwardPortsSource": "output"
 }

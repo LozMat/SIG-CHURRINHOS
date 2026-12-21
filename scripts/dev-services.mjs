@@ -27,6 +27,8 @@ function podman(service, mappings, args, env) {
           name +
           ' y .env. No se reemplazó el contenedor.',
       )
+    const current = run('podman', ['inspect', '--format', '{{.State.Running}}', name], process.env, true)
+    if (current.stdout.trim() === 'true') return
     if (run('podman', ['start', name]).status === 0) return
   } else if (exists.status === 1) {
     const publish = mappings.flatMap(([host, container]) => ['-p', '127.0.0.1:' + host + ':' + container])

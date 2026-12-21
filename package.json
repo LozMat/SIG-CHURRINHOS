@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "node scripts/dev.mjs",
+    "dev:ports": "node scripts/dev-ports.mjs",
     "dev:services": "node scripts/dev-services.mjs",
     "build": "vite build",
     "preview": "vite preview",
@@ -12,7 +13,7 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "dev:api": "tsx watch src/server/index.ts",
-    "dev:web": "vite --host 0.0.0.0",
+    "dev:web": "vite",
     "start": "tsx src/server/index.ts --serve",
     "postinstall": "prisma generate",
     "db:generate": "prisma generate",

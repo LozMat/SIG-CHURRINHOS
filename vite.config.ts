@@ -16,9 +16,10 @@ export default defineConfig(({ mode }) => {
       alias: { '@': path.resolve(__dirname, './src') },
     },
     server: {
-      host: '0.0.0.0',
+      host: '127.0.0.1',
       port,
       strictPort: true,
+      allowedHosts: env.APP_URL ? [new URL(env.APP_URL).hostname] : [],
       proxy,
     },
     preview: {
