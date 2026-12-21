@@ -169,9 +169,12 @@ export default function UsersTable({ users, currentUserId, canManage, onInviteUs
                           )}
                           {(onSetTemporaryPassword || !user.emailVerifiedAt) && user.id !== currentUserId && user.status !== 'INACTIVO' && (
                             <button className={secondaryButton} disabled={busy} type="button" onClick={() => {
-                              if (!window.confirm(`¿Cerrar las sesiones de ${user.name} y enviarle un enlace para restablecer su contraseña?`)) return
-                              void perform(() => onResetPassword(user.id), 'Enlace de restablecimiento enviado.')
-                            }}>Enviar enlace por correo</button>
+                              const question = user.emailVerifiedAt
+                                ? `¿Cerrar las sesiones de ${user.name} y enviarle un enlace para restablecer su contraseña?`
+                                : `¿Reenviar el enlace para activar la cuenta de ${user.name}?`
+                              if (!window.confirm(question)) return
+                              void perform(() => onResetPassword(user.id), 'Enlace enviado.')
+                            }}>{user.emailVerifiedAt ? 'Enviar enlace por correo' : 'Reenviar activación'}</button>
                           )}
                         </div>
                       </td>

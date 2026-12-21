@@ -188,6 +188,13 @@ export async function runSecurityAction(service: PrismaSecurityService, actor: A
         await assertCanAdministerUser(tx, person, current, roles)
         const temporary = input.action === 'setTemporaryPassword'
         if ((temporary || person.emailVerificadoEn) && !can(current, 'SEG_ROLES_GESTIONAR')) throw denied()
+        if (!temporary && !person.emailVerificadoEn && !await hasInvitation(tx, person.idUsuario)) {
+          // Una cuenta de autorregistro pendiente solo necesita un nuevo enlace de verificación.
+          await tx.tokenUsuario.updateMany({ where: { idUsuario: person.idUsuario, tipo: 'VERIFICAR_EMAIL', usadoEn: null }, data: { usadoEn: new Date() } })
+          const token = await createEmailToken(tx, person.idUsuario, 'VERIFICAR_EMAIL')
+          await audit('REENVIAR_VERIFICACION', 'Usuario', person.idUsuario)
+          return { user: person, kind: 'VERIFICAR_EMAIL', token } as const
+        }
         if (temporary) {
           if (!person.emailVerificadoEn) throw new HttpError(409, 'Completá la verificación de correo primero.')
           validatePassword(input, await readSecurityPolicy(tx))
@@ -203,7 +210,7 @@ export async function runSecurityAction(service: PrismaSecurityService, actor: A
           await audit('ASIGNAR_CLAVE_TEMPORAL', 'Usuario', person.idUsuario, 'Sesiones y enlaces revocados. Cambio obligatorio al ingresar.')
           return null
         }
-        const pendingInvitation = !person.emailVerificadoEn && await hasInvitation(tx, person.idUsuario)
+        const pendingInvitation = !person.emailVerificadoEn
         const kind = pendingInvitation ? 'INVITAR_USUARIO' : 'RESTABLECER_PASSWORD_ADMIN'
         const token = await createEmailToken(tx, person.idUsuario, kind)
         await audit(pendingInvitation ? 'REENVIAR_INVITACION' : 'RESTABLECER_PASSWORD_ADMIN', 'Usuario', person.idUsuario, `${person.nombreUsuario}. Credenciales y sesiones anteriores revocadas.`)

@@ -61,6 +61,15 @@ it.skipIf(!securityTestDatabaseUrl)('activa, recupera, restablece, verifica y ca
 
   try {
     const admin = await api.login('admin')
+    const pending = identity()
+    await post('/auth/register', { ...pending, ...password }, 201)
+    const account = await api.db.usuario.findUniqueOrThrow({ where: { email: pending.email } })
+    await post('/security/actions', { action: 'resetUserPassword', userId: Number(account.idUsuario) }, 204, admin)
+    expect(messages.at(-1)?.kind).toBe('VERIFICAR_EMAIL')
+    expect((await api.db.usuario.findUniqueOrThrow({ where: { email: pending.email } })).passwordHash).toBe(account.passwordHash)
+    await post('/auth/verify-email', {token:messages[0].token},400)
+    await post('/auth/verify-email', {token:messages.at(-1)!.token})
+    messages.length = 0
     const invited = identity()
     await post('/security/actions', { action: 'createUser', ...invited }, 204, admin)
     const invitation = messages.at(-1)!
