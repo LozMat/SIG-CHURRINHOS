@@ -1,3 +1,4 @@
+import { usePanelNavigation } from '../ui/usePanelNavigation'
 import Search from '../ui/Search'
 import {matches} from '../../lib/search'
 import { PdfReport } from '../ui/PdfReport'
@@ -55,12 +56,14 @@ interface Props {
 export default function InventoryMovements({
   negative,items, units, movements, initialSearch, mayRegister, mayAdjust, mayViewHistory, onSave, onCancelMovement, onDataChange,
 }: Props) {
+  const history = usePanelNavigation(initialSearch || null)
   const [search, setSearch] = useState(initialSearch)
   const [kind, setKind] = useState('')
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
   const [showForm, setShowForm] = useState(false)
   const [selected, setSelected] = useState<InventoryMovement | null>(null)
+  const panel = usePanelNavigation(showForm ? selected?.id ?? 'new' : null)
   const operation = useOperation(onDataChange)
   const availableKinds = [
     ...(mayRegister ? manualKinds : []),
@@ -90,15 +93,15 @@ export default function InventoryMovements({
   }
 
   return (
-    <div className="grid gap-4">
+    <div {...history.target} role="region" aria-label="Historial de stock" className="grid grid-cols-1 gap-4">
       <Notice notice={operation.notice} />
       {showForm && availableKinds.length > 0 && (
-        <MovementForm
+        <div {...panel.target} role="region" aria-label="Movimiento de stock"><MovementForm
           items={items}
           negative={negative}
           kinds={availableKinds}
           movements={sorted}
-          onClose={() => { setShowForm(false); setSelected(null) }}
+          onClose={() => { panel.back(); setShowForm(false); setSelected(null) }}
           onSave={async (input, cancellation) => {
             const relatedId = input.relatedMovementId
             const save = cancellation && onCancelMovement && relatedId
@@ -113,13 +116,13 @@ export default function InventoryMovements({
           selected={selected}
           units={units}
           key={selected?.id ?? 'new'}
-        />
+        /></div>
       )}
       <Section
         title={mayViewHistory ? 'Trazabilidad de stock' : 'Movimientos de stock'}
         actions={<div className="flex flex-wrap gap-2">
           {mayViewHistory && <button className={secondaryClass} disabled={!filtered.length} onClick={download} type="button">Exportar CSV</button>}
-          {availableKinds.length > 0 && <button className={primaryClass} onClick={() => { setSelected(null); setShowForm(true) }} type="button">Nuevo movimiento</button>}
+          {availableKinds.length > 0 && <button className={primaryClass} onClick={event => { panel.open(event.currentTarget); setSelected(null); setShowForm(true) }} type="button">Nuevo movimiento</button>}
         </div>}
       >
         {mayViewHistory && <>
@@ -170,7 +173,7 @@ export default function InventoryMovements({
                     <span className="text-xs text-slate-500">{movement.reason}</span>
                   </td>
                   {mayAdjust && <td data-pdf-omit className={cellClass}>
-                    {canCorrectManually(movement) && <button className={secondaryClass} onClick={() => { setSelected(movement); setShowForm(true) }} type="button">Corregir</button>}
+                    {canCorrectManually(movement) && <button className={secondaryClass} onClick={event => { panel.open(event.currentTarget); setSelected(movement); setShowForm(true) }} type="button">Corregir</button>}
                   </td>}
                 </tr>
               ))}

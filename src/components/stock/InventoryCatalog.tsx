@@ -1,3 +1,4 @@
+import { usePanelNavigation } from '../ui/usePanelNavigation'
 import { matches } from '../../lib/search'
 import { PdfReport } from '../ui/PdfReport'
 import { useState, type FormEvent } from 'react'
@@ -37,6 +38,7 @@ export default function InventoryCatalog({ kind, items, units, editable, onSave,
   const [state, setState] = useState('active')
   const [alertsOnly, setAlertsOnly] = useState(false)
   const [editing, setEditing] = useState<InventoryItem | 'new' | null>(null)
+  const panel = usePanelNavigation(editing === 'new' ? editing : editing?.id)
   const operation = useOperation(onDataChange)
   const rawMaterial = kind === 'MATERIA_PRIMA'
   const filtered = items.filter((item) => {
@@ -58,14 +60,14 @@ export default function InventoryCatalog({ kind, items, units, editable, onSave,
   }
 
   return (
-    <div className="grid gap-4">
+    <div className="grid grid-cols-1 gap-4">
       <Notice notice={operation.notice} />
       {editing && (
-        <CatalogForm
+        <div {...panel.target} role="region" aria-label="Ficha de artículo"><CatalogForm
           item={editing === 'new' ? undefined : editing}
           key={editing === 'new' ? 'new' : editing.id}
           kind={kind}
-          onCancel={() => setEditing(null)}
+          onCancel={() => { panel.back(); setEditing(null) }}
           onSubmit={async (id, input) => {
             if (await operation.run(() => onSave(id, input), id ? 'Artículo actualizado.' : 'Artículo registrado. Podés cargar su existencia inicial desde Movimientos.')) {
               setEditing(null)
@@ -73,13 +75,13 @@ export default function InventoryCatalog({ kind, items, units, editable, onSave,
           }}
           pending={operation.pending}
           units={units}
-        />
+        /></div>
       )}
       <Section
         title={rawMaterial ? 'Materias primas' : 'Productos terminados'}
         actions={<div className="flex flex-wrap gap-2">
           <button className={secondaryClass} disabled={!filtered.length} onClick={download} type="button">Exportar CSV</button>
-          {editable && <button className={primaryClass} onClick={() => setEditing('new')} type="button">Nuevo artículo</button>}
+          {editable && <button className={primaryClass} onClick={event => { panel.open(event.currentTarget); setEditing('new') }} type="button">Nuevo artículo</button>}
         </div>}
       >
         <div className="grid items-end gap-3 px-4 py-3 sm:grid-cols-[minmax(12rem,1fr)_minmax(8rem,12rem)_auto]">
@@ -126,7 +128,7 @@ export default function InventoryCatalog({ kind, items, units, editable, onSave,
                   {(onHistory || editable) && <td data-pdf-omit className={cellClass}>
                     <div className="flex gap-2">
                       {onHistory && <button className={secondaryClass} onClick={() => onHistory(item.code)} type="button">Historial</button>}
-                      {editable && <button className={secondaryClass} onClick={() => setEditing(item)} type="button">Editar</button>}
+                      {editable && <button className={secondaryClass} onClick={event => { panel.open(event.currentTarget); setEditing(item) }} type="button">Editar</button>}
                     </div>
                   </td>}
                 </tr>

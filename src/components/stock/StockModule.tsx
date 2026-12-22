@@ -55,7 +55,7 @@ export default function StockModule({ currentUser, snapshot, revision, onDataCha
   }
 
   return (
-    <div className="grid gap-5">
+    <div className="grid grid-cols-1 gap-5">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <h1 className="text-2xl font-black text-slate-950">Gestión de stock</h1>
         {onPurchase && currentUser.hasPermission('CON_COMPRAS_REGISTRAR') && (
