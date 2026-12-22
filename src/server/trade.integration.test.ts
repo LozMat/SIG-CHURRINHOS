@@ -35,7 +35,7 @@ it.skipIf(!securityTestDatabaseUrl)(
           await call('/stock/items', {
             name: 'Azúcar ' + code,
             code: code + (product ? 'PT' : 'MP'),
-            unit: product ? 'u' : 'kg',
+            unit: 'kg',
             kind: product ? 'PRODUCTO_TERMINADO' : 'MATERIA_PRIMA',
             flavor: 'Cacao',
             presentation: 'Caja',
@@ -75,6 +75,10 @@ it.skipIf(!securityTestDatabaseUrl)(
           customerId: customer.id,
           lines: [{ itemId, quantity, total }],
         })
+      const invalid = await request('/stock/items', {cookie:admin, body:{
+        name:code,code,kind:'PRODUCTO_TERMINADO',unit:'u',flavor:'Cacao',unitWeight:0.1,minimumStock:0,
+      }})
+      expect((await invalid.json()).code).toBe('PRODUCTO_INVALIDO')
       const sale = await trade('VENTA', product, 3, 2750)
       expect(sale).toMatchObject({ paid: 2750, total: 2750, customerId: customer.id })
       expect(await trade('VENTA', product, 3, 100)).toMatchObject({

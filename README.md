@@ -4,7 +4,7 @@ Sistema de gestión de stock, producción por lote y contabilidad para el empren
 
 La [matriz de aceptación](docs/aceptacion.md) reúne decisiones, pruebas y límites de la candidata. Para reproducirla seguí la [demostración](testing.md#demostración-de-la-candidata). El [inventario de reglas](docs/reglas.md) distingue las ubicaciones originales de las actuales.
 
-La [segunda evolución operativa](docs/segunda-evolucion.md) incluye la matriz de auditoría, capturas y límites de verificación. En una instalación existente ejecutá `npm run db:generate` y `npm run db:migrate` antes de levantar esta versión. Las dos migraciones nuevas agregan la marca de contraseña temporal y el historial de cambios. Conservá los datos existentes sin volver a ejecutar el seed.
+La [segunda evolución operativa](docs/segunda-evolucion.md) incluye la matriz de auditoría, capturas y límites de verificación. En una instalación existente ejecutá `npm run db:generate` y `npm run db:migrate` antes de levantar esta versión. La migración de productos convierte los saldos, lotes, movimientos y precios a kg según el peso unitario registrado. Hacé una copia de la base y revisá los pesos antes de migrar. Para una base de trabajo conservá los datos existentes sin volver a ejecutar el seed.
 
 ## Ejecutar en desarrollo
 

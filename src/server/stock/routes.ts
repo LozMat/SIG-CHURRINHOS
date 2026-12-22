@@ -138,8 +138,8 @@ export function createStockRouter(db: PrismaClient, security: PrismaSecurityServ
     const input = newItem.parse(req.body)
     const unit = await tx.unidadMedida.findUnique({ where: { codigo: input.unit } })
     if (!unit?.activa) throw new DomainError('UNIDAD_INVALIDA', 'Seleccioná una unidad activa.')
-    if (input.kind === 'PRODUCTO_TERMINADO' && (!['kg','u'].includes(unit.codigo) || !input.unitWeight || !input.flavor || !input.presentation)) {
-      throw new DomainError('PRODUCTO_INVALIDO', 'Completá sabor, presentación y peso unitario. Los productos se gestionan en kg o unidades.')
+    if (input.kind === 'PRODUCTO_TERMINADO' && (unit.codigo !== 'kg' || !input.unitWeight || !input.flavor)) {
+      throw new DomainError('PRODUCTO_INVALIDO', 'Indicá sabor y peso por unidad. La unidad base del producto debe ser kg.')
     }
     if (!unit.permiteDecimal && !Number.isInteger(input.minimumStock)) throw new DomainError('MINIMO_INVALIDO', 'El stock mínimo debe ser entero para esta unidad.')
     const row = await tx.itemInventariable.create({ data: {
@@ -147,7 +147,7 @@ export function createStockRouter(db: PrismaClient, security: PrismaSecurityServ
       stockMinimo: input.minimumStock, costoReferencia: input.referenceCost, precioVenta: input.salePrice,
       existencia: { create: { stockActual: 0, stockMinimo: input.minimumStock } },
       materiaPrima: input.kind === 'MATERIA_PRIMA' ? { create: { proveedorHabitual: input.habitualSupplier, perecedero: input.perishable } } : undefined,
-      producto: input.kind === 'PRODUCTO_TERMINADO' ? { create: { sabor: input.flavor!, presentacion: input.presentation!, pesoUnitario: input.unitWeight! } } : undefined,
+      producto: input.kind === 'PRODUCTO_TERMINADO' ? { create: { sabor: input.flavor!, presentacion: 'kg', pesoUnitario: input.unitWeight! } } : undefined,
     } })
     return { entityId: row.idItem, data: { id: Number(row.idItem) }, detail: row.nombre }
   })))
@@ -159,14 +159,14 @@ export function createStockRouter(db: PrismaClient, security: PrismaSecurityServ
     if (input.minimumStock !== undefined && !previous.unidadBase.permiteDecimal && !Number.isInteger(input.minimumStock)) {
       throw new DomainError('MINIMO_INVALIDO', 'El stock mínimo debe ser entero para esta unidad.')
     }
-    if (previous.producto && (input.flavor === '' || input.presentation === '')) {
-      throw new DomainError('PRODUCTO_INVALIDO', 'Sabor y presentación son obligatorios.')
+    if (previous.producto && input.flavor === '') {
+      throw new DomainError('PRODUCTO_INVALIDO', 'El sabor es obligatorio.')
     }
     const row = await tx.itemInventariable.update({ where: { idItem: itemId }, data: {
       nombre: input.name, descripcion: input.description, stockMinimo: input.minimumStock, costoReferencia: input.referenceCost, precioVenta: input.salePrice, activo: input.active,
       existencia: input.minimumStock === undefined ? undefined : { upsert: { create: { stockActual: 0, stockMinimo: input.minimumStock }, update: { stockMinimo: input.minimumStock } } },
       materiaPrima: previous.materiaPrima ? { update: { proveedorHabitual: input.habitualSupplier, perecedero: input.perishable } } : undefined,
-      producto: previous.producto ? { update: { sabor: input.flavor, presentacion: input.presentation, pesoUnitario: input.unitWeight } } : undefined,
+      producto: previous.producto ? { update: { sabor: input.flavor, pesoUnitario: input.unitWeight } } : undefined,
     } })
     return { entityId: itemId, data: { id: Number(itemId) }, detail: `${row.nombre} · ${Object.keys(input).join(', ')}${input.active === undefined ? '' : input.active ? ' · alta lógica' : ' · baja lógica'}` }
   })))

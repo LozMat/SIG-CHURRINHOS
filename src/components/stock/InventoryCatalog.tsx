@@ -103,7 +103,7 @@ export default function InventoryCatalog({ kind, items, units, editable, onSave,
             !!filter.trim() && `Búsqueda: ${filter.trim()}`, alertsOnly && 'Solo alertas de stock']}>
           <Table
             empty={filtered.length ? undefined : 'No hay artículos para estos filtros.'}
-            headings={['Artículo', rawMaterial ? 'Proveedor' : 'Presentación', 'Existencia', 'Mínimo', 'Costo de referencia', ...(!rawMaterial ? ['Precio de venta'] : []), 'Estado', ...(onHistory || editable ? ['Acciones'] : [])]}
+            headings={['Artículo', rawMaterial ? 'Proveedor' : 'Sabor', 'Existencia', 'Mínimo', 'Costo de referencia', ...(!rawMaterial ? ['Precio de venta'] : []), 'Estado', ...(onHistory || editable ? ['Acciones'] : [])]}
           >
             {filtered.map((item) => {
               const status = statuses[item.status]
@@ -114,8 +114,7 @@ export default function InventoryCatalog({ kind, items, units, editable, onSave,
                     <span className="font-mono text-xs text-slate-500">{item.code}</span>
                   </td>
                   <td className={cellClass}>
-                    {rawMaterial ? item.habitualSupplier || '—' : item.presentation || '—'}
-                    {!rawMaterial && item.flavor && <span className="block text-xs text-slate-500">{item.flavor}</span>}
+                    {rawMaterial ? item.habitualSupplier || '—' : item.flavor || '—'}
                   </td>
                   <td className={`${cellClass} whitespace-nowrap font-semibold`}>{quantityLabel(item.currentStock, item.unit)}</td>
                   <td className={`${cellClass} whitespace-nowrap`}>{quantityLabel(item.minimumStock, item.unit)}</td>
@@ -152,7 +151,7 @@ function CatalogForm({
   pending: boolean
 }) {
   const rawMaterial = kind === 'MATERIA_PRIMA'
-  const options = rawMaterial ? units : units.filter((unit) => ['kg','u'].includes(unit.code))
+  const options = rawMaterial ? units : units.filter((unit) => unit.code === (item?.unit ?? 'kg'))
   const unitId = options.find((unit) => unit.code === (item?.unit ?? 'kg'))?.id ?? options[0]?.id ?? 0
   const [selectedUnitId, setSelectedUnitId] = useState(unitId)
   const selectedUnit = units.find((unit) => unit.id === selectedUnitId)
@@ -174,7 +173,6 @@ function CatalogForm({
       habitualSupplier: value('habitualSupplier'),
       perishable: data.has('perishable'),
       flavor: value('flavor'),
-      presentation: value('presentation'),
       unitWeight: rawMaterial ? undefined : Number(value('unitWeight')),
     })
   }
@@ -201,8 +199,7 @@ function CatalogForm({
             <label className="flex items-center gap-2 self-end py-2 text-sm text-slate-700"><input defaultChecked={item?.perishable} name="perishable" type="checkbox" /> Perecedero</label>
           </> : <>
             <Field label="Sabor"><input className={fieldClass} defaultValue={item?.flavor ?? ''} maxLength={80} name="flavor" required /></Field>
-            <Field label="Presentación"><input className={fieldClass} defaultValue={item?.presentation ?? ''} maxLength={120} name="presentation" required /></Field>
-            <Field label="Precio de venta sugerido (ARS)"><input className={fieldClass} defaultValue={item?.salePrice ?? ''} min="0" name="salePrice" step="0.01" type="number" /></Field>
+            <Field label="Precio de venta sugerido (ARS/kg)"><input className={fieldClass} defaultValue={item?.salePrice ?? ''} min="0" name="salePrice" step="0.01" type="number" /></Field>
             <Field label="Peso unitario (kg)"><input className={fieldClass} defaultValue={item?.unitWeight ?? ''} min="0.001" name="unitWeight" required step="0.001" type="number" /></Field>
           </>}
           {item && <Field label="Estado">

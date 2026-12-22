@@ -64,7 +64,7 @@ it.skipIf(!securityTestDatabaseUrl)('agrega los movimientos completos por su fec
       - before.expensesByCategory.reduce((sum, row) => sum + row.value, 0)).toBeCloseTo(31, 2)
 
     const combined = { ...range, itemId:String(product.id), customerId:String(customer.id), kind:'PRODUCTO_TERMINADO',
-      presentation:'Bolsa', status:'VIGENTE', operation:'VENTA' }
+      presentation:'kg', status:'VIGENTE', operation:'VENTA' }
     const scoped = (await get('accounting',admin,combined)).accounting!
     expect(scoped.cash).toMatchObject({income:19.20,expenses:3.75,accumulated:15.45})
     expect(scoped.trade).toMatchObject({sales:{count:1,total:56.50,pending:31.80},purchases:{count:0},monthly:[{sales:56.5,purchases:0}]})

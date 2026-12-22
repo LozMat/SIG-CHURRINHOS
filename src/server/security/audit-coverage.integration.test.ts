@@ -16,7 +16,7 @@ it.skipIf(!securityTestDatabaseUrl)(
           code,
           name: code,
           kind: 'PRODUCTO_TERMINADO',
-          unit: 'u',
+          unit: 'kg',
           flavor: 'Cacao',
           presentation: 'Caja',
           unitWeight: 1,
