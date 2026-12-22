@@ -64,3 +64,12 @@ export const batchStateLabels: Record<string, string> = {
   AJUSTADO: 'Ajustado',
   ANULADO: 'Anulado',
 }
+
+export const itemKindLabels: Record<string, string> = { PRODUCTO_TERMINADO: 'Producto terminado', MATERIA_PRIMA: 'Materia prima' }
+export const operationLabels: Record<string, string> = {
+  VENTA: 'Ventas',
+  COMPRA: 'Compras',
+  INGRESO: 'Otros ingresos',
+  EGRESO: 'Otros egresos',
+}
+export const operationStateLabels: Record<string, string> = { VIGENTE: 'Vigentes', ANULADA: 'Anuladas' }

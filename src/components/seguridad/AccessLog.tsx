@@ -1,4 +1,5 @@
 import { operatingTime, operatingTimeZone, operatingDateRange } from '../../domain/operatingCalendar'
+import { auditDetail } from './auditDetail'
 import Search, { type Option } from '../ui/Search'
 import { PdfButton } from '../ui/PdfReport'
 import { loadReportPages } from './loadReportPages'
@@ -139,7 +140,7 @@ export default function AccessLog({ suggestions, users, revision }: AccessLogPro
                 eventLabel(event.action),
                 entityName(event, userNames),
                 event.result,
-                event.detail,
+                detailText(event.detail),
                 event.ipAddress,
               ])
             }}
@@ -289,7 +290,9 @@ export default function AccessLog({ suggestions, users, revision }: AccessLogPro
                       {event.result}
                     </Badge>
                   </td>
-                  <td className="px-4 py-3 text-slate-600">{event.detail}</td>
+                  <td className="min-w-52 max-w-sm break-words px-4 py-3 text-slate-600 [overflow-wrap:anywhere]">
+                    <AuditDetail raw={event.detail} />
+                  </td>
                   <td className="px-4 py-3 text-slate-500">{event.ipAddress}</td>
                 </tr>
                 {expanded === event.id && (
@@ -333,6 +336,33 @@ export default function AccessLog({ suggestions, users, revision }: AccessLogPro
         </div>
       </footer>
     </section>
+  )
+}
+
+function detailText(raw: string) {
+  const { title, subtitle, tags } = auditDetail(raw)
+  return [title, subtitle, ...tags].filter(Boolean).join(' · ')
+}
+
+function AuditDetail({ raw }: { raw: string }) {
+  const { title, subtitle, tags } = auditDetail(raw)
+  if (!subtitle) return title
+  return (
+    <div className="min-w-52 space-y-1.5">
+      <div className="flex flex-wrap items-baseline gap-x-2">
+        <strong className="text-slate-900">{title}</strong>
+        <span className="text-xs tabular-nums">{subtitle}</span>
+      </div>
+      {tags.length > 0 && (
+        <div className="flex flex-wrap gap-1">
+          {tags.map((tag, index) => (
+            <span key={index} className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-xs">
+              {tag}
+            </span>
+          ))}
+        </div>
+      )}
+    </div>
   )
 }
 

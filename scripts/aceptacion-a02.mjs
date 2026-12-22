@@ -160,6 +160,10 @@ try {
   const correlation = response.headers()['x-correlation-id']
   assert.ok(correlation)
   await button('Auditoría').click()
+  const detail = page.getByRole('cell').filter({ hasText: 'Panel general' }).first()
+  await detail.waitFor()
+  assert.match(await detail.innerText(), /\d{2}\/\d{2}\/\d{4}/)
+  assert.doesNotMatch(await detail.innerText(), /[{}]/)
   await field('correlationId').fill(correlation)
   await button('Aplicar filtros').click()
   await page.getByText(correlation, { exact: true }).waitFor()

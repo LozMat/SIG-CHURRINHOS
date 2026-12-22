@@ -4,6 +4,9 @@ import {
   dashboardAccess,
   dashboardScope,
   movementNames,
+  itemKindLabels as kinds,
+  operationLabels as operations,
+  operationStateLabels as states,
   batchStateLabels,
   type DashboardArea,
   type DashboardCriteria,
@@ -11,14 +14,6 @@ import {
 import { presetDateRange, type RangePreset, type DateRange } from '../../domain/operatingCalendar'
 import Search, { type Option } from '../ui/Search'
 
-const kinds: Record<string, string> = { PRODUCTO_TERMINADO: 'Producto terminado', MATERIA_PRIMA: 'Materia prima' }
-const operations: Record<string, string> = {
-  VENTA: 'Ventas',
-  COMPRA: 'Compras',
-  INGRESO: 'Otros ingresos',
-  EGRESO: 'Otros egresos',
-}
-const states: Record<string, string> = { VIGENTE: 'Vigentes', ANULADA: 'Anuladas' }
 type Selection = {
   preset: RangePreset | 'custom'
   range: DateRange
