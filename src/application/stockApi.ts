@@ -93,8 +93,8 @@ const base = '/api/stock'
 const batchRoute = (id: number, action: string) => `${base}/batches/${id}/${action}`
 const asDate = (value: string | null) => value ? new Date(value) : null
 export const stockApi = {
-  async snapshot(): Promise<StockSnapshot> {
-    const wire = await api<WireSnapshot>(base)
+  async snapshot(signal?: AbortSignal): Promise<StockSnapshot> {
+    const wire = await api<WireSnapshot>(base, { signal })
     return {
       approval:wire.approval,negative:wire.negative,
       inventory: wire.inventory.map((row) => ({ ...row, updatedAt: asDate(row.updatedAt) })),

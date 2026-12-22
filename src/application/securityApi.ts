@@ -132,8 +132,8 @@ export const securityApi = {
     request<{ message: string }>(`/auth/${mode}`, { token, ...input }),
   checkPassword: (currentPassword: string) => request<{ valid: boolean }>('/auth/check-password', { currentPassword }),
   changePassword: (currentPassword: string, input: PasswordInput) => request<void>('/auth/change-password', { currentPassword, ...input }),
-  async overview(): Promise<SecurityOverview> {
-    const overview = await request<SerializedSecurityOverview>('/security')
+  async overview(signal?: AbortSignal): Promise<SecurityOverview> {
+    const overview = await api<SerializedSecurityOverview>('/api/security', { signal })
     return {
       ...overview,
       users: overview.users.map(parseUser),

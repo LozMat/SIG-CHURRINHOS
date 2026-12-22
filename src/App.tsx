@@ -24,6 +24,7 @@ export default function App() {
   const [account, setAccount] = useState<SecurityUser | null>()
   const [sessionError, setSessionError] = useState('')
   const [revision, setRevision] = useState(0)
+  const [sessionCheck, setSessionCheck] = useState(0)
   const refresh = useCallback(() => setRevision((current) => current + 1), [])
 
   useEffect(() => {
@@ -47,12 +48,14 @@ export default function App() {
       if (active) setSessionError(error instanceof Error ? error.message : 'No se pudo consultar la sesión.')
     })
     return () => { active = false }
-  }, [revision])
+  }, [revision, sessionCheck])
 
   useEffect(() => {
-    window.addEventListener('focus', refresh)
-    return () => window.removeEventListener('focus', refresh)
-  }, [refresh])
+    // Recuperar el foco verifica la sesión sin repetir todas las lecturas sensibles.
+    const check = () => setSessionCheck((value) => value + 1)
+    window.addEventListener('focus', check)
+    return () => window.removeEventListener('focus', check)
+  }, [])
 
   if (authLink || account === null) {
     return <>{sessionError && <p role="alert" className="bg-amber-50 p-3 text-center">{sessionError}</p>}<LoginScreen authLink={authLink} onReturn={() => { setAuthLink(null); setAccount(undefined); refresh() }}
@@ -75,7 +78,7 @@ export default function App() {
       <button type="button" onClick={async () => { await securityApi.logout(); setAccount(null) }}>Salir</button>
     </main>
   )
-  return <Workspace key={account.id} account={account} revision={revision} onRefresh={refresh}
+  return <Workspace key={account.id + ':' + [...account.effectivePermissions].sort().join(',')} account={account} revision={revision} onRefresh={refresh}
     onLogout={() => setAccount(null)} sessionError={sessionError} />
 }
 
@@ -104,12 +107,13 @@ function Workspace({ account, revision, onRefresh, onLogout, sessionError }: {
   useEffect(() => {
     if (!needsStock) return
     let active = true
-    void stockApi.snapshot().then((data) => {
+    const request = new AbortController()
+    void stockApi.snapshot(request.signal).then((data) => {
       if (active) { setStockState({ permissions: stockPermissions, data }); setStockError('') }
     }).catch((error: unknown) => {
       if (active) setStockError(error instanceof Error ? error.message : 'No se pudo actualizar el inventario.')
     })
-    return () => { active = false }
+    return () => { active = false; request.abort() }
   }, [needsStock, revision, stockPermissions])
 
   function navigate(module: AppModule) {

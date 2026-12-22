@@ -39,15 +39,15 @@ export default function SeguridadModule({ currentUser, onDataChange, revision = 
 
   useEffect(() => {
     if (!canReadSecurity) return
-    let current = true
-    void securityApi.overview().then((overview) => {
-      if (!current) return
+    const request = new AbortController()
+    void securityApi.overview(request.signal).then((overview) => {
+      if (request.signal.aborted) return
       setData(overview)
       setError('')
     }).catch((caught: unknown) => {
-      if (current) setError(caught instanceof Error ? caught.message : 'No se pudo cargar Seguridad.')
+      if (!request.signal.aborted) setError(caught instanceof Error ? caught.message : 'No se pudo cargar Seguridad.')
     })
-    return () => { current = false }
+    return () => request.abort()
   }, [currentUser.id, canReadSecurity, refresh, revision])
 
   // Actualiza la vista y los permisos de la sesión después de un cambio confirmado por el servidor.

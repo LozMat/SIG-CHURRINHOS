@@ -5,6 +5,12 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const headers = new Headers(init?.headers)
   if (init?.body) headers.set('Content-Type', 'application/json')
   const reading = !init?.method || init.method === 'GET'
+  // React puede desmontar el efecto antes de enviar la lectura (StrictMode).
+  // Cancelar en ese intervalo evita registrar accesos que nunca se usaron.
+  if (reading && init?.signal) {
+    await Promise.resolve()
+    init.signal.throwIfAborted()
+  }
   const timeout = AbortSignal.timeout(reading ? 30000 : 90000)
   const signal = init?.signal ? AbortSignal.any([init.signal, timeout]) : timeout
   let response: Response
