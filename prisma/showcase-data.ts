@@ -22,7 +22,7 @@ const materials = [
   { code: 'CAC', name: 'Cacao en polvo', unit: 'kg', minimum: 4, price: 7600, opening: 25 },
   { code: 'BOL', name: 'Bolsas de papel', unit: 'u', minimum: 20, price: 145, opening: 340 },
 ] as const
-const products = [
+export const showcaseProducts = [
   { code: 'CLA', name: 'Churrinhos clásicos', flavor: 'Clásico', price: 9200, formula: { HAR: 18, AZU: 3, ACE: 2.5, BOL: 24 } },
   { code: 'DDL', name: 'Churrinhos rellenos', flavor: 'Dulce de leche', price: 11200, formula: { HAR: 16, AZU: 2.5, ACE: 2.5, DUL: 5, BOL: 24 } },
   { code: 'CHO', name: 'Churrinhos de cacao', flavor: 'Cacao', price: 10300, formula: { HAR: 17, AZU: 3, ACE: 2.5, CAC: 2, BOL: 24 } },
@@ -54,12 +54,12 @@ async function catalog(tx: Tx, prefix: string) {
     inputs.push({ ...material, id: item.idItem, unitId: item.idUnidadBase })
   }
   const outputs = []
-  for (const product of products) {
+  for (const product of showcaseProducts) {
     const item = await tx.itemInventariable.create({ data: {
       codigo: `${prefix}-${product.code}`, nombre: product.name + ' [Histórico]', descripcion: description,
       tipoItem: 'PRODUCTO_TERMINADO', idUnidadBase: units.get('kg')!, stockMinimo: 8,
       costoReferencia: Math.round(product.price * 0.48), precioVenta: product.price,
-      producto: { create: { sabor: product.flavor, presentacion: 'Venta a granel', pesoUnitario: 1 } },
+      producto: { create: { sabor: product.flavor, presentacion: 'kg', pesoUnitario: 1 } },
     } })
     outputs.push({ ...product, id: item.idItem, unitId: item.idUnidadBase })
   }

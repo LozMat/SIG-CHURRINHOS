@@ -119,7 +119,13 @@ Para los siguientes arranques usá `npm.cmd run dev:services` y `npm.cmd run dev
 
 ## Datos de demostración
 
-`npm run db:seed:demo` carga usuarios, roles, permisos, catálogo, stock inicial, recetas, dos lotes finalizados, un cliente recurrente, precios, operaciones contables y un balance. La carga se puede repetir. Todas estas cuentas locales usan **`SigDemo!2026`**.
+En una base nueva, `npm run db:seed:demo` carga usuarios, roles, permisos, catálogo, stock, recetas, dos lotes finalizados, cinco clientes, 26 ventas, cinco compras, un egreso y un balance. Cada cliente tiene al menos cinco ventas.
+
+Si ya usás **una base de demostración** y querés ampliar la muestra, ejecutá `npm run db:migrate` y luego `npm run db:seed:demo`. Se agregan las operaciones que faltan por comprobante, con sus movimientos reales de stock y caja. Se completan precios ausentes de artículos de ejemplo y se conserva cualquier precio existente, incluido cero. Si hay actividad nueva, se genera una versión del balance. La carga requiere existencias suficientes para las ventas de muestra.
+
+Los productos terminados se venden y registran en kg. En **Producción → Nuevo lote**, el campo **Unidad del objetivo** permite ingresar piezas enteras. Por ejemplo, 50 unidades de chocolate de 0,100 kg equivalen a 5 kg. Revisá el peso por unidad en **Stock → Productos**. Las materias primas conservan su unidad de consumo.
+
+Todas estas cuentas locales usan **`SigDemo!2026`**.
 
 | Usuario | Rol |
 | --- | --- |
