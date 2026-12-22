@@ -31,8 +31,26 @@ it("identifica el cambio crítico y conserva el sentido de los valores", () => {
   })
 })
 
-it("conserva textos y formatos históricos desconocidos o incompletos", () => {
-  for (const raw of ["Cierre de sesión.", '{"area":', '{"otro":12}'])
+it("conserva textos y datos incompletos", () => {
+  for (const raw of ["Cierre de sesión.", '{"area":'])
     expect(auditDetail(raw).title).toBe(raw)
   expect(auditDetail("").title).toBe("—")
+})
+
+it("presenta los detalles históricos de operaciones y caja", () => {
+  expect(auditDetail('{"registros":268}').title).toBe("268 registros")
+  expect(auditDetail('{"referenciaFiltrada":false,"registros":335}')).toEqual({
+    title: "335 registros", subtitle: "", tags: [],
+  })
+  expect(auditDetail('{"registros":0}').title).toBe("0 registros")
+  expect(auditDetail('{"from":"2026-12-01","type":"INGRESO","referenciaFiltrada":true,"registros":1}')).toEqual({
+    title: "1 registro", subtitle: "",
+    tags: ["Desde · 01/12/2026", "Tipo · Ingreso", "Con filtro por referencia"],
+  })
+})
+
+it("interpreta balances y otros detalles estructurados", () => {
+  expect(auditDetail("{}").title).toBe("Sin filtros")
+  expect(auditDetail('{"from":"2026-12"}').tags).toEqual(["Desde · 12/2026"])
+  expect(auditDetail('{"otro":12}').tags).toEqual(["Otro · 12"])
 })

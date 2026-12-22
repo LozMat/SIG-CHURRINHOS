@@ -5,6 +5,7 @@ import {
   operationLabels,
   operationStateLabels,
 } from "../../domain/dashboard"
+import { operatingTime } from "../../domain/operatingCalendar"
 import { descriptions, fields } from "../../domain/policy"
 
 const areas = {
@@ -58,6 +59,33 @@ function policyValue(value: unknown): string {
   return String(value)
 }
 
+const detailLabels = {
+  from: "Desde", to: "Hasta", type: "Tipo", categoryId: "Categoría",
+  operationId: "Operación", status: "Estado", paymentMethod: "Medio de pago",
+  referenciaFiltrada: "Filtro por referencia", pagina: "Página", hastaEvento: "Hasta el evento",
+  sesion: "Sesión", modulo: "Módulo", accion: "Acción", entidadId: "Registro",
+  correlacion: "Correlación", versionesAnteriores: "Versiones anteriores",
+}
+
+function detailTag(key: string, value: unknown): string {
+  const name = label(detailLabels, key)
+  const title = name.charAt(0).toUpperCase() + name.slice(1)
+  if (Array.isArray(value)) return title + " · " + value.map(policyValue).join(", ")
+  if (value && typeof value === "object")
+    return title + " · " + Object.entries(value).map(([k, v]) => detailTag(k, v)).join(", ")
+  let text = policyValue(value)
+  if (/^\d{4}-\d{2}-\d{2}T/.test(text) && Number.isFinite(Date.parse(text))) {
+    text = operatingTime.format(new Date(text))
+  } else if (/^\d{4}-\d{2}$/.test(text)) {
+    text = text.split("-").reverse().join("/")
+  } else if (/^[A-Z_]+$/.test(text) && ["type", "paymentMethod", "status", "estado", "movimiento"].includes(key)) {
+    text = text.charAt(0) + text.slice(1).toLowerCase().replace(/_/g, " ")
+  } else {
+    text = date(text)
+  }
+  return title + " · " + text
+}
+
 export function auditDetail(raw: string) {
   const plain = {
     title: raw.trim() ? raw : "—",
@@ -86,13 +114,24 @@ export function auditDetail(raw: string) {
       ),
     }
   }
+  if (typeof data.registros === "number") {
+    const { registros, referenciaFiltrada, ...criteria } = data
+    return {
+      title: registros === 1 ? "1 registro" : registros + " registros",
+      subtitle: "",
+      tags: [
+        ...Object.entries(criteria).map(([key, value]) => detailTag(key, value)),
+        ...(referenciaFiltrada ? ["Con filtro por referencia"] : []),
+      ],
+    }
+  }
   if (typeof data.busqueda === "boolean") {
     return {
       title: data.busqueda ? "Búsqueda en el listado" : "Filtros del listado",
       subtitle: "",
       tags: Object.entries(data)
         .filter(([key, value]) => key !== "busqueda" && value !== "" && value !== false)
-        .map(([key, value]) => key + " · " + policyValue(value)),
+        .map(([key, value]) => detailTag(key, value)),
     }
   }
   const { key, before, after, critical } = data
@@ -105,5 +144,11 @@ export function auditDetail(raw: string) {
       tags: critical ? ["Cambio crítico"] : [],
     }
   }
-  return plain
+  const entries = Object.entries(data)
+  if (!entries.length) return { ...plain, title: "Sin filtros" }
+  return {
+    title: entries.every(([key]) => key === "from" || key === "to") ? "Período consultado" : "Detalle",
+    subtitle: "",
+    tags: entries.map(([key, value]) => detailTag(key, value)),
+  }
 }

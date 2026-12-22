@@ -106,3 +106,7 @@ La suite completa con las bases aisladas y Mailpit pasó 100 pruebas en 34 archi
 Contabilidad, Inventario y Producción empiezan cerrados. En el panel general, Aplicar filtros confirma la selección, abre las secciones asociadas a los filtros específicos y desplaza el foco a la primera. Si solo se aplican fechas o artículos se abren todas las categorías disponibles. Los indicadores individuales conservan la actualización directa. El PDF incluye también las categorías cerradas.
 
 Cada apertura registra DESPLEGAR_INDICADORES con módulo, sesión, vista y origen manual o por filtros. Chromium y PostgreSQL verificaron una apertura manual, el cierre sin evento adicional y una apertura al aplicar ventas con una sola consulta. La prueba de posición a 1280 × 720 detectó un margen excesivo y pasó después de ajustarlo. La regresión de estabilidad recorrió 135 peticiones sin excepciones sin controlar. Pasaron typecheck, build y 56 pruebas Vitest. La corrida de Vitest omitió 45 pruebas de integración.
+
+## Lectura retroactiva de detalles de auditoría
+
+El formateador compartido por la tabla y el PDF interpreta conteos, filtros contables y balances históricos. La tabla conserva las etiquetas aunque falte el subtítulo. Se mantuvo el contenido original de la bitácora. En Chromium, los eventos #1584 y #1572 mostraron 268 y 335 registros. De 307 detalles estructurados consultados en PostgreSQL, ninguno devolvió un objeto JSON como título. Pasaron typecheck, build y 58 pruebas. Se omitieron 45 de integración.

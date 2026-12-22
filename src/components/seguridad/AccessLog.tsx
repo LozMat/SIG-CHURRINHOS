@@ -349,7 +349,7 @@ function detailText(raw: string) {
 
 function AuditDetail({ raw }: { raw: string }) {
   const { title, subtitle, tags } = auditDetail(raw)
-  if (!subtitle) return title
+  if (!subtitle && !tags.length) return title
   return (
     <div className="min-w-52 space-y-1.5">
       <div className="flex flex-wrap items-baseline gap-x-2">
