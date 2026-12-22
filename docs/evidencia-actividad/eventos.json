@@ -1,0 +1,258 @@
+[
+  {
+    "id": "1872",
+    "rosario": "2026-12-22 16:55:19.925",
+    "usuario": "1",
+    "sesion": "206",
+    "vista": null,
+    "accion": "LOGIN",
+    "resultado": "OK",
+    "entidadId": "206"
+  },
+  {
+    "id": "1873",
+    "rosario": "2026-12-22 16:55:19.938",
+    "usuario": "1",
+    "sesion": "206",
+    "vista": "seguridad/usuarios",
+    "accion": "ABRIR_VISTA",
+    "resultado": "OK",
+    "entidadId": null
+  },
+  {
+    "id": "1874",
+    "rosario": "2026-12-22 16:55:19.947",
+    "usuario": "1",
+    "sesion": "206",
+    "vista": "seguridad/usuarios",
+    "accion": "CONSULTAR_SEGURIDAD",
+    "resultado": "OK",
+    "entidadId": null
+  },
+  {
+    "id": "1875",
+    "rosario": "2026-12-22 16:55:19.998",
+    "usuario": "1",
+    "sesion": "206",
+    "vista": "dashboard/general",
+    "accion": "ABRIR_VISTA",
+    "resultado": "OK",
+    "entidadId": null
+  },
+  {
+    "id": "1876",
+    "rosario": "2026-12-22 16:55:20.002",
+    "usuario": "1",
+    "sesion": "206",
+    "vista": "dashboard/general",
+    "accion": "CONSULTAR_INDICADORES",
+    "resultado": "OK",
+    "entidadId": null
+  },
+  {
+    "id": "1877",
+    "rosario": "2026-12-22 16:55:20.025",
+    "usuario": "1",
+    "sesion": "206",
+    "vista": "dashboard/general",
+    "accion": "APLICAR_FILTROS",
+    "resultado": "OK",
+    "entidadId": null,
+    "filtros": {
+      "area": "general",
+      "from": "2026-01-01",
+      "to": "2026-12-22"
+    }
+  },
+  {
+    "id": "1878",
+    "rosario": "2026-12-22 16:55:20.054",
+    "usuario": "1",
+    "sesion": "206",
+    "vista": "dashboard/general",
+    "accion": "APLICAR_FILTROS",
+    "resultado": "OK",
+    "entidadId": null,
+    "filtros": {
+      "area": "general",
+      "from": "2026-01-01",
+      "to": "2026-12-22",
+      "kind": "PRODUCTO_TERMINADO"
+    }
+  },
+  {
+    "id": "1879",
+    "rosario": "2026-12-22 16:55:20.068",
+    "usuario": "1",
+    "sesion": "206",
+    "vista": "dashboard/general",
+    "accion": "APLICAR_FILTROS",
+    "resultado": "OK",
+    "entidadId": null,
+    "filtros": {
+      "area": "general",
+      "from": "2026-01-01",
+      "to": "2026-12-22",
+      "kind": "PRODUCTO_TERMINADO",
+      "operation": "VENTA"
+    }
+  },
+  {
+    "id": "1880",
+    "rosario": "2026-12-22 16:55:20.767",
+    "usuario": "1",
+    "sesion": "206",
+    "vista": "dashboard/general",
+    "accion": "SELECCIONAR_RESULTADO",
+    "resultado": "OK",
+    "entidadId": "16"
+  },
+  {
+    "id": "1881",
+    "rosario": "2026-12-22 16:55:20.775",
+    "usuario": "1",
+    "sesion": "206",
+    "vista": "dashboard/general",
+    "accion": "APLICAR_FILTROS",
+    "resultado": "OK",
+    "entidadId": null,
+    "filtros": {
+      "area": "general",
+      "from": "2026-01-01",
+      "to": "2026-12-22",
+      "itemId": 16,
+      "kind": "PRODUCTO_TERMINADO",
+      "operation": "VENTA"
+    }
+  },
+  {
+    "id": "1882",
+    "rosario": "2026-12-22 16:55:21.584",
+    "usuario": "1",
+    "sesion": "206",
+    "vista": "dashboard/general",
+    "accion": "PREPARAR_PDF",
+    "resultado": "OK",
+    "entidadId": null
+  },
+  {
+    "id": "1883",
+    "rosario": "2026-12-22 16:55:21.746",
+    "usuario": "1",
+    "sesion": "206",
+    "vista": "dashboard/general",
+    "accion": "EXPORTAR_PDF",
+    "resultado": "OK",
+    "entidadId": "1882"
+  },
+  {
+    "id": "1884",
+    "rosario": "2026-12-22 16:55:21.806",
+    "usuario": "1",
+    "sesion": "206",
+    "vista": "dashboard/general",
+    "accion": "LIMPIAR_FILTROS",
+    "resultado": "OK",
+    "entidadId": null
+  },
+  {
+    "id": "1885",
+    "rosario": "2026-12-22 16:55:22.622",
+    "usuario": "1",
+    "sesion": "206",
+    "vista": "seguridad/usuarios",
+    "accion": "ABRIR_VISTA",
+    "resultado": "OK",
+    "entidadId": null
+  },
+  {
+    "id": "1886",
+    "rosario": "2026-12-22 16:55:22.623",
+    "usuario": "1",
+    "sesion": "206",
+    "vista": "seguridad/usuarios",
+    "accion": "CONSULTAR_SEGURIDAD",
+    "resultado": "OK",
+    "entidadId": null
+  },
+  {
+    "id": "1887",
+    "rosario": "2026-12-22 16:55:22.888",
+    "usuario": "1",
+    "sesion": "206",
+    "vista": "seguridad/usuarios",
+    "accion": "FILTRAR_LISTADO",
+    "resultado": "OK",
+    "entidadId": null
+  },
+  {
+    "id": "1888",
+    "rosario": "2026-12-22 16:55:23.217",
+    "usuario": "1",
+    "sesion": "206",
+    "vista": "seguridad/usuarios",
+    "accion": "INVITAR_USUARIO",
+    "resultado": "OK",
+    "entidadId": "89"
+  },
+  {
+    "id": "1889",
+    "rosario": "2026-12-22 16:55:23.240",
+    "usuario": "1",
+    "sesion": "206",
+    "vista": "seguridad/usuarios",
+    "accion": "CONSULTAR_SEGURIDAD",
+    "resultado": "OK",
+    "entidadId": null
+  },
+  {
+    "id": "1890",
+    "rosario": "2026-12-22 16:55:23.379",
+    "usuario": "1",
+    "sesion": "206",
+    "vista": "seguridad/permisos",
+    "accion": "ABRIR_VISTA",
+    "resultado": "OK",
+    "entidadId": null
+  },
+  {
+    "id": "1891",
+    "rosario": "2026-12-22 16:55:23.697",
+    "usuario": "1",
+    "sesion": "206",
+    "vista": "seguridad/permisos",
+    "accion": "ASIGNAR_PERMISO_DIRECTO",
+    "resultado": "OK",
+    "entidadId": "89"
+  },
+  {
+    "id": "1892",
+    "rosario": "2026-12-22 16:55:23.742",
+    "usuario": "1",
+    "sesion": "206",
+    "vista": "seguridad/permisos",
+    "accion": "CONSULTAR_SEGURIDAD",
+    "resultado": "OK",
+    "entidadId": null
+  },
+  {
+    "id": "1893",
+    "rosario": "2026-12-22 16:55:23.807",
+    "usuario": "1",
+    "sesion": "206",
+    "vista": "seguridad/permisos",
+    "accion": "LOGOUT",
+    "resultado": "OK",
+    "entidadId": "206"
+  },
+  {
+    "id": "1894",
+    "rosario": "2026-12-22 16:55:24.126",
+    "usuario": "1",
+    "sesion": null,
+    "vista": null,
+    "accion": "LOGIN",
+    "resultado": "RECHAZADO",
+    "entidadId": "1"
+  }
+]

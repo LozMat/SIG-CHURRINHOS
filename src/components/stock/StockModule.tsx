@@ -42,7 +42,8 @@ export default function StockModule({ currentUser, snapshot, revision, onDataCha
   const [sheet, setSheet] = useState<MonthlyStockCategory>('CHURRINHOS')
   const [historyQuery, setHistoryQuery] = useState('')
   const view = tabs.some((tab) => tab.id === chosenView) ? chosenView : tabs[0]?.id
-  useAuditView('stock', view)
+  const sheetView = sheet === 'CHURRINHOS' ? 'planilla-churrinhos' : 'planilla-materias-primas'
+  useAuditView('stock', view === 'planilla' ? sheetView : view)
   const batchCodes = new Map(snapshot.batches.map((batch) => [batch.id, batch.code]))
   const movements = snapshot.movements.map((movement) => ({
     ...movement,

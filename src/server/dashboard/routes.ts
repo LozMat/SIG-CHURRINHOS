@@ -267,10 +267,10 @@ async function readDashboard(tx: Tx, range: z.infer<typeof filters>, access: Acc
   const stock = scope.stock ? await stockDashboard(tx, range, access, policy) : null
   const production = scope.production ? await productionDashboard(tx, range, policy) : null
   const accounting = scope.accounting ? await accountingDashboard(tx, range, access, policy) : null
-  return { stock, production, accounting }
+  return { data: { stock, production, accounting }, effectiveFilters: range }
 }
 
-export type DashboardData = Awaited<ReturnType<typeof readDashboard>>
+export type DashboardData = Awaited<ReturnType<typeof readDashboard>>['data']
 
 export function createDashboardRouter(db: PrismaClient, security: PrismaSecurityService) {
   const router = Router()
@@ -285,11 +285,11 @@ export function createDashboardRouter(db: PrismaClient, security: PrismaSecurity
       if (!allowed && input[key as keyof Filters] !== undefined)
         throw new HttpError(403, 'Filtro no disponible para este panel o perfil.', 'PERMISO_DENEGADO')
     }
-    const result = await db.$transaction((tx) => readDashboard(tx, input, access), { isolationLevel: 'RepeatableRead' })
+    const { data, effectiveFilters } = await db.$transaction((tx) => readDashboard(tx, input, access), { isolationLevel: 'RepeatableRead' })
     const intent = req.get('X-Dashboard-Action')
     const action = intent === 'clear' ? 'LIMPIAR_FILTROS' : intent === 'apply' ? 'APLICAR_FILTROS' : 'CONSULTAR_INDICADORES'
-    await readAudit(db, actor, scope.accounting ? 'CONTABILIDAD' : scope.production ? 'PRODUCCION' : 'STOCK', 'Panel', action, undefined, JSON.stringify(input))
-    res.json(result)
+    await readAudit(db, actor, scope.accounting ? 'CONTABILIDAD' : scope.production ? 'PRODUCCION' : 'STOCK', 'Panel', action, undefined, JSON.stringify(effectiveFilters))
+    res.json(data)
   })
   return router
 }

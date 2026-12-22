@@ -1,4 +1,4 @@
-import { useListActivity } from '../../application/activity'
+import { auditActivity, useListActivity } from '../../application/activity'
 import { usePanelNavigation } from '../ui/usePanelNavigation'
 import { matches } from '../../lib/search'
 import { PdfReport } from '../ui/PdfReport'
@@ -129,7 +129,10 @@ export default function InventoryCatalog({ kind, items, units, editable, onSave,
                   </td>
                   {(onHistory || editable) && <td data-pdf-omit className={cellClass}>
                     <div className="flex gap-2">
-                      {onHistory && <button className={secondaryClass} onClick={() => onHistory(item.code)} type="button">Historial</button>}
+                      {onHistory && <button className={secondaryClass} onClick={() => {
+                        void auditActivity({ action: 'detail', entity: 'Inventario', id: item.id })
+                        onHistory(item.code)
+                      }} type="button">Historial</button>}
                       {editable && <button className={secondaryClass} onClick={event => { panel.open(event.currentTarget); setEditing(item) }} type="button">Editar</button>}
                     </div>
                   </td>}

@@ -252,7 +252,7 @@ it.skipIf(!securityTestDatabaseUrl)(
   20000,
 )
 
-it.skipIf(!securityTestDatabaseUrl)('La sesión expirada genera un solo evento ante dos consultas simultáneas', async () => {
+it.skipIf(!securityTestDatabaseUrl)('La sesión expirada se registra una vez incluso si el navegador descarta la cookie', async () => {
   const { db, login, request, finish } = await startSecurityIntegration()
   try {
     const cookie = await login('auditor')
@@ -261,10 +261,34 @@ it.skipIf(!securityTestDatabaseUrl)('La sesión expirada genera un solo evento a
       where: { tokenHash: hashToken(cookie.split('=')[1]) },
       data: { fechaInicio: new Date(Date.now() - 60000), fechaExpiracion: new Date(Date.now() - 1000) },
     })
+    const { PrismaSecurityService } = await import('./auth')
+    const service = new PrismaSecurityService(db, async () => {})
+    await Promise.all([service.closeExpiredSessions(), service.closeExpiredSessions()])
     const attempts = await Promise.all([request('/auth/session', { cookie }), request('/auth/session', { cookie })])
     for (const res of attempts) expect(await res.json()).toEqual({ user: null })
     const events = await db.eventoAuditoria.findMany({ where: { idSesion: session.idSesion, accion: 'SESION_EXPIRADA' } })
-    expect(events).toEqual([expect.objectContaining({ idUsuario: session.idUsuario, resultado: 'OK' })])
+    expect(events).toEqual([expect.objectContaining({ idUsuario: session.idUsuario, fechaHora: session.fechaExpiracion, resultado: 'OK' })])
+  } finally {
+    await finish()
+  }
+})
+
+it.skipIf(!securityTestDatabaseUrl)('El resultado de una exportación corresponde al formato y sesión que la prepararon', async () => {
+  const { db, login, request, finish } = await startSecurityIntegration()
+  try {
+    const cookie = await login('admin')
+    const second = await login('admin')
+    const report = { kind: 'Auditoria', format: 'PDF' }
+    const prepared = await request('/reports/prepare', { cookie, body: { ...report, receipt: true } })
+    const { preparationId } = await prepared.json()
+    const body = { ...report, preparationId, result: 'ERROR' }
+    expect((await request('/reports/result', { cookie: second, body })).status).toBe(409)
+    expect((await request('/reports/result', { cookie, body: { ...body, format: 'CSV' } })).status).toBe(409)
+    expect((await request('/reports/result', { cookie, body })).status).toBe(204)
+    const results = await db.eventoAuditoria.findMany({
+      where: { idEntidadAfectada: BigInt(preparationId), accion: 'EXPORTAR_PDF' },
+    })
+    expect(results).toEqual([expect.objectContaining({ resultado: 'ERROR', idSesion: expect.any(BigInt) })])
   } finally {
     await finish()
   }

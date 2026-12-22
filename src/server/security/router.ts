@@ -33,6 +33,11 @@ const auditFilters = z.object({
   until: z.iso.datetime({ offset: true }).optional(),
 })
 
+// Los campos de búsqueda admiten texto libre. Solo se conservan códigos de catálogo.
+function auditCode(value?: string) {
+  return value && /^[A-Za-z_]{1,45}$/.test(value) ? value : undefined
+}
+
 function auditWhere(query: z.infer<typeof auditFilters>) {
   const from = query.from ? new Date(query.from) : undefined
   const until = query.until ? new Date(query.until) : undefined
@@ -58,6 +63,10 @@ export function createSecurityRouter(service: PrismaSecurityService, appUrl: str
 
   router.post('/activity', async (req, res) => {
     const input = z.discriminatedUnion('action', [
+      z.strictObject({
+        action: z.literal('detail'), entity: z.enum(['Receta', 'Produccion', 'Inventario', 'OperacionContable']),
+        id: z.number().int().positive().safe(),
+      }),
       z.strictObject({ action: z.literal('view'), module: z.enum(Object.keys(activityViews) as ActivityModule[]), view: z.string().max(40) }),
       z.strictObject({ action: z.literal('list'), entity: z.enum(['Catalogo','MovimientosStock','Recetas','Lotes','Accesos','Roles','Permisos','Usuarios','Operaciones']),
         searched: z.boolean(), filters: z.strictObject({
@@ -75,10 +84,16 @@ export function createSecurityRouter(service: PrismaSecurityService, appUrl: str
       const permissions = moduleCatalog.find(row => row.id === input.module)?.permissions ?? []
       const actor = await service.requireActor(req, ...permissions)
       await readAudit(service.db, actor, input.module === 'dashboard' ? 'PANEL' : input.module.toUpperCase(), 'Vista', 'ABRIR_VISTA', undefined, input.view)
+    } else if (input.action === 'detail') {
+      const module = { Receta: 'produccion', Produccion: 'produccion', Inventario: 'stock', OperacionContable: 'contabilidad' }[input.entity]
+      const permissions = moduleCatalog.find(row => row.id === module)?.permissions ?? []
+      const actor = await service.requireActor(req, ...permissions)
+      await readAudit(service.db, actor, module.toUpperCase(), input.entity, 'VER_DETALLE', input.id)
     } else if (input.action === 'list') {
-      const actor = await service.requireActor(req)
       const module = {Catalogo:'STOCK', MovimientosStock:'STOCK', Lotes:'PRODUCCION', Recetas:'PRODUCCION', Operaciones:'CONTABILIDAD',
         Accesos:'SEGURIDAD',Roles:'SEGURIDAD',Permisos:'SEGURIDAD',Usuarios:'SEGURIDAD'}[input.entity]
+      const permissions = moduleCatalog.find(row => row.id === module.toLowerCase())?.permissions ?? []
+      const actor = await service.requireActor(req, ...permissions)
       await readAudit(service.db, actor, module, input.entity, 'FILTRAR_LISTADO', undefined,
         JSON.stringify({...input.filters, busqueda:input.searched}))
     } else {
@@ -225,7 +240,13 @@ export function createSecurityRouter(service: PrismaSecurityService, appUrl: str
     // La lectura también deja un evento. El tope fija el universo durante la paginación.
     const upperId = query.upperId ?? Number((await service.db.eventoAuditoria.aggregate({_max:{idEvento:true}}))._max.idEvento ?? 0)
     const events = await listAuditEvents(service, (page - 1) * size, size + 1, auditWhere({...query,upperId}))
-    await readAudit(service.db, actor, 'SEGURIDAD', 'EventoAuditoria', 'CONSULTAR_AUDITORIA', query.eventId, JSON.stringify({ page, upperId, usuario:query.userId, sesion:query.sessionId, desde:query.from, hasta:query.until, resultado:query.result, entidadId:query.entityId, busqueda:!!query.text }))
+    await readAudit(service.db, actor, 'SEGURIDAD', 'EventoAuditoria', 'CONSULTAR_AUDITORIA', query.eventId, JSON.stringify({
+      pagina: page, hastaEvento: upperId, usuario: query.userId, sesion: query.sessionId,
+      desde: query.from, hasta: query.until, resultado: query.result, entidadId: query.entityId,
+      modulo: auditCode(query.module), accion: auditCode(query.action), entidad: auditCode(query.entity),
+      busqueda: !!query.text,
+      correlacion: query.correlationId,
+    }))
     res.json({ page, size, upperId, more:events.length>size, auditEvents:events.slice(0,size) })
   })
   router.get('/security/audit/:eventId/changes', async (req,res)=>{

@@ -64,6 +64,11 @@ if (serveFrontend) {
 app.use(apiError)
 
 const server = app.listen(serverPort, host, () => console.log(`SIG-Churrinhos en http://${host}:${serverPort}`))
+const expirationTimer = setInterval(() => {
+  void security.closeExpiredSessions().catch(() => console.error('No se pudo auditar el vencimiento de sesiones.'))
+}, 60_000)
+expirationTimer.unref()
+server.once('close', () => clearInterval(expirationTimer))
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.on(signal, () => server.close(() => { void db.$disconnect() }))
 }

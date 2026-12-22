@@ -14,13 +14,14 @@ export function useAuditView(module: ActivityModule, view?: string) {
     if (!view) { lastView.current = undefined; return }
     const key = module + '/' + view
     document.documentElement.dataset.auditView = key
-    const timer = window.setTimeout(() => {
-      if (lastView.current === key) return
+    let mounted = true
+    queueMicrotask(() => {
+      if (!mounted || lastView.current === key) return
       lastView.current = key
       void auditActivity({ action: 'view', module, view })
-    }, 0)
+    })
     return () => {
-      window.clearTimeout(timer)
+      mounted = false
       if (document.documentElement.dataset.auditView === key) delete document.documentElement.dataset.auditView
     }
   }, [module, view])

@@ -1,4 +1,4 @@
-import { useListActivity } from '../../application/activity'
+import { auditActivity, useListActivity } from '../../application/activity'
 import { usePanelNavigation } from '../ui/usePanelNavigation'
 import { PdfReport } from '../ui/PdfReport'
 import { useState, type FormEvent } from 'react'
@@ -84,7 +84,7 @@ export default function OperationsPanel({ operations, catalog, writableTypes, se
             {visible.map((operation) => (
               <tr className="hover:bg-slate-50" key={operation.id}>
                 <td className={cell}>{displayAccountingDate(operation.date)}</td>
-                <td className={cell}><button className={textLink} type="button" onClick={event => { panel.open(event.currentTarget); onCreateType(null); onSelectOperation(operation.id) }}>{operationLabels[operation.type]} #{operation.id}</button></td>
+                <td className={cell}><button className={textLink} type="button" onClick={event => { panel.open(event.currentTarget); onCreateType(null); onSelectOperation(operation.id); void auditActivity({ action: 'detail', entity: 'OperacionContable', id: operation.id }) }}>{operationLabels[operation.type]} #{operation.id}</button></td>
                 <td className={cell}>{operation.party ?? operation.concept ?? operation.reference ?? '—'}</td>
                 <td className={`${cell} whitespace-nowrap font-semibold`}>{accountingMoney.format(operation.total)}</td>
                 <td className={`${cell} whitespace-nowrap`}>{accountingMoney.format(operation.paid)}</td>

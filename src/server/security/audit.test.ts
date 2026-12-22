@@ -19,7 +19,7 @@ it('conserva la plantilla y el ID al rechazar, nunca el cuerpo, las cabeceras o 
     body: { password: secret },
   } as unknown as Request
   const correlationId = randomUUID()
-  await auditContext.run({ db, correlationId, actorId: 5n }, async () => {
+  await auditContext.run({ db, startedAt: new Date(), correlationId, actorId: 5n }, async () => {
     await recordFailure(req, 500)
     await recordFailure(req, 500)
   })

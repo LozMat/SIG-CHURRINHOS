@@ -1,4 +1,4 @@
-import { useListActivity } from '../../application/activity'
+import { auditActivity, useListActivity } from '../../application/activity'
 import { usePanelNavigation } from '../ui/usePanelNavigation'
 import Search from '../ui/Search'
 import {matches} from '../../lib/search'
@@ -80,7 +80,10 @@ export default function RecipeCatalog({ inventory, units, recipes, editable, onS
                 itemById={itemById}
                 key={recipe.id}
                 onNewVersion={button => { panel.open(button); setForm(recipe) }}
-                onToggle={() => setOpenRecipe((current) => current === recipe.id ? null : recipe.id)}
+                onToggle={() => {
+                  if (openRecipe !== recipe.id) void auditActivity({ action: 'detail', entity: 'Receta', id: recipe.id })
+                  setOpenRecipe(openRecipe === recipe.id ? null : recipe.id)
+                }}
                 recipe={recipe}
               />
             ))}

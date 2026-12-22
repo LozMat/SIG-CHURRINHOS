@@ -6,6 +6,7 @@ import type { AuditResult } from '../../domain/security'
 export type AuditInput = {
   actorId?: bigint | null
   sessionId?: bigint
+  occurredAt?: Date
   module: string
   action: string
   entity: string
@@ -22,6 +23,7 @@ export function writeAudit(
 ) {
   return db.eventoAuditoria.create({
     data: {
+      fechaHora: event.occurredAt,
       correlacion: auditContext.getStore()?.correlationId,
       vista: auditContext.getStore()?.view,
       idSesion: event.sessionId ?? auditContext.getStore()?.sessionId,
@@ -96,5 +98,9 @@ export function readAudit(
   entityId?: bigint | number,
   detail?: string,
 ) {
-  return writeAudit(db, { actorId: actor.id, ip: actor.ip, module, entity, entityId, action, detail })
+  // Las lecturas simultáneas pueden terminar en otro orden que el de llegada.
+  return writeAudit(db, {
+    actorId: actor.id, ip: actor.ip, module, entity, entityId, action, detail,
+    occurredAt: auditContext.getStore()?.startedAt,
+  })
 }

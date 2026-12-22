@@ -1,4 +1,4 @@
-import { useListActivity } from '../../application/activity'
+import { auditActivity, useListActivity } from '../../application/activity'
 import { usePanelNavigation } from '../ui/usePanelNavigation'
 import { batchStateLabels } from '../../domain/dashboard'
 import Search from '../ui/Search'
@@ -288,7 +288,7 @@ export default function ProductionBatches({
                 </td>}
                 <td className={cellClass}>{batch.responsible}</td>
                 <td className={`${cellClass} whitespace-nowrap`}>{dateLabel(batch.finishedAt)}</td>
-                <td data-pdf-omit className={cellClass}><button aria-expanded={selectedId === batch.id} className={secondaryClass} onClick={event => { panel.open(event.currentTarget); chooseBatch(batch.id) }} type="button">Ver lote</button></td>
+                <td data-pdf-omit className={cellClass}><button aria-expanded={selectedId === batch.id} className={secondaryClass} onClick={event => { panel.open(event.currentTarget); chooseBatch(batch.id); void auditActivity({ action: 'detail', entity: 'Produccion', id: batch.id }) }} type="button">Ver lote</button></td>
               </tr>
             ))}
           </Table>

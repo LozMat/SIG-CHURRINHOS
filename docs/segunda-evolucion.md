@@ -79,3 +79,35 @@ El arranque con `npm run dev` mostró disponibles la web en 8443, API en 3001, P
 - Se verificó Podman local, incluido el acceso autenticado de Adminer, la consulta del esquema y SQL de lectura. Docker Compose y Windows quedaron sin ejecución. La suite emite una advertencia de consultas concurrentes de `pg` para una futura versión mayor.
 
 En el panel general y en los indicadores de Stock, Producción y Contabilidad, elegí **Período → Histórico** para consultar todas las fechas con los demás filtros activos. Los gráficos históricos muestran los meses con registros. En **Contabilidad → Balances**, el botón **Histórico** limpia los límites de mes para consultar todos los períodos.
+
+## Actividad funcional del 22 de diciembre de 2026
+
+En Seguridad → Auditoría, buscá primero por usuario y día de Rosario para incluir intentos sin sesión. Abrí **Cambios vinculados** para ver la sesión y la vista. Con **ID de sesión** podés acotar la investigación y combinar módulo, acción, resultado y entidad. La consulta paginada fija un máximo de evento mientras navegás. Los eventos antiguos pueden carecer de sesión y vista.
+
+| Operación | Evidencia obtenida en Chromium y PostgreSQL |
+| --- | --- |
+| Ingreso y apertura del panel | #1872 y #1875–1876, una apertura y una consulta |
+| Selección de ventas | #1877–1881, año actual, producto terminado y artículo 16 |
+| PDF y limpieza | #1882–1884, preparación, entrega al diálogo y vuelta al período inicial |
+| Búsqueda de usuario | #1887, un evento al confirmar y salir del campo |
+| Alta por invitación y permiso directo | #1888 y #1891, misma cuenta de prueba con CLI_VER |
+| Salida y clave incorrecta | #1893 y #1894, sesión cerrada e intento rechazado atribuido al usuario |
+| Expiración sin cookie y reporte de otra sesión | Pruebas de integración en audit-coverage.integration.test.ts, un único vencimiento y rechazo HTTP 409 |
+
+[Sesión 206](evidencia-actividad/sesion-auditada.png) · [Filtro desplegado](evidencia-actividad/filtro-auditado.png) · [Intento rechazado](evidencia-actividad/ingreso-rechazado.png) · [Extracto cronológico de PostgreSQL](evidencia-actividad/eventos.json)
+
+El servidor obtiene identidad y sesión de la autenticación. Las vistas, selecciones y detalles abiertos en memoria son datos informados por el cliente. Las operaciones persistidas tienen sus propios eventos del servidor. La API registra la hora de recepción de lecturas y verifica el formato, informe y sesión de cada resultado de exportación. La entrega al diálogo de impresión o el inicio de descarga dependen del navegador. El guardado del archivo queda fuera de su confirmación. Se omite el texto libre de las búsquedas y se preservan los identificadores seleccionados y filtros estructurados.
+
+La API revisa hasta 100 sesiones vencidas por minuto y conserva como hora del evento la expiración real. El cierre también se intenta si llega una cookie vencida. La actualización condicional y el evento comparten transacción.
+
+### Repetir el recorrido
+
+Con una instancia de prueba local migrada, seed demo y Mailpit aislado, configurá `SIG_BROWSER_URL`, `SIG_TEST_MAILPIT_URL`, `SIG_TEST_DATABASE_URL` (misma base local terminada en `_test` que usa la API) y `SIG_SCREEN_DIR` (directorio existente). Con Playwright y Chromium disponibles ejecutá `node_modules/.bin/tsx scripts/actividad-auditoria.mjs`. El recorrido crea una cuenta de prueba y modifica sus permisos. Para verificar el extracto en esa base usá el identificador generado en la corrida.
+
+```sql
+SELECT id_evento, fecha_hora AT TIME ZONE 'UTC' AT TIME ZONE 'America/Argentina/Buenos_Aires' AS rosario,
+       id_usuario, id_sesion, vista, accion, resultado, correlacion
+FROM evento_auditoria
+WHERE id_sesion = 206 OR id_evento = 1894
+ORDER BY fecha_hora, id_evento;
+```

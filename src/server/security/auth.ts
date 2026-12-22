@@ -86,17 +86,31 @@ export class PrismaSecurityService {
     const ip = getRequestIp(req)
     const actor = await actorFromSession(this.db, where, ip)
     if (actor) return actor
-    const expired = await this.db.sesion.findFirst({
-      where: { ...where, activa: true, fechaExpiracion: { lte: new Date() } },
-      select: { idSesion: true, idUsuario: true, fechaExpiracion: true },
-    })
-    if (expired) await transact(this.db, async tx => {
-      const closed = await tx.sesion.updateMany({ where: { idSesion: expired.idSesion, activa: true },
-        data: { activa: false, fechaCierre: expired.fechaExpiracion } })
-      if (closed.count) await writeAudit(tx, { actorId: expired.idUsuario, sessionId: expired.idSesion, ip,
-        module: 'SEGURIDAD', entity: 'Sesion', entityId: expired.idSesion, action: 'SESION_EXPIRADA' })
-    })
+    await this.closeExpiredSessions(where.tokenHash)
     return null
+  }
+
+  // El navegador puede descartar la cookie sin volver a consultar la sesión.
+  async closeExpiredSessions(tokenHash?: string) {
+    const sessions = await this.db.sesion.findMany({
+      where: { tokenHash, activa: true, fechaExpiracion: { lte: new Date() } },
+      select: { idSesion: true, idUsuario: true, fechaExpiracion: true, ipOrigen: true },
+      orderBy: { fechaExpiracion: 'asc' },
+      take: 100,
+    })
+    for (const session of sessions) {
+      await transact(this.db, async tx => {
+        const closed = await tx.sesion.updateMany({
+          where: { idSesion: session.idSesion, activa: true, fechaExpiracion: session.fechaExpiracion },
+          data: { activa: false, fechaCierre: session.fechaExpiracion },
+        })
+        if (closed.count) await writeAudit(tx, {
+          actorId: session.idUsuario, sessionId: session.idSesion, ip: session.ipOrigen,
+          module: 'SEGURIDAD', entity: 'Sesion', entityId: session.idSesion,
+          action: 'SESION_EXPIRADA', occurredAt: session.fechaExpiracion,
+        })
+      })
+    }
   }
 
   async requireActor(req: Request, ...codes: PermissionCode[]): Promise<Actor> {

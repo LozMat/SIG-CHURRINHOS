@@ -92,3 +92,11 @@ El 22/12 a las 16:36:57 de Rosario, la petición identificada por `sig_probe=dia
 El arranque configura la raíz de Adminer con `infra/adminer/transporte.ini` y `respuesta.php`. Podman aplicó la configuración y dos arranques consecutivos conservaron el proceso. Se retiró la página temporal de diagnóstico. El control de salud verifica el tamaño en bytes del formulario. Los cuerpos mayores de 2 MiB siguen por bloques. Quedan sin verificar las descargas grandes y Docker Compose. Los logs registraron GET de Comando SQL con 200, que por sí solos no certifican el resultado de una consulta.
 
 El operador confirmó en la computadora remota el ingreso por la URL habitual de 58080, la apertura de una tabla y el resultado de `SELECT 1`. La sesión privada y el resultado visual fueron comprobados por el operador. El diagnóstico automático alcanza la redirección de autenticación.
+
+## Auditoría funcional y reconstrucción de sesión
+
+Se aplicaron las migraciones aditivas de sesión, vista y unicidad del resultado de exportación. Se incorporaron eventos de detalle en lotes, recetas, historial de artículos y operaciones. La planilla mensual identifica la categoría abierta. Las consultas registran los filtros efectivos y su hora de recepción. El vencimiento se audita incluso cuando el navegador ya eliminó la cookie.
+
+Chromium recorrió ventas en el panel general, filtros, PDF, búsqueda, invitación, permiso, salida, autenticación fallida y consulta de la bitácora. Los eventos de la sesión 206 y el rechazo #1894 se cotejaron con PostgreSQL de prueba. [Matriz y capturas](docs/segunda-evolucion.md#actividad-funcional-del-22-de-diciembre-de-2026). La prueba de navegador cubrió este circuito. Los demás detalles abiertos en memoria se revisaron por código.
+
+La suite completa con las bases aisladas y Mailpit pasó 100 pruebas en 34 archivos. Tras ampliar la cobertura se ejecutaron 12 pruebas de auditoría y paneles, incluida la validación de informes entre sesiones. Pasaron typecheck y build. Persisten los avisos de tamaño de Vite y de consultas concurrentes del cliente pg.
