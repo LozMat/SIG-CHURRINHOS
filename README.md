@@ -12,11 +12,12 @@ El flujo por defecto es **GNU/Linux**. Si clonás y ejecutás el proyecto con he
 
 ### GNU/Linux
 
-Usá Node.js 22 LTS desde 22.12 con npm. Para iniciar PostgreSQL y Mailpit localmente, usá Docker con Compose o Podman, que viene incluido en Bazzite.
+Usá Node.js 22 LTS desde 22.12 con npm. Para los contenedores, el proyecto usa Docker Compose si está disponible y, en su ausencia, Podman (incluido en Bazzite). Si trabajás por VS Code Tunnels, abrí la raíz del proyecto en la ventana remota y usá su terminal integrada.
 
-Si todavía no tenés `.env`, crealo con `cp .env.example .env`. Ejecutá cada paso después de que termine correctamente el anterior.
+**Primera instalación con una base de demostración nueva**
 
 ```bash
+test -f .env || cp .env.example .env
 npm ci
 npm run dev:services
 npm run db:migrate
@@ -24,43 +25,69 @@ npm run db:seed:demo
 npm run dev
 ```
 
-`npm run dev` levanta los servicios locales y comprueba frontend, API, PostgreSQL, Adminer y las dos interfaces de Mailpit. `npm run dev:services` permite prepararlos antes de migrar. Para servicios propios usá `SIG_EXTERNAL_SERVICES=1`. Con hosts externos no se gestionan contenedores. Producción usa `npm start` y no necesita la infraestructura de desarrollo.
+El paso `db:seed:demo` carga los [usuarios y datos de demostración](#datos-de-demostración). Omitilo si ya tenés una base con datos. Para una nueva base de trabajo, seguí las instrucciones de inicialización con `db:seed` en esa misma sección.
 
-- [Adminer](http://127.0.0.1:58080/) permite consultar esquemas, relaciones, filas y ejecutar SQL con el acceso PostgreSQL de `DATABASE_URL`. Elegí **PostgreSQL**, conservá el servidor sugerido (`postgres` en Compose, `10.0.2.2:55432` en Podman con pasta) e ingresá usuario, contraseña y base de tu entorno. Cada cambio SQL directo omite las validaciones de negocio. Reservalo para tareas administrativas autorizadas.
-- [Mailpit](http://127.0.0.1:58025/) recibe el correo SMTP local en 51025. Si figura detenido, revisá `podman ps -a` o `docker ps -a` y ejecutá `npm run dev:services`. El puerto 8025 es interno. Para trabajar desde otra máquina usá el reenvío privado descrito más abajo.
-- Configurá `ADMINER_PORT`, `MAILPIT_WEB_PORT`, los puertos de `SMTP_URL` y `DATABASE_URL` en `.env`. Se publican solo en 127.0.0.1. Podman conserva los puertos al reiniciar un contenedor existente. Ante diferencias revisá `podman port` y la configuración antes de recrearlo, conservando el volumen. El administrador de Podman requiere pasta con `--map-host-loopback`.
+### Arranque diario
 
-`npm run dev:services` usa Docker Compose si está disponible y, en su ausencia, usa Podman directamente. Espera a que PostgreSQL acepte conexiones por TCP. Con Podman, reutiliza los contenedores `sig-churrinhos-postgres`, `sig-churrinhos-mailpit` y `sig-churrinhos-adminer` y el volumen `sig-churrinhos-data`. Si la migración devuelve `P1001` o el seed devuelve `ECONNREFUSED`, verificá primero este paso y la dirección `DATABASE_URL` de `.env`.
-
-Si ya tenés una instancia de PostgreSQL y un servidor SMTP, podés empezar en `npm ci`. Configurá `DATABASE_URL`, `SMTP_URL` y `MAIL_FROM` en `.env` y ejecutá la carga demo sobre una base de demostración.
-
-- Aplicación en [localhost:8443](http://localhost:8443).
-- Bandeja de verificación y recuperación en [localhost:58025](http://localhost:58025).
-- PostgreSQL en `localhost:55432` y API interna en `localhost:3001`.
-
-Para elegir otro puerto web, usá `PORT=5173 npm run dev`. En PowerShell, asigná `$env:PORT=5173` antes de ejecutar el comando. Si publicás la aplicación, configurá `APP_URL` con su URL HTTPS para los enlaces de correo y la cookie segura.
-
-### Puertos para VS Code Tunnels
-
-Abrí la raíz del proyecto en una ventana remota de confianza y ejecutá en la terminal integrada una vez configurado el entorno:
+Con el proyecto instalado y la base migrada, ejecutá estos dos comandos desde la raíz.
 
 ```bash
 npm run dev:services
 npm run dev
 ```
 
-El primer comando inicia o reutiliza PostgreSQL, Mailpit y Adminer. El segundo comprueba puertos, inicia Express y Vite y verifica también el proxy. [La configuración del workspace](.vscode/settings.json) solicita a VS Code detectar las URL de la terminal y restaurar los puertos anteriores. La columna de salud refleja pruebas locales. El cliente de VS Code controla el reenvío y la autenticación. Verificá **Privado** en Puertos y abrí cada dirección en el navegador externo. Adminer bloquea su inclusión en un marco.
+El primero inicia o reutiliza PostgreSQL, Adminer y Mailpit. El segundo comprueba los puertos, inicia la API y la web y verifica el proxy `/api`. Para consultar los puertos efectivos y la salud local, ejecutá **`npm run dev:ports`** en otra terminal. El comando devuelve un código de error si no puede comprobar todos los servicios.
 
-| Destino HTTP en el anfitrión | Uso |
+### Puertos de desarrollo
+
+Estos son los valores predeterminados de [`.env.example`](.env.example) y los [scripts de desarrollo](scripts/dev-config.mjs). Desde otra computadora, usá las direcciones privadas de [VS Code Tunnels](#puertos-para-vs-code-tunnels).
+
+| Servicio | Acceso desde el anfitrión | Puerto interno del contenedor | Configuración en `.env` | Reenvío |
+| --- | --- | --- | --- | --- |
+| Aplicación | [http://127.0.0.1:8443](http://127.0.0.1:8443/) | — | `PORT` | Privado, incluye `/api` |
+| Adminer | [http://127.0.0.1:58080](http://127.0.0.1:58080/) | 8080 | `ADMINER_PORT` | Privado |
+| Mailpit Web | [http://127.0.0.1:58025](http://127.0.0.1:58025/) | 8025 | `MAILPIT_WEB_PORT` | Privado |
+| API Express | [http://127.0.0.1:3001/api/health](http://127.0.0.1:3001/api/health) | — | `API_PORT` | Privado, opcional para diagnóstico |
+| PostgreSQL | `localhost:55432` | 5432 | Puerto de `DATABASE_URL` | Solo local |
+| Mailpit SMTP | `localhost:51025` | 1025 | Puerto de `SMTP_URL` | Solo local |
+
+Si 8443 está ocupado, usá `PORT=5173 npm run dev`. En PowerShell, asigná `$env:PORT=5173` antes de ejecutar el comando. Podman conserva los puertos de los contenedores existentes. Si difieren de `.env`, revisá `podman port` para el contenedor afectado y conservá el volumen de datos.
+
+### Credenciales de PostgreSQL y Adminer
+
+Abrí **Adminer en el puerto 58080** y completá el formulario con estos valores si creaste la base con [`.env.example`](.env.example) sin modificar. Son credenciales públicas de ejemplo para desarrollo local. Para entrar en la aplicación usá las [cuentas de demostración](#datos-de-demostración).
+
+| Campo de Adminer | Valor predeterminado |
 | --- | --- |
-| 8443 | Aplicación y API por `/api` |
-| 58080 | Adminer con PostgreSQL y el servidor sugerido |
-| 58025 | Bandeja de Mailpit |
-| 3001 | Diagnóstico opcional en `/api/health` |
+| Sistema | PostgreSQL |
+| Servidor | Conservá el sugerido. En Podman con pasta es `10.0.2.2:55432` y en Docker Compose es `postgres` |
+| Usuario | `sig` |
+| Contraseña | `sig_dev_local` |
+| Base de datos | `sig_churrinhos` |
 
-Si falta una dirección, ejecutá `npm run dev:ports` para volver a emitir las URL verificadas. Si el cliente sigue sin detectarla, usá **Reenviar un puerto** solo para esa dirección. Conservá HTTP como protocolo de destino aun si el túnel ofrece HTTPS en el navegador. El comando devuelve un código de error si no pudo comprobar todos los servicios.
+La API, Prisma y los clientes SQL ejecutados en el anfitrión usan esta conexión de ejemplo.
 
-Si la dirección reenviada es HTTPS, copiá el origen completo de **la web** en `APP_URL` dentro de `.env` y reiniciá `npm run dev`. Vite admitirá ese host y la API usará ese origen para las solicitudes del navegador y los enlaces de correo. PostgreSQL (55432) y SMTP (51025) usan TCP y permanecen disponibles para sus clientes locales.
+```dotenv
+DATABASE_URL=postgresql://sig:sig_dev_local@localhost:55432/sig_churrinhos?schema=public
+```
+
+Si personalizaste la instalación, consultá `DATABASE_URL` en tu `.env`. El usuario y la contraseña aparecen antes de `@` y el nombre de la base después del puerto. Adminer se conecta desde su propio contenedor, donde `localhost` apunta al propio Adminer. Cambiar la contraseña en `.env` por sí solo no actualiza la de una base ya inicializada. Mantené las claves privadas fuera del repositorio y usá credenciales propias en producción.
+
+Para comprobar la conexión desde **Comando SQL** en Adminer, ejecutá `SELECT current_database(), current_user;`. Los cambios directos por SQL omiten las validaciones de negocio.
+
+### Puertos para VS Code Tunnels
+
+[La configuración del workspace](.vscode/settings.json) solicita a VS Code detectar las URL de la terminal y restaurar los puertos anteriores. El panel de npm comprueba la disponibilidad local. El cliente de VS Code controla el reenvío y la autenticación.
+
+1. En **Puertos**, verificá la visibilidad **Privado** y abrí la dirección reenviada de la web (8443), Adminer (58080) o Mailpit (58025) en el navegador externo. Adminer bloquea la vista previa incrustada.
+2. Si falta una dirección, ejecutá `npm run dev:ports` en la terminal integrada. Si el cliente sigue sin detectarla, usá **Reenviar un puerto** con el puerto del anfitrión. Conservá HTTP como protocolo de destino aunque el navegador use HTTPS.
+3. Si la dirección reenviada de la aplicación usa HTTPS, copiá su origen completo en `APP_URL` dentro de `.env` y reiniciá `npm run dev`. Vite admitirá ese host y la API usará ese origen para la sesión y los enlaces de correo.
+
+### Servicios propios y diagnóstico
+
+Para usar PostgreSQL y SMTP propios, configurá `SIG_EXTERNAL_SERVICES=1`, `DATABASE_URL`, `SMTP_URL` y `MAIL_FROM`. Con hosts externos tampoco se gestionan contenedores. Producción usa `npm start` y prescinde de la infraestructura de desarrollo.
+
+Ante `P1001` o `ECONNREFUSED`, revisá `DATABASE_URL` y la salida de `npm run dev:services`. Para comprobar el estado de los contenedores usá `podman ps -a` o `docker ps -a`. Podman reutiliza `sig-churrinhos-postgres`, `sig-churrinhos-mailpit`, `sig-churrinhos-adminer` y el volumen `sig-churrinhos-data`. Adminer requiere pasta con `--map-host-loopback` en Podman.
 
 ### Windows con Git y PowerShell
 
@@ -75,7 +102,7 @@ Si la dirección reenviada es HTTPS, copiá el origen completo de **la web** en 
 
 3. Si faltan Node o Docker, agregá `-Install` al comando del validador. WinGet descarga los instaladores de Node.js 22 y Docker Desktop según lo que falte. Si ya tenés una versión de Node incompatible, seleccioná una compatible y volvé a validar. Si WinGet no está disponible, instalá [Node.js 22 con el MSI para Windows](https://nodejs.org/en/download) y [Docker Desktop](https://docs.docker.com/desktop/setup/install/windows-install/) desde sus sitios oficiales.
 4. Tras instalar, abrí Docker Desktop con el motor de contenedores Linux. Seguí la [configuración de WSL 2 de Docker](https://docs.docker.com/desktop/features/wsl/) si Docker te pide habilitarla. Abrí una terminal nueva en el repositorio y ejecutá el validador de nuevo. Comprueba Node, npm, Compose y la conexión al motor. Si ya tenés PostgreSQL y SMTP configurados en `.env`, pasale `-ExternalServices` y empezá el bloque siguiente en `npm.cmd ci` después de preparar `.env`.
-5. Ejecutá estos comandos en orden. `npm.cmd` permite usar npm desde PowerShell aunque la política de scripts impida ejecutar `npm.ps1`.
+5. Para una instalación nueva de demostración, ejecutá estos comandos en orden. `npm.cmd` permite usar npm desde PowerShell aunque la política de scripts impida ejecutar `npm.ps1`.
 
    ```powershell
    if (-not (Test-Path .env)) { Copy-Item .env.example .env }
@@ -88,7 +115,7 @@ Si la dirección reenviada es HTTPS, copiá el origen completo de **la web** en 
 
 La aplicación queda en [localhost:8443](http://localhost:8443) y Mailpit en [localhost:58025](http://localhost:58025). Para cargar la actividad histórica, ejecutá `npm.cmd run db:seed:showcase` después del seed inicial.
 
-Al abrir esta carpeta con VS Code Remote Tunnels, la pestaña **Puertos** muestra el nombre de cada servicio cuando reenviás su puerto. Las etiquetas se definen en [`.vscode/settings.json`](.vscode/settings.json).
+Para los siguientes arranques usá `npm.cmd run dev:services` y `npm.cmd run dev`. Consultá los [puertos de desarrollo](#puertos-de-desarrollo) y las [credenciales de PostgreSQL y Adminer](#credenciales-de-postgresql-y-adminer).
 
 ## Datos de demostración
 
