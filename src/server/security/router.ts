@@ -45,7 +45,7 @@ function auditWhere(query: z.infer<typeof auditFilters>) {
   }
 }
 
-export function createSecurityRouter(service: PrismaSecurityService, appUrl: string) {
+export function createSecurityRouter(service: PrismaSecurityService, appUrl: string, { recoveryHints = false } = {}) {
   const router = Router()
   const cookie = { httpOnly: true, sameSite: 'strict', secure: new URL(appUrl).protocol === 'https:', path: '/' } as const
   const loginLimit = rateLimit(30, 15 * 60_000)
@@ -88,8 +88,19 @@ export function createSecurityRouter(service: PrismaSecurityService, appUrl: str
     res.json({ message: 'Correo verificado. Ya podés iniciar sesión.' })
   })
   router.post('/auth/forgot-password', emailLimit, async (req, res) => {
-    await service.requestEmail(mailAddress.parse(req.body).email, 'RESTABLECER_PASSWORD', getRequestIp(req))
-    res.json({ message: 'Si la cuenta está habilitada, vas a recibir un enlace. Si todavía no tenés cuenta, registrate primero.' })
+    const { email } = mailAddress.parse(req.body)
+    const status = await service.requestEmail(email, 'RESTABLECER_PASSWORD', getRequestIp(req))
+    if (!recoveryHints) {
+      res.json({ message: 'Si la cuenta está habilitada, vas a recibir un enlace. Si todavía no tenés cuenta, registrate primero.' })
+      return
+    }
+    const responses = {
+      missing: { message: 'Ese correo no está registrado. Revisá la dirección o registrate primero.', offerRegistration: true },
+      ineligible: { message: 'Esta cuenta no puede recuperar la contraseña por correo. Consultá con Administración.' },
+      recent: { message: 'Ya solicitaste un enlace hace menos de un minuto. Revisá tu correo o esperá un minuto para volver a intentarlo.' },
+      requested: { message: 'Solicitaste un enlace de recuperación. Revisá tu correo y la carpeta de spam.' },
+    }
+    res.json(responses[status])
   })
   const passwordLinks: { path: string; kind: PasswordTokenKind; message: string }[] = [
     { path: 'reset-password', kind: 'RESTABLECER_PASSWORD', message: 'Contraseña actualizada. Volvé a iniciar sesión.' },

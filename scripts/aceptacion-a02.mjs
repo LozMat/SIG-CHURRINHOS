@@ -68,6 +68,25 @@ const shot = async (name) => {
   if (process.env.SIG_SCREEN_DIR) await page.screenshot({ path: process.env.SIG_SCREEN_DIR + '/' + name + '.png' })
 }
 try {
+  await start()
+  await button('Olvidé mi contraseña').click()
+  await field('email').fill(email)
+  await button('Enviar enlace').click()
+  const privateHints = process.env.SIG_TEST_RECOVERY_HINTS === '1'
+  const uniform = /Si la cuenta está habilitada/
+  await page.getByRole('status').filter({ hasText: privateHints ? /no está registrado/ : uniform }).waitFor()
+  if (privateHints) {
+    await shot('correo-no-registrado')
+    await button('Corregir correo').click()
+    assert.equal(await field('email').inputValue(), email)
+    await button('Enviar enlace').click()
+    await button('Registrarme').click()
+    await page.getByRole('heading', { name: 'Crear cuenta' }).waitFor()
+    assert.equal(await field('email').inputValue(), email)
+  }
+  const inbox = await (await fetch(new URL('/api/v1/messages', mail))).json()
+  assert.ok(!inbox.messages.some((m) => m.To.some((t) => t.Address === email)))
+  console.log('Recuperación sin cuenta y sin envío OK')
   await login()
   await button(/^Panel de gestión/)
     .first()
@@ -119,7 +138,8 @@ try {
   await button('Olvidé mi contraseña').click()
   await field('email').fill(email.toUpperCase())
   await button('Enviar enlace').click()
-  await page.getByText(/registrate primero/).waitFor()
+  await page.getByRole('status').filter({ hasText: privateHints ? /Revisá tu correo/ : uniform }).waitFor()
+  assert.equal(await button('Registrarme').count(), 0)
   await openMail('reset-password')
   const recovered = password()
   await choosePassword(recovered, 'Guardar contraseña')

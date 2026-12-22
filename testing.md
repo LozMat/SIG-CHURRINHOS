@@ -209,7 +209,7 @@ La prueba cambia entre Vendedor, Administrador y Producción. Controlá los mens
 
 ### Segunda evolución operativa
 
-Con la aplicación de prueba anterior, `APP_URL` apuntando al mismo origen y un Mailpit exclusivo de pruebas, ejecutá el [segundo recorrido](scripts/aceptacion-a02.mjs). Ajustá la URL de Mailpit al puerto web asociado al SMTP de esa instancia. Para guardar dos capturas indicá un directorio existente en `SIG_SCREEN_DIR`.
+Con la aplicación de prueba anterior, `APP_URL` apuntando al mismo origen y un Mailpit exclusivo de pruebas, ejecutá el [segundo recorrido](scripts/aceptacion-a02.mjs). Ajustá la URL de Mailpit al puerto web asociado al SMTP de esa instancia. Para guardar capturas indicá un directorio existente en `SIG_SCREEN_DIR`. Con `npm start` el recorrido exige la misma respuesta para cuentas existentes y ausentes. Para verificar los avisos específicos, iniciá la aplicación de prueba con `npm run dev` y servicios locales. En la terminal del navegador agregá `SIG_TEST_RECOVERY_HINTS=1` al comando siguiente. La prueba comprueba las dos acciones de un correo inexistente, el autocompletado y la ausencia de envíos a esa dirección en Mailpit.
 
 ```bash
 NODE_PATH="$qa_dir/node_modules" SIG_PORTABLE_CHROMIUM=1 SIG_BROWSER_URL=http://127.0.0.1:58993 \

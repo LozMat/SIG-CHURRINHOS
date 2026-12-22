@@ -199,17 +199,18 @@ export class PrismaSecurityService {
       if (!eligible || recent) {
         await writeAudit(tx, { module:'SEGURIDAD', action, entity:'Usuario', entityId:row?.idUsuario, ip,
           result:'RECHAZADO', detail:recent?'Solicitud reciente.':'Cuenta no habilitada para este trámite.' })
-        return null
+        return { status: !row ? 'missing' : recent ? 'recent' : 'ineligible' } as const
       }
       await tx.tokenUsuario.updateMany({where:{idUsuario:row.idUsuario,tipo:kind,usadoEn:null},data:{usadoEn:new Date()}})
       const token = await createEmailToken(tx, row.idUsuario, kind)
       await writeAudit(tx, { module: 'SEGURIDAD', action, entity: 'Usuario', entityId: row.idUsuario, ip })
-      return {row,token}
+      return { status: 'requested', row, token } as const
     })
     // El tiempo de respuesta público es independiente de la latencia del servidor SMTP.
-    if (delivery) void this.sendToken(delivery.row, kind, delivery.token, ip, false)
+    if (delivery.status === 'requested') void this.sendToken(delivery.row, kind, delivery.token, ip, false)
       .catch(() => console.error('No se pudo registrar la incidencia de correo.'))
     await floor
+    return delivery.status
   }
 
   async sendToken(user: Usuario, kind: TipoTokenUsuario, token: string, ip: string, reportError = true) {

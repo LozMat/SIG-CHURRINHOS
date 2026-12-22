@@ -17,7 +17,7 @@ export function AccountField({ label, type, className, ...input }: ComponentProp
   )
 }
 
-export function AccountIdentityFields({ account }: { account?: AccountIdentity }) {
+export function AccountIdentityFields({ account }: { account?: Partial<AccountIdentity> }) {
   return (
     <>
       <AccountField label="Nombre completo" name="name" autoComplete="name" defaultValue={account?.name} required minLength={2} maxLength={100} />

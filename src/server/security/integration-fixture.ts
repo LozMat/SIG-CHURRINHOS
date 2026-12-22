@@ -17,7 +17,7 @@ import { DEMO_PASSWORD } from './seed'
 
 export const securityTestDatabaseUrl = process.env.SIG_TEST_DATABASE_URL
 
-export async function startSecurityIntegration(mailer: AccountMailer = async () => {}) {
+export async function startSecurityIntegration(mailer: AccountMailer = async () => {}, options?: { recoveryHints?: boolean }) {
   const url = securityTestDatabaseUrl && new URL(securityTestDatabaseUrl)
   if (!url || process.env.NODE_ENV !== 'test' || !/(?:^|[_-])(?:test|testing|qa)(?:$|[_-])/i.test(url.pathname.slice(1))) {
     throw new Error('SIG_TEST_DATABASE_URL debe apuntar a una base aislada cuyo nombre indique que es de pruebas.')
@@ -25,7 +25,7 @@ export async function startSecurityIntegration(mailer: AccountMailer = async () 
   const db = createPrisma(url.toString())
   const app = express()
   const security = new PrismaSecurityService(db, mailer)
-  app.use('/api', correlate(db), express.json(), createSecurityRouter(security, 'http://localhost'))
+  app.use('/api', correlate(db), express.json(), createSecurityRouter(security, 'http://localhost', options))
   app.use('/api', customerRouter(db, security))
   app.use('/api/policy', policyRouter(db, security))
   app.use('/api/stock', createStockRouter(db, security))

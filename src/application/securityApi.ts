@@ -127,7 +127,7 @@ export const securityApi = {
   logout: () => request<void>('/auth/logout', {}),
   register: (input: AccountIdentity & PasswordInput) => request<void>('/auth/register', input),
   verifyEmail: (token: string) => request<void>('/auth/verify-email', { token }),
-  forgotPassword: (email: string) => request<void>('/auth/forgot-password', { email }),
+  forgotPassword: (email: string) => request<{ message: string; offerRegistration?: boolean }>('/auth/forgot-password', { email }),
   setPasswordFromLink: (mode: Exclude<AuthLink['mode'], 'verify-email'>, token: string, input: PasswordInput) =>
     request<{ message: string }>(`/auth/${mode}`, { token, ...input }),
   checkPassword: (currentPassword: string) => request<{ valid: boolean }>('/auth/check-password', { currentPassword }),

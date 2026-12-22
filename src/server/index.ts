@@ -19,6 +19,11 @@ const webPort = Number(process.env.PORT ?? 8443)
 const serverPort = serveFrontend ? webPort : Number(process.env.API_PORT ?? 3001)
 const host = process.env.API_HOST ?? (serveFrontend ? '0.0.0.0' : '127.0.0.1')
 const appUrl = process.env.APP_URL ?? `http://localhost:${webPort}`
+// Solo el proceso de desarrollo con servicios locales puede revelar que falta una cuenta.
+const local = (host: string) => ['localhost', '127.0.0.1', '::1', '[::1]'].includes(host)
+const recoveryHints = !serveFrontend && process.env.npm_lifecycle_event === 'dev:api' &&
+  process.env.NODE_ENV !== 'production' && process.env.SIG_RECOVERY_HINTS !== '0' &&
+  local(host) && [process.env.DATABASE_URL, process.env.SMTP_URL].every(url => url && local(new URL(url).hostname))
 const db = createPrisma()
 const mailer = createAccountMailer({ appUrl, smtpUrl: process.env.SMTP_URL, from: process.env.MAIL_FROM })
 const security = new PrismaSecurityService(db, mailer)
@@ -42,7 +47,7 @@ app.get('/api/health', async (_req, res) => {
   await db.$queryRaw`SELECT 1`
   res.json({ status: 'ok' })
 })
-app.use('/api', createSecurityRouter(security, appUrl))
+app.use('/api', createSecurityRouter(security, appUrl, { recoveryHints }))
 app.use('/api', customerRouter(db, security))
 app.use('/api/policy', policyRouter(db, security))
 app.use('/api/stock', createStockRouter(db, security))

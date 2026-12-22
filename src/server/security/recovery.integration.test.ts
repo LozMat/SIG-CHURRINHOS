@@ -14,13 +14,16 @@ it.skipIf(!securityTestDatabaseUrl)(
     const credentials = { password: 'Luz-' + randomUUID(), passwordConfirmation: '' }
     credentials.passwordConfirmation = credentials.password
     const post = (path: string, body: unknown) => api.request('/auth/' + path, { body })
-    const forgot = (email: string) => post('forgot-password', { email })
+    // Un cliente público no puede activar los mensajes privados en el cuerpo de la solicitud.
+    const forgot = (email: string) => post('forgot-password', { email, recoveryHints: true })
     const reset = (token: string) => post('reset-password', { ...credentials, token })
     try {
       expect((await forgot('error')).status).toBe(400)
       const count = await api.db.tokenUsuario.count()
       const absent = await forgot(email)
       expect(absent.status).toBe(200)
+      const uniform = await absent.json()
+      expect(uniform).toEqual({ message: expect.stringContaining('Si la cuenta está habilitada') })
       expect(await api.db.tokenUsuario.count()).toBe(count)
       expect(sent).toHaveLength(0)
       const user = await api.db.usuario.create({
@@ -33,12 +36,12 @@ it.skipIf(!securityTestDatabaseUrl)(
           emailVerificadoEn: new Date(),
         },
       })
-      await forgot(email)
+      expect(await (await forgot(email)).json()).toEqual(uniform)
       expect(sent).toHaveLength(0)
       await api.db.usuario.update({ where: { email }, data: { estado: 'ACTIVO' } })
       const ok = await forgot('  ' + email.toUpperCase() + '  ')
-      expect(await ok.json()).toEqual(await absent.json())
-      await forgot(email)
+      expect(await ok.json()).toEqual(uniform)
+      expect(await (await forgot(email)).json()).toEqual(uniform)
       expect(sent).toHaveLength(1)
       const old = { tokenHash: hashToken(sent[0]) }
       await api.db.tokenUsuario.update({ where: old, data: { creadoEn: new Date(0) } })
@@ -67,3 +70,33 @@ it.skipIf(!securityTestDatabaseUrl)(
   },
   20000,
 )
+
+it.skipIf(!securityTestDatabaseUrl)('en desarrollo solo ofrece registrarse cuando el correo no existe', async () => {
+  const sent: string[] = []
+  const api = await startSecurityIntegration(async ({ email }) => { sent.push(email) }, { recoveryHints: true })
+  const email = randomUUID() + '@example.test'
+  const forgot = async () => {
+    const response = await api.request('/auth/forgot-password', { body: { email: '  ' + email.toUpperCase() + ' ' } })
+    expect(response.status).toBe(200)
+    return response.json()
+  }
+  try {
+    const before = await api.db.tokenUsuario.count()
+    expect(await forgot()).toEqual({ message: expect.stringContaining('no está registrado'), offerRegistration: true })
+    await api.db.usuario.create({
+      data: { nombre: 'Prueba', nombreUsuario: email.slice(0, 20), email, passwordHash: 'inaccesible', estado: 'ACTIVO' },
+    })
+    expect(await forgot()).toEqual({ message: expect.stringContaining('Consultá con Administración') })
+    await api.db.usuario.update({ where: { email }, data: { estado: 'INACTIVO', emailVerificadoEn: new Date() } })
+    expect(await forgot()).toEqual({ message: expect.stringContaining('Consultá con Administración') })
+    expect(await api.db.tokenUsuario.count()).toBe(before)
+    expect(sent).toHaveLength(0)
+    await api.db.usuario.update({ where: { email }, data: { estado: 'ACTIVO' } })
+    expect(await forgot()).toEqual({ message: expect.stringContaining('Revisá tu correo') })
+    expect(await forgot()).toEqual({ message: expect.stringContaining('hace menos de un minuto') })
+    expect(sent).toEqual([email])
+    expect(await api.db.tokenUsuario.count()).toBe(before + 1)
+  } finally {
+    await api.finish()
+  }
+})

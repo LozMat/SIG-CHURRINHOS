@@ -164,6 +164,7 @@ En PowerShell, asigná `$env:NODE_ENV='development'` y `$env:DB_RESET_TARGET='lo
 ## Criterios operativos
 
 - En Seguridad → Usuarios, **Restablecer contraseña** asigna una clave temporal. Solo un administrador autorizado puede hacerlo. El próximo ingreso exige cambiarla. **Enviar enlace por correo** conserva el circuito por correo para cuentas verificadas. Para una cuenta pendiente elegí **Reenviar activación**. La recuperación personal se inicia desde **Olvidé mi contraseña**.
+- En desarrollo privado, con `npm run dev` y la API, PostgreSQL y SMTP locales, un correo desconocido muestra [el aviso de registro](docs/evidencia-a02/correo-no-registrado.png). Podés corregir la dirección o registrarte sin volver a escribirla. Quien tenga acceso al entorno puede averiguar si una cuenta existe. Mantené el túnel privado. Para ocultar esta información también en desarrollo, configurá `SIG_RECOVERY_HINTS=0` en `.env` y reiniciá el servidor. Con `npm start` o `NODE_ENV=production` la respuesta es uniforme.
 - Para investigar una solicitud, buscá el encabezado `X-Correlation-ID` en Seguridad → Auditoría → Correlación y abrí **Cambios vinculados**. El acceso requiere permiso de auditoría.
 - Los paneles conservan filtros compatibles al cambiar de módulo. **Limpiar filtros** vuelve al mes en curso. El filtro por artículo selecciona comprobantes completos. Ventas y compras se agrupan por fecha contable y los cobros y pagos por fecha efectiva. El stock indica el saldo actual. Los intervalos se interpretan en Hora de Rosario.
 

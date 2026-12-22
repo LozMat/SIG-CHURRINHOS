@@ -36,12 +36,16 @@ export default function LoginScreen({ onLogin, authLink, onReturn }: LoginScreen
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [confirmation, setConfirmation] = useState('')
+  const [recoveryEmail, setRecoveryEmail] = useState('')
+  const [offerRegistration, setOfferRegistration] = useState(false)
   const setsPassword = mode === 'accept-invitation' || mode === 'reset-password' || mode === 'reset-admin-password'
 
   function selectMode(next: Mode) {
     setMode(next)
     setError('')
     setConfirmation('')
+    setOfferRegistration(false)
+    if (next === 'login') setRecoveryEmail('')
   }
 
   function returnToLogin() {
@@ -67,10 +71,14 @@ export default function LoginScreen({ onLogin, authLink, onReturn }: LoginScreen
           await securityApi.register({ ...readIdentity(form), ...readPassword(form) })
           setConfirmation('Revisá tu correo y abrí el enlace para activar la cuenta.')
           break
-        case 'forgot':
-          await securityApi.forgotPassword(fieldValue(form, 'email'))
-          setConfirmation('Si la cuenta está habilitada, vas a recibir un enlace. Si todavía no tenés cuenta, registrate primero.')
+        case 'forgot': {
+          const email = fieldValue(form, 'email').trim()
+          const result = await securityApi.forgotPassword(email)
+          setRecoveryEmail(email)
+          setOfferRegistration(result.offerRegistration === true)
+          setConfirmation(result.message)
           break
+        }
         case 'verify-email':
           if (!authLink) return
           await securityApi.verifyEmail(authLink.token)
@@ -105,7 +113,14 @@ export default function LoginScreen({ onLogin, authLink, onReturn }: LoginScreen
         {confirmation ? (
           <div className="space-y-4">
             <FormNotice message={confirmation} />
-            <button className={accountButton} onClick={returnToLogin} type="button">Continuar</button>
+            {offerRegistration ? (
+              <div className="flex flex-wrap gap-2">
+                <button className={accountButton} onClick={() => selectMode('register')} type="button">Registrarme</button>
+                <button className={secondaryButton} onClick={() => selectMode('forgot')} type="button">Corregir correo</button>
+              </div>
+            ) : (
+              <button className={accountButton} onClick={returnToLogin} type="button">Continuar</button>
+            )}
           </div>
         ) : (
           <form key={mode} onSubmit={submit}>
@@ -116,11 +131,11 @@ export default function LoginScreen({ onLogin, authLink, onReturn }: LoginScreen
                   <AccountField label="Contraseña" name="password" type="password" autoComplete="current-password" required />
                 </>
               )}
-              {mode === 'register' && <AccountIdentityFields />}
+              {mode === 'register' && <AccountIdentityFields account={{ email: recoveryEmail }} />}
               {mode === 'accept-invitation' && <p className="text-sm leading-6 text-slate-600">Elegí una contraseña para completar la configuración de tu cuenta.</p>}
               {(mode === 'register' || setsPassword) && <PasswordFields />}
               {(mode === 'forgot') && (
-                <AccountField label="Correo electrónico" name="email" type="email" autoComplete="email" required />
+                <AccountField label="Correo electrónico" name="email" type="email" autoComplete="email" defaultValue={recoveryEmail} maxLength={150} required />
               )}
               {mode === 'verify-email' && (
                 <p className="text-sm leading-6 text-slate-600">Confirmá el enlace que recibiste para validar tu dirección de correo electrónico.</p>
@@ -131,7 +146,7 @@ export default function LoginScreen({ onLogin, authLink, onReturn }: LoginScreen
           </form>
         )}
 
-        {!confirmation && (mode === 'login' ? (
+        {(!confirmation || offerRegistration) && (mode === 'login' ? (
           <nav className="mt-5 flex flex-wrap gap-x-4 gap-y-2 border-t border-slate-200 pt-4" aria-label="Opciones de cuenta">
             <AccountLink onClick={() => selectMode('register')}>Crear cuenta</AccountLink>
             <AccountLink onClick={() => selectMode('forgot')}>Olvidé mi contraseña</AccountLink>
