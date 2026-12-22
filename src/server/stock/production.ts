@@ -56,6 +56,10 @@ function requireState(batch: StoredBatch, ...allowed: ProductionStateName[]) {
 export async function saveBatch(tx: Tx, actorId: bigint, input: z.infer<typeof batchInput>, batchId?: bigint,
   historical?: { code: string; productionAt: Date }) {
   const recipe = await getRecipe(tx, BigInt(input.recipeId), true)
+  if (input.targetPieces !== undefined && (recipe.producto.item.unidadBase.codigo !== 'kg' ||
+    !recipe.producto.pesoUnitario.times(input.targetPieces).eq(input.targetUnits))) {
+    throw new DomainError('OBJETIVO_INVALIDO', 'El peso unitario no coincide con el objetivo. Actualizá los datos del producto.')
+  }
   if(!recipe.producto.item.unidadBase.permiteDecimal&&!Number.isInteger(input.targetUnits)) throw new DomainError('OBJETIVO_INVALIDO','Ingresá una cantidad entera de unidades.')
   const data = { fechaProduccion: input.productionDate ? new Date(`${input.productionDate}T12:00:00Z`) : undefined, idReceta: recipe.idReceta, idProducto: recipe.idProducto, cantidadObjetivo: input.targetUnits, observaciones: input.observations ?? '' }
   if (batchId !== undefined) {

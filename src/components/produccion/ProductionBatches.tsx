@@ -377,10 +377,16 @@ function PlanForm({
   const [recipeId, setRecipeId] = useState(recipes.find((recipe) => recipe.id === batch?.recipeId)?.id ?? 0)
   const [quantity, setQuantity] = useState(batch ? String(batch.targetUnits) : '')
   const recipe = recipes.find((candidate) => candidate.id === recipeId)
+  const [byPiece, setByPiece] = useState(false)
+  const weight = recipe?.unitWeight ?? 0
+  const whole = byPiece || recipe?.unitCode === 'u'
+  const grams = Math.round(weight * 1000)
+  const amount = Number(quantity)
+  const target = !byPiece ? amount : Number.isSafeInteger(amount) ? amount * grams / 1000 : 0
   const previous = batches
     .filter((b) => b.recipeId === recipeId && ['FINALIZADO', 'AJUSTADO'].includes(b.stateName))
     .sort((a, b) => Number(b.finishedAt) - Number(a.finishedAt))[0]
-  const requirements = useRequirements(preview, recipeId, Number(quantity))
+  const requirements = useRequirements(preview, recipeId, target)
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -388,7 +394,8 @@ function PlanForm({
     void onSave({
       recipeId,
       direct: !batch && (event.nativeEvent as SubmitEvent).submitter?.getAttribute('value') !== 'draft',
-      targetUnits: Number(quantity),
+      targetUnits: target,
+      targetPieces: byPiece ? Number(quantity) : undefined,
       observations: String(data.get('observations') ?? '').trim(),
       productionDate: String(data.get('productionDate') ?? '') || undefined,
     })
@@ -410,26 +417,43 @@ function PlanForm({
             }))}
             value={recipe && { id: recipe.id, name: recipe.productName, code: 'v' + recipe.version }}
             onChange={(entry) => {
+              setByPiece(false)
               setRecipeId(entry?.id ?? 0)
               setQuantity(String(recipes.find((r) => r.id === entry?.id)?.expectedYield ?? ''))
             }}
           />
-          <Field label={`Cantidad objetivo (${recipe?.unitCode ?? 'kg'})`}>
+          {recipe?.unitCode === 'kg' && weight > 0 && (
+            <Field label="Unidad del objetivo">
+              <select className={fieldClass} value={byPiece ? 'u' : 'kg'} onChange={(event) => {
+                const units = event.target.value === 'u'
+                const pieces = Math.round(target * 1000) / grams
+                setQuantity(!quantity ? '' : units ? (Number.isInteger(pieces) ? String(pieces) : '') : String(target))
+                setByPiece(units)
+              }}>
+                <option value="kg">Kilogramos (kg)</option>
+                <option value="u">Unidades · {numberFormatter.format(weight)} kg por unidad</option>
+              </select>
+            </Field>
+          )}
+          <Field label={`Cantidad objetivo (${whole ? 'u' : 'kg'})`}>
             <input
               className={fieldClass}
-              min={recipe?.unitCode === 'u' ? 1 : 0.001}
+              min={whole ? 1 : 0.001}
               onChange={(event) => setQuantity(event.target.value)}
               required
-              step={recipe?.unitCode === 'u' ? 1 : 0.001}
+              step={whole ? 1 : 0.001}
               type="number"
               value={quantity}
             />
           </Field>
+          {byPiece && target > 0 && <p className="self-end py-2 text-sm" role="status">
+            Objetivo en kg · {quantityLabel(target, 'kg')}
+          </p>}
           {previous && (
             <button
               className={secondaryClass}
               type="button"
-              onClick={() => setQuantity(String(previous.targetUnits))}
+              onClick={() => { setByPiece(false); setQuantity(String(previous.targetUnits)) }}
             >
               Repetir última producción · {previous.targetUnits} {recipe?.unitCode}
             </button>

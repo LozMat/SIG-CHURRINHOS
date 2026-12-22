@@ -43,7 +43,7 @@ it.skipIf(!securityTestDatabaseUrl)(
           await call('/stock/items', {
             name: code,
             code: code + (product ? 'PT' : 'MP'),
-            unit: product ? 'u' : 'kg',
+            unit: 'kg',
             kind: product ? 'PRODUCTO_TERMINADO' : 'MATERIA_PRIMA',
             flavor: 'Cacao',
             presentation: 'Caja',
@@ -101,7 +101,11 @@ it.skipIf(!securityTestDatabaseUrl)(
         const preview = await call('/stock/recipes/' + formula.id + '/preview?target=' + target)
         expect(preview[0]).toMatchObject({ requiredQuantity })
       }
-      const plan = { recipeId: recipe.id, targetUnits: 100, direct: true }
+      const plan = { recipeId: recipe.id, targetUnits: 100, targetPieces: 100, direct: true }
+      const mismatch = await request('/stock/batches', { cookie: operator, body: {...plan, targetPieces: 99} })
+      expect((await mismatch.json()).code).toBe('OBJETIVO_INVALIDO')
+      const fractional = await request('/stock/batches', { cookie: operator, body: {...plan, targetPieces: 1.5} })
+      expect(fractional.ok).toBe(false)
       const start = async () => '/stock/batches/' + (await call('/stock/batches', plan, operator)).id
       expect((await request('/stock/batches', { cookie: operator, body: plan })).status).toBe(409)
       await move(100)
@@ -214,7 +218,7 @@ it.skipIf(!securityTestDatabaseUrl)(
       })
       const draft = await call('/stock/batches', { ...plan, direct: false })
       const endpoint = '/stock/batches/' + draft.id
-      await call(endpoint, { ...plan, direct: false, targetUnits: 95 }, admin, 'PATCH')
+      await call(endpoint, { ...plan, direct: false, targetUnits: 95, targetPieces: 95 }, admin, 'PATCH')
       await call(endpoint + '/validate', {})
       for (const [entity, actions] of [
         [idProduccion, ['APROBAR_LOTE', 'INICIAR_LOTE', 'INFORMAR_MERMA', 'FINALIZAR_LOTE', 'AJUSTAR_LOTE']],

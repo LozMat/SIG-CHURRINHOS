@@ -17,7 +17,7 @@ export type StockInventoryRow = Omit<InventoryRow, 'kind' | 'updatedAt' | 'refer
 }
 
 export type StockMovementRow = MovementRow & { itemId: number; recordedAt: Date; relatedMovementId: number | null; reference: string | null }
-export type StockRecipe = RecipeRow & { productCode?:string; validFrom: Date; validTo: Date | null; details: { itemId: number; quantity: number; unitCode: string }[] }
+export type StockRecipe = RecipeRow & { unitWeight: number; productCode?:string; validFrom: Date; validTo: Date | null; details: { itemId: number; quantity: number; unitCode: string }[] }
 export type StockBatch = Omit<ProductionBatchRow, 'stateName'> & {
   reasons?:string[];lossCost?:number
   unit:string; approved:boolean; revision:number;estimate?:number;extraordinary:boolean;deviation:boolean;cost?:number
@@ -68,7 +68,7 @@ export interface ItemForm {
   unitWeight?: number
   active?: boolean
 }
-export interface BatchForm { direct?:boolean; recipeId: number; targetUnits: number; observations?: string; productionDate?: string }
+export interface BatchForm { direct?:boolean; recipeId: number; targetUnits: number; targetPieces?: number; observations?: string; productionDate?: string }
 export interface FinishBatchForm {
   abort?:boolean;revision?:number;reason?:string
   obtainedUnits: number

@@ -81,7 +81,7 @@ async function readStock(db: PrismaClient, actor: Actor) {
     })),
     recipes: recipes.map((row) => ({
       id: Number(row.idReceta), productCode:row.producto.item.codigo,productId: Number(row.idProducto), productName: row.producto.item.nombre, version: row.version,
-      expectedYield: Number(row.rendimientoEsperado), unitCode: row.producto.item.unidadBase.codigo, active: row.activa,
+      unitWeight: Number(row.producto.pesoUnitario), expectedYield: Number(row.rendimientoEsperado), unitCode: row.producto.item.unidadBase.codigo, active: row.activa,
       validFrom: row.fechaVigenciaDesde, validTo: row.fechaVigenciaHasta,
       details: row.detalles.map((line) => ({ itemId: Number(line.idMateriaPrima), quantity: Number(line.cantidadRequerida), unitCode: line.materiaPrima.unidadBase.codigo })),
     })),
