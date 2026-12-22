@@ -1,3 +1,4 @@
+import { usePanelNavigation } from '../ui/usePanelNavigation'
 import { PdfReport } from '../ui/PdfReport'
 import { matches } from '../../lib/search'
 import { useState, type FormEvent } from 'react'
@@ -19,6 +20,7 @@ export default function RolesView({ roles, permissions, canManage, onSaveRole, o
   const [filter,setFilter]=useState('')
   const [editing, setEditing] = useState<number | 'new' | null>(null)
   const { busy, message, error, perform } = useActionFeedback()
+  const panel = usePanelNavigation<HTMLFormElement>(editing)
   const activeRole = roles.find((role) => role.id === editing)
   const grouped = new Map<string, Permission[]>()
   for (const permission of permissions) {
@@ -44,7 +46,7 @@ export default function RolesView({ roles, permissions, canManage, onSaveRole, o
     <div className="space-y-5">
       <FormNotice message={message} error={error} />
       {canManage && editing !== null && (
-        <form className={panelStyle} key={editing} onSubmit={submit}>
+        <form {...panel.target} className={panelStyle} key={editing} onSubmit={submit}>
           <h2 className="mb-4 text-lg font-bold text-slate-950">{activeRole ? `Editar ${activeRole.name}` : 'Crear rol'}</h2>
           <fieldset className="space-y-4" disabled={busy}>
             <div className="grid gap-4 md:grid-cols-2">
@@ -81,7 +83,7 @@ export default function RolesView({ roles, permissions, canManage, onSaveRole, o
             </fieldset>
             <div className="flex gap-3">
               <button className={accountButton} type="submit">Guardar rol</button>
-              <button className={secondaryButton} onClick={() => setEditing(null)} type="button">Cancelar</button>
+              <button className={secondaryButton} onClick={() => { panel.back(); setEditing(null) }} type="button">Cancelar</button>
             </div>
           </fieldset>
         </form>
@@ -94,7 +96,7 @@ export default function RolesView({ roles, permissions, canManage, onSaveRole, o
               <h2 className="text-sm font-black uppercase tracking-wide text-slate-900">Permisos efectivos</h2>
               <p className="mt-1 text-xs text-slate-500">Incluye permisos heredados por roles compuestos.</p>
             </div>
-            {canManage && <button className={accountButton} disabled={busy} type="button" onClick={() => setEditing('new')}>Crear rol</button>}
+            {canManage && <button className={accountButton} disabled={busy} type="button" onClick={event => { panel.open(event.currentTarget); setEditing('new') }}>Crear rol</button>}
           </div>
           <PdfReport kind="Roles" className="px-4 py-2" title="Permisos efectivos por rol" metadata={[`${roles.length} roles`]}>
             <div className="overflow-auto">
@@ -130,7 +132,7 @@ export default function RolesView({ roles, permissions, canManage, onSaveRole, o
                 <pre className="mt-3 overflow-auto rounded-md bg-slate-800 p-3 text-xs leading-5 text-white">{role.tree.join('\n')}</pre>
                 {canManage && (
                   <div className="mt-3 flex gap-2">
-                    <button className={secondaryButton} disabled={busy} onClick={() => setEditing(role.id)} type="button">Editar</button>
+                    <button className={secondaryButton} disabled={busy} onClick={event => { panel.open(event.currentTarget); setEditing(role.id) }} type="button">Editar</button>
                     <button
                       className={secondaryButton}
                       disabled={busy}

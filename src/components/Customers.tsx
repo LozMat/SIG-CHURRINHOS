@@ -1,3 +1,4 @@
+import { usePanelNavigation } from './ui/usePanelNavigation'
 import { useEffect, useState, type FormEvent } from 'react'
 import type { User } from '../domain/security'
 import { api, sendJson } from '../lib/api'
@@ -113,6 +114,7 @@ export default function Customers({ user }: { user: User }) {
   const [form, setForm] = useState<'edit' | 'new'>()
   const [rows, setRows] = useState<RequestRow[]>([])
   const [error, setError] = useState('')
+  const panel = usePanelNavigation<HTMLElement>(null)
   const [sale, setSale] = useState('')
   const [loading, setLoading] = useState(true)
   const [revision, refresh] = useState(0)
@@ -249,7 +251,7 @@ export default function Customers({ user }: { user: User }) {
                 {o.anuladaEn ? 'Anulada' : 'Confirmada'} ·{' '}
                 {o.detalles.map((d) => d.cantidad + ' × ' + d.concepto).join(', ')}{' '}
                 {!o.anuladaEn && (
-                  <button className={secondary} onClick={() => setSale(String(o.id))}>
+                  <button className={secondary} onClick={event => { panel.open(event.currentTarget); setSale(String(o.id)) }}>
                     Reasignar
                   </button>
                 )}
@@ -258,7 +260,7 @@ export default function Customers({ user }: { user: User }) {
           </section>
         )
       )}
-      <section className={card + ' space-y-3'}>
+      <section {...panel.target} className={card + ' space-y-3'}>
         <h2 className="font-bold">Reasignar una venta finalizada</h2>
         <form
           className="flex items-end flex-wrap gap-3"
