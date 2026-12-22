@@ -1,3 +1,4 @@
+import { usePanelNavigation } from '../ui/usePanelNavigation'
 import { PdfReport } from '../ui/PdfReport'
 import { useState, type FormEvent } from 'react'
 import {
@@ -32,6 +33,7 @@ export default function OperationsPanel({ operations, catalog, writableTypes, se
   const [notice, setNotice] = useState('')
   const today = currentAccountingDate()
   const selected = operations.find(({ id }) => id === selectedOperation)
+  const panel = usePanelNavigation(createType ?? selected?.id)
   const visible = operations.filter((operation) => (
     (!operationId||operation.id===Number(operationId)) && (!type || operation.type === type) && (!startDate || operation.date.slice(0, 10) >= startDate) && (!endDate || operation.date.slice(0, 10) <= endDate)
   ))
@@ -49,21 +51,21 @@ export default function OperationsPanel({ operations, catalog, writableTypes, se
       <FormNotice message={notice} />
       {writableTypes.length > 0 && (
         <div className="flex flex-wrap gap-2">
-          {writableTypes.map((item) => <button className={createType === item ? primary : secondary} key={item} disabled={!catalog} onClick={() => { onCreateType(item); onSelectOperation(null); setNotice('') }} type="button">{item === 'COMPRA' || item === 'VENTA' ? 'Nueva' : 'Nuevo'} {operationLabels[item].toLocaleLowerCase('es-AR')}</button>)}
+          {writableTypes.map((item) => <button className={createType === item ? primary : secondary} key={item} disabled={!catalog} onClick={event => { panel.open(event.currentTarget); onCreateType(item); onSelectOperation(null); setNotice('') }} type="button">{item === 'COMPRA' || item === 'VENTA' ? 'Nueva' : 'Nuevo'} {operationLabels[item].toLocaleLowerCase('es-AR')}</button>)}
         </div>
       )}
-      {createType && catalog && writableTypes.includes(createType) && <OperationForm key={createType} type={createType} catalog={catalog} operations={operations} onSave={saveOperation} onClose={() => onCreateType(null)} />}
+      {createType && catalog && writableTypes.includes(createType) && <div {...panel.target} role="region" aria-label="Nueva operación"><OperationForm key={createType} type={createType} catalog={catalog} operations={operations} onSave={saveOperation} onClose={() => { panel.back(); onCreateType(null) }} /></div>}
       {selected && !createType && (
-        <OperationDetails
+        <div {...panel.target}><OperationDetails
           key={selected.id}
           operation={selected}
           catalog={catalog}
           canWrite={writableTypes.includes(selected.type)}
-          onClose={() => onSelectOperation(null)}
+          onClose={() => { panel.back(); onSelectOperation(null) }}
           onChange={onChange}
           onShowMovements={onShowMovements}
           onRenewed={(operation) => { setNotice(`Egreso recurrente registrado (#${operation.id}).`); onSelectOperation(operation.id) }}
-        />
+        /></div>
       )}
       <section className="space-y-3" aria-labelledby="operation-history">
         <h2 id="operation-history" className="text-lg font-bold text-slate-950">Historial de operaciones</h2>
@@ -80,7 +82,7 @@ export default function OperationsPanel({ operations, catalog, writableTypes, se
             {visible.map((operation) => (
               <tr className="hover:bg-slate-50" key={operation.id}>
                 <td className={cell}>{displayAccountingDate(operation.date)}</td>
-                <td className={cell}><button className={textLink} type="button" onClick={() => { onCreateType(null); onSelectOperation(operation.id) }}>{operationLabels[operation.type]} #{operation.id}</button></td>
+                <td className={cell}><button className={textLink} type="button" onClick={event => { panel.open(event.currentTarget); onCreateType(null); onSelectOperation(operation.id) }}>{operationLabels[operation.type]} #{operation.id}</button></td>
                 <td className={cell}>{operation.party ?? operation.concept ?? operation.reference ?? '—'}</td>
                 <td className={`${cell} whitespace-nowrap font-semibold`}>{accountingMoney.format(operation.total)}</td>
                 <td className={`${cell} whitespace-nowrap`}>{accountingMoney.format(operation.paid)}</td>

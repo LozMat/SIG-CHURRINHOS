@@ -1,3 +1,4 @@
+import { usePanelNavigation } from '../ui/usePanelNavigation'
 import { PdfReport } from '../ui/PdfReport'
 import { useCallback, useState, type FormEvent } from 'react'
 import { accountingApi, accountingMoney, currentAccountingDate, type AccountingPeriod, type Balance } from '../../application/accountingApi'
@@ -59,6 +60,11 @@ export default function BalancesPanel({ revision, canGenerate, canSetEquity, onC
   }
 
   const snapshot = details.data?.id === selectedId ? details.data : null
+  const panel = usePanelNavigation<HTMLElement>(snapshot?.id)
+  function selectBalance(id: number, button: HTMLButtonElement) {
+    panel.open(button)
+    setSelectedId(id)
+  }
   const currentGeneral = general.data
   const periodFilters = [
     filters.from && `Desde ${filters.from.split('-').reverse().join('/')}`,
@@ -108,18 +114,18 @@ export default function BalancesPanel({ revision, canGenerate, canSetEquity, onC
                   { label: 'Períodos incluidos', value: String(currentGeneral.periodCount) },
                 ]} />
               )}
-              <BalanceTable balances={currentGeneral.balances} onSelect={setSelectedId} />
+              <BalanceTable balances={currentGeneral.balances} onSelect={selectBalance} />
             </div>
           </PdfReport>
         </>
       )}
       {view === 'history' && history.data && <PdfReport kind="Balances" title="Balances mensuales"
         metadata={[...periodFilters, `${history.data.length} versiones`]} disabled={activeQuery.loading}>
-        <BalanceTable balances={history.data} onSelect={setSelectedId} />
+        <BalanceTable balances={history.data} onSelect={selectBalance} />
       </PdfReport>}
       {selectedId && !snapshot && details.loading && <p className="text-sm text-slate-500" role="status">Cargando versión del balance…</p>}
       {snapshot && (
-        <section className="space-y-4" aria-label="Detalle de balance">
+        <section {...panel.target} className="space-y-4" aria-label="Detalle de balance">
           <div className={`${card} flex flex-wrap items-center justify-between gap-2`}>
             <div><h2 className="text-lg font-bold text-slate-950">{snapshot.period.split('-').reverse().join('/')} · Versión {snapshot.version}</h2><p className="text-sm text-slate-600">Generado {formatDate(new Date(snapshot.generatedAt))} · {snapshot.generatedBy}</p></div>
             <div className="flex flex-wrap gap-2">
@@ -129,7 +135,7 @@ export default function BalancesPanel({ revision, canGenerate, canSetEquity, onC
                 ['Fecha', 'Operación', 'Tipo', 'Categoría', 'Concepto', 'Importe ARS', 'Estado', 'Saldo ARS'],
                 ...snapshot.rows.map((row) => [row.date, row.operationId ?? '', row.type, row.category, row.concept, row.amount, row.status, row.runningBalance]),
               ])}>Exportar versión CSV</button>
-              <button className={secondary} onClick={() => setSelectedId(null)} type="button">Cerrar detalle</button>
+              <button className={secondary} onClick={() => { panel.back(); setSelectedId(null) }} type="button">Cerrar detalle</button>
             </div>
           </div>
           <PdfReport kind="Balances" title={`Balance mensual · ${snapshot.period.split('-').reverse().join('/')} · Versión ${snapshot.version}`}
@@ -160,12 +166,12 @@ export default function BalancesPanel({ revision, canGenerate, canSetEquity, onC
   )
 }
 
-function BalanceTable({ balances, onSelect }: { balances: Balance[]; onSelect: (id: number) => void }) {
+function BalanceTable({ balances, onSelect }: { balances: Balance[]; onSelect: (id: number, button: HTMLButtonElement) => void }) {
   return (
     <LedgerTable headings={['Período', 'Versión', 'Ingresos', 'Egresos', 'Resultado', 'Generación', 'Estado']}>
       {balances.map((balance) => (
         <tr className="hover:bg-slate-50" key={balance.id}>
-          <td className={cell}><button className={textLink} onClick={() => onSelect(balance.id)} type="button">{balance.period.split('-').reverse().join('/')}</button></td>
+          <td className={cell}><button className={textLink} onClick={event => onSelect(balance.id, event.currentTarget)} type="button">{balance.period.split('-').reverse().join('/')}</button></td>
           <td className={cell}>{balance.version}</td>
           <td className={`${cell} whitespace-nowrap`}>{accountingMoney.format(balance.income)}</td>
           <td className={`${cell} whitespace-nowrap`}>{accountingMoney.format(balance.expenses)}</td>

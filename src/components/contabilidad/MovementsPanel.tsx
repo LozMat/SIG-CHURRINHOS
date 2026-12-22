@@ -1,3 +1,4 @@
+import { usePanelNavigation } from '../ui/usePanelNavigation'
 import { PdfReport } from '../ui/PdfReport'
 import { useCallback, useState, type FormEvent } from 'react'
 import { accountingApi, accountingMoney, displayAccountingDate, type Category, type Movement, type MovementQuery, type Operation } from '../../application/accountingApi'
@@ -15,6 +16,7 @@ export default function MovementsPanel({ categories, revision, onOpenOperation, 
   operation: Pick<Operation, 'id' | 'type'> | null
   onClearOperation: () => void
 }) {
+  const history = usePanelNavigation<HTMLElement>(operation?.id)
   const [filters, setFilters] = useState<MovementQuery>({})
   const operationId = operation ? String(operation.id) : filters.operationId
   const load = useCallback((signal: AbortSignal) => accountingApi.movements({ ...filters, operationId }, signal), [filters, operationId])
@@ -27,7 +29,7 @@ export default function MovementsPanel({ categories, revision, onOpenOperation, 
   }
 
   return (
-    <section className="space-y-4">
+    <section {...history.target} aria-label="Movimientos económicos" className="space-y-4">
       <form className={card} onSubmit={submit}>
         <h2 className="mb-3 text-lg font-bold text-slate-950">Movimientos económicos</h2>
         {operation && <div className="mb-3 flex flex-wrap items-center gap-3 rounded-md bg-cyan-50 px-3 py-2 text-sm text-cyan-950">
@@ -70,12 +72,13 @@ export default function MovementsPanel({ categories, revision, onOpenOperation, 
 
 export function MovementTable({ rows, onOpenOperation }: { rows: Movement[]; onOpenOperation?: (id: number) => void }) {
   const [selected, setSelected] = useState<number | null>(null)
+  const panel = usePanelNavigation(selected)
   const active = rows.find(({ id }) => id === selected)
   return (
     <div className="space-y-3">
       {active && (
-        <div data-pdf-omit className={`${card} text-sm text-slate-700`}>
-          <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-bold text-slate-950">Movimiento #{active.id} · {active.concept}</h3><button className={secondary} type="button" onClick={() => setSelected(null)}>Cerrar detalle</button></div>
+        <div {...panel.target} role="region" aria-label="Detalle de movimiento" data-pdf-omit className={`${card} text-sm text-slate-700`}>
+          <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-bold text-slate-950">Movimiento #{active.id} · {active.concept}</h3><button className={secondary} type="button" onClick={() => { panel.back(); setSelected(null) }}>Cerrar detalle</button></div>
           <dl className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <div><dt className="text-xs text-slate-500">Usuario</dt><dd>{active.actor ?? '—'}</dd></div>
             <div><dt className="text-xs text-slate-500">Medio de pago</dt><dd>{paymentLabels[active.paymentMethod] ?? active.paymentMethod}</dd></div>
@@ -90,7 +93,7 @@ export function MovementTable({ rows, onOpenOperation }: { rows: Movement[]; onO
           <tr key={movement.id} className="hover:bg-slate-50">
             <td className={`${cell} whitespace-nowrap`}>{displayAccountingDate(movement.date)}</td>
             <td className={cell}>
-              <button className={`${textLink} text-left`} type="button" onClick={() => setSelected(movement.id)}>{movement.concept}</button>
+              <button className={`${textLink} text-left`} type="button" onClick={event => { panel.open(event.currentTarget); setSelected(movement.id) }}>{movement.concept}</button>
               {movement.operationId !== null && <div className="mt-1 text-xs text-slate-500">
                 {operationLabels[movement.origin]} #{movement.operationId}{movement.reference && ` · ${movement.reference}`}
               </div>}
