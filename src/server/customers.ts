@@ -125,7 +125,7 @@ export function customerRouter(db: PrismaClient, security: PrismaSecurityService
    WITH options AS (${source}), search AS (SELECT lower(unaccent(${q}::text)) term)
    SELECT options.* FROM options, search
    WHERE term='' OR ${documentMatch} OR EXISTS (SELECT FROM unnest(terms) f WHERE strpos(lower(unaccent(f)),term)>0)
-   ORDER BY (${exactDocument} OR EXISTS (SELECT FROM unnest(terms) f WHERE lower(unaccent(f))=term)) DESC,
+   ORDER BY ${sale ? Prisma.sql`(stock <= 0) ASC,` : Prisma.empty} (${exactDocument} OR EXISTS (SELECT FROM unnest(terms) f WHERE lower(unaccent(f))=term)) DESC,
     lower(unaccent(name)),id LIMIT 21 OFFSET ${page * 20}`)
     res.json({
       columns: policy[entity],

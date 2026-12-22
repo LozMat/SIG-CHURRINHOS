@@ -1,4 +1,6 @@
 import { useEffect, useState, useId, useRef } from 'react'
+import { numberFormatter } from '../../lib/format'
+import { accountingMoney } from '../../application/accountingApi'
 import { normalizeSearch } from '../../lib/search'
 import { api } from '../../lib/api'
 import { inputClass, secondary } from '../contabilidad/AccountingControls'
@@ -22,7 +24,16 @@ export type Option = {
 }
 type Page = { rows: Option[]; more: boolean; columns: (keyof typeof fields)[] }
 type Props = {
-  entity: 'clients' | 'products' | 'materials' | 'local' | 'panelItems' | 'panelProducts' | 'panelMaterials' | 'panelCustomers' | 'panelPresentations'
+  entity:
+    | 'clients'
+    | 'products'
+    | 'materials'
+    | 'local'
+    | 'panelItems'
+    | 'panelProducts'
+    | 'panelMaterials'
+    | 'panelCustomers'
+    | 'panelPresentations'
   options?: Option[]
   consume?: boolean
   label: string
@@ -121,7 +132,7 @@ export default function Search({
           aria-autocomplete="list"
           aria-activedescendant={active >= 0 ? id + '-' + active : undefined}
           className={inputClass + ' min-w-0'}
-          placeholder={placeholder ?? 'Buscar por nombre o código'}
+          placeholder={value ? value.name + ' · ' + value.code : (placeholder ?? 'Buscar por nombre o código')}
           value={open ? q : value ? value.name + ' · ' + value.code : ''}
           required={required && !value}
           onFocus={() => setOpen(true)}
@@ -208,29 +219,58 @@ export default function Search({
                     id={id + '-' + index}
                     type="button"
                     role="option"
-                    aria-selected={index === active}
+                    aria-selected={row.id === value?.id && !out}
                     disabled={out}
                     tabIndex={-1}
                     onClick={() => choose(row)}
                     className={
-                      'w-full text-left rounded-md p-2 hover:bg-cyan-50 ' +
+                      'w-full text-left rounded-md p-2 ' +
+                      (out ? 'cursor-not-allowed ' : 'hover:bg-slate-50 ') +
                       (index === active ? 'ring-2 ring-inset ring-cyan-600 ' : '') +
-                      (out ? 'bg-red-50 text-red-800' : low ? 'bg-amber-50 text-amber-900' : '')
+                      (out ? 'bg-rose-50 text-rose-700' : low ? 'bg-amber-50 text-amber-700' : '')
                     }
                   >
-                    {data.columns
-                      .map((field) =>
-                        field === 'price'
-                          ? row.price == null
-                            ? 'Sin precio'
-                            : '$' + row.price
-                          : field === 'stock'
-                            ? 'Stock ' + row.stock
-                            : row[field],
-                      )
-                      .filter((v) => v != null)
-                      .join(' · ')}{' '}
-                    {out ? ' · Agotado' : low ? ' · Stock bajo' : ''}
+                    {entity === 'products' ? (
+                      <span className="grid gap-1">
+                        <span className="font-semibold">
+                          {data.columns.includes('name') && row.name}
+                          {data.columns.includes('code') && <span className="ml-2 text-xs">{row.code}</span>}
+                        </span>
+                        <span className="flex flex-wrap gap-x-3 text-xs tabular-nums">
+                          {data.columns.includes('price') && (
+                            <span>
+                              {row.price == null ? 'Sin precio' : accountingMoney.format(row.price) + '/kg'}
+                            </span>
+                          )}
+                          {data.columns.includes('stock') && (
+                            <span>
+                              Stock {numberFormatter.format(row.stock ?? 0)}
+                              {data.columns.includes('unit') && ' ' + row.unit}
+                            </span>
+                          )}
+                          {!data.columns.includes('stock') && data.columns.includes('unit') && (
+                            <span>{row.unit}</span>
+                          )}
+                          {(out || low) && <strong>{out ? 'Agotado' : 'Stock bajo'}</strong>}
+                        </span>
+                      </span>
+                    ) : (
+                      <>
+                        {data.columns
+                          .map((field) =>
+                            field === 'price'
+                              ? row.price == null
+                                ? 'Sin precio'
+                                : '$' + row.price
+                              : field === 'stock'
+                                ? 'Stock ' + row.stock
+                                : row[field],
+                          )
+                          .filter((v) => v != null)
+                          .join(' · ')}{' '}
+                        {out ? ' · Agotado' : low ? ' · Stock bajo' : ''}
+                      </>
+                    )}
                   </button>
                   {out && allowNegative && (
                     <button type="button" className={secondary} onClick={() => choose(row)}>
