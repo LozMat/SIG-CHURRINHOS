@@ -128,7 +128,7 @@ export default function LoginScreen({ onLogin, authLink, onReturn }: LoginScreen
               {mode === 'login' && (
                 <>
                   <AccountField label="Usuario o correo" name="identifier" autoComplete="username" required autoFocus />
-                  <AccountField label="Contraseña" name="password" type="password" autoComplete="current-password" required />
+                  <LoginPassword />
                 </>
               )}
               {mode === 'register' && <AccountIdentityFields account={{ email: recoveryEmail }} />}
@@ -161,4 +161,29 @@ export default function LoginScreen({ onLogin, authLink, onReturn }: LoginScreen
 
 function AccountLink({ children, onClick }: { children: string; onClick: () => void }) {
   return <button className="text-sm font-semibold text-cyan-800 underline-offset-4 hover:underline" type="button" onClick={onClick}>{children}</button>
+}
+
+function LoginPassword() {
+  const [visible, setVisible] = useState(false)
+  const action = visible ? 'Ocultar contraseña' : 'Mostrar contraseña'
+
+  return (
+    <div className="relative [&_input]:pr-12">
+      <AccountField label="Contraseña" name="password" type={visible ? 'text' : 'password'} autoComplete="current-password" required />
+      <button
+        type="button"
+        aria-label={action}
+        title={action}
+        aria-pressed={visible}
+        onClick={() => setVisible(current => !current)}
+        className="absolute bottom-0 right-0 grid h-[2.375rem] w-11 place-items-center rounded-md text-slate-500 hover:text-cyan-700 focus-visible:outline-2 focus-visible:outline-cyan-700"
+      >
+        <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" />
+          <circle cx="12" cy="12" r="3" />
+          {visible && <path d="M3 3l18 18" />}
+        </svg>
+      </button>
+    </div>
+  )
 }
