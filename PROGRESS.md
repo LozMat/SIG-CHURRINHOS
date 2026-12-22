@@ -100,3 +100,9 @@ Se aplicaron las migraciones aditivas de sesión, vista y unicidad del resultado
 Chromium recorrió ventas en el panel general, filtros, PDF, búsqueda, invitación, permiso, salida, autenticación fallida y consulta de la bitácora. Los eventos de la sesión 206 y el rechazo #1894 se cotejaron con PostgreSQL de prueba. [Matriz y capturas](docs/segunda-evolucion.md#actividad-funcional-del-22-de-diciembre-de-2026). La prueba de navegador cubrió este circuito. Los demás detalles abiertos en memoria se revisaron por código.
 
 La suite completa con las bases aisladas y Mailpit pasó 100 pruebas en 34 archivos. Tras ampliar la cobertura se ejecutaron 12 pruebas de auditoría y paneles, incluida la validación de informes entre sesiones. Pasaron typecheck y build. Persisten los avisos de tamaño de Vite y de consultas concurrentes del cliente pg.
+
+## Indicadores desplegables
+
+Contabilidad, Inventario y Producción empiezan cerrados. En el panel general, Aplicar filtros confirma la selección, abre las secciones asociadas a los filtros específicos y desplaza el foco a la primera. Si solo se aplican fechas o artículos se abren todas las categorías disponibles. Los indicadores individuales conservan la actualización directa. El PDF incluye también las categorías cerradas.
+
+Cada apertura registra DESPLEGAR_INDICADORES con módulo, sesión, vista y origen manual o por filtros. Chromium y PostgreSQL verificaron una apertura manual, el cierre sin evento adicional y una apertura al aplicar ventas con una sola consulta. La prueba de posición a 1280 × 720 detectó un margen excesivo y pasó después de ajustarlo. La regresión de estabilidad recorrió 135 peticiones sin excepciones sin controlar. Pasaron typecheck, build y 56 pruebas Vitest. La corrida de Vitest omitió 45 pruebas de integración.

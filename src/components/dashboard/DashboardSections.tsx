@@ -1,8 +1,9 @@
 import { movementNames } from '../../domain/dashboard'
-import { useState, type ReactNode } from 'react'
+import { auditActivity } from '../../application/activity'
+import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { accountingMoney, displayAccountingDate } from '../../application/accountingApi'
 import type { DashboardData } from '../../application/dashboardApi'
-import type { DashboardArea } from '../../domain/dashboard'
+import type { DashboardArea, DashboardCriteria } from '../../domain/dashboard'
 import { numberFormatter } from '../../lib/format'
 import Badge from '../ui/Badge'
 import { Bars, Doughnut, Empty, Panel, tones } from './Charts'
@@ -21,32 +22,87 @@ const stockStates = [
   { code: 'ALERTA', name: 'En el mínimo', color: tones.purple }, { code: 'NORMAL', name: 'Normal', color: tones.emerald },
 ] as const
 
-export default function DashboardSections({ data, area, onNavigate }: {
-  data: DashboardData; area: DashboardArea; onNavigate?: (module: 'stock' | 'produccion' | 'contabilidad') => void
-}) {
-  const general = area === 'general'
-  const { stock, production, accounting } = data
-  if (!stock && !production && !accounting) return <Empty>Tu cuenta todavía no tiene permisos para consultar estos indicadores.</Empty>
-  return <div className="grid gap-7">
-    {accounting && <div className="grid gap-4">
-      {general && <SectionHeading title="Contabilidad" onOpen={onNavigate && (() => onNavigate('contabilidad'))} />}
-      <AccountingPanel data={accounting} detailed={!general} />
-    </div>}
-    {stock && <div className="grid gap-4">
-      {general && <SectionHeading title="Inventario" onOpen={onNavigate && (() => onNavigate('stock'))} />}
-      <StockPanel data={stock} detailed={!general} />
-    </div>}
-    {production && <div className="grid gap-4">
-      {general && <SectionHeading title="Producción" onOpen={onNavigate && (() => onNavigate('produccion'))} />}
-      <ProductionPanel data={production} detailed={!general} />
-    </div>}
-  </div>
+export type Disclosure = {
+  expanded: string[]
+  setExpanded: (next: string[]) => void
+  reveal: RefObject<boolean>
 }
 
-function SectionHeading({ title, onOpen }: { title: string; onOpen?: () => void }) {
-  return <div className="flex items-center justify-between gap-3">
-    <h2 className="text-lg font-bold text-slate-950">{title}</h2>
-    {onOpen && <button data-pdf-omit className="rounded px-2 py-1 text-sm font-semibold text-cyan-700 hover:underline" onClick={onOpen} type="button">Abrir {title.toLowerCase()}</button>}
+const categories = [
+  { key: 'accounting', title: 'Contabilidad', module: 'contabilidad' },
+  { key: 'stock', title: 'Inventario', module: 'stock' },
+  { key: 'production', title: 'Producción', module: 'produccion' },
+] as const
+
+export default function DashboardSections({ data, area, onNavigate, criteria, disclosure }: {
+  data: DashboardData
+  area: DashboardArea
+  criteria: DashboardCriteria
+  disclosure: Disclosure
+  onNavigate?: (module: 'stock' | 'produccion' | 'contabilidad') => void
+}) {
+  const general = area === 'general'
+  const { expanded, setExpanded, reveal } = disclosure
+  const container = useRef<HTMLDivElement>(null)
+  const available = categories.filter(({ key }) => data[key])
+
+  function open(key: string, source: 'manual' | 'filters') {
+    void auditActivity({ action: 'indicator', section: key, source })
+  }
+
+  useLayoutEffect(() => {
+    if (!reveal.current || !available.length) return
+    reveal.current = false
+    const specific = {
+      accounting: criteria.operation || criteria.status || criteria.customerId,
+      stock: criteria.movement,
+      production: criteria.batchState,
+    }
+    const matching = available.filter(({ key }) => specific[key])
+    const targets = (matching.length ? matching : available).map(({ key }) => key)
+    for (const key of targets) if (!expanded.includes(key)) open(key, 'filters')
+    setExpanded([...new Set([...expanded, ...targets])])
+    const target = container.current?.querySelector<HTMLButtonElement>('[data-indicator="' + targets[0] + '"]')
+    target?.focus({ preventScroll: true })
+    // Esperar el alto definitivo de los paneles abiertos antes de desplazar.
+    requestAnimationFrame(() => {
+      if (target?.isConnected && document.activeElement === target) target.scrollIntoView({ block: 'start' })
+    })
+  }, [available, criteria, expanded, reveal, setExpanded])
+
+  if (!available.length) return <Empty>Tu cuenta todavía no tiene permisos para consultar estos indicadores.</Empty>
+  return <div ref={container} className="grid min-w-0 gap-4">
+    {available.map(({ key, title, module }) => {
+      const visible = expanded.includes(key)
+      function toggle() {
+        if (!visible) open(key, 'manual')
+        setExpanded(visible ? expanded.filter(item => item !== key) : [...expanded, key])
+      }
+      return <section key={key} className="min-w-0">
+        <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4">
+          <h2 className="min-w-0 flex-1 text-lg font-bold text-slate-950">
+            <button type="button" aria-expanded={visible} aria-controls={'indicators-' + key}
+              data-pdf-omit data-indicator={key} onClick={toggle}
+              className="flex w-full scroll-mt-6 items-center gap-3 py-4 text-left">
+              <span aria-hidden data-pdf-omit className="text-cyan-700">{visible ? '▾' : '▸'}</span>
+              {title}
+            </button>
+            <span hidden data-pdf-only>{title}</span>
+          </h2>
+          {general && onNavigate && <button data-pdf-omit className="rounded px-2 py-2 text-sm font-semibold text-cyan-700 hover:underline"
+            onClick={() => onNavigate(module)} type="button">Abrir {title.toLowerCase()}</button>}
+        </div>
+        {/* Mantener el ancho permite capturar los gráficos cerrados en el PDF. */}
+        <div id={'indicators-' + key} inert={!visible} data-indicator-content
+          className={visible ? 'pt-4' : 'invisible h-0 overflow-hidden'}>
+          <div className="grid min-w-0 gap-4">
+            {key === 'accounting' && data.accounting && <AccountingPanel data={data.accounting} detailed={!general} />}
+            {key === 'stock' && data.stock && <StockPanel data={data.stock} detailed={!general} />}
+            {key === 'production' && data.production && <ProductionPanel data={data.production} detailed={!general} />}
+          </div>
+        </div>
+      </section>
+    })}
   </div>
 }
 

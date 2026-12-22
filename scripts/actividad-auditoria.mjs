@@ -53,13 +53,34 @@ try {
   await login()
   await button(/^Panel de gestión/).first().click()
   const period = page.getByRole('combobox', {name:'Período',exact:true})
+  await page.setViewportSize({width: 1280, height: 720})
+  const sections = page.locator('[data-indicator]')
+  await sections.first().waitFor()
+  assert.equal(await page.locator('[data-indicator][aria-expanded=false]').count(), 3)
+  const inventory = page.locator('[data-indicator=stock]')
+  await inventory.click()
+  await inventory.click()
+  const dashboardRequests = []
+  page.on('request', r => {
+    if (new URL(r.url()).pathname === '/api/dashboard') dashboardRequests.push(r.url())
+  })
   await period.selectOption('year')
   await page.getByLabel('Tipo de artículo').selectOption('PRODUCTO_TERMINADO')
   await page.getByLabel('Operación contable').selectOption('VENTA')
   const product = page.getByRole('combobox',{name:'Producto',exact:true})
   await product.fill('chocol')
   await page.getByRole('option',{name:/chocolate/i}).first().click()
+  assert.equal(dashboardRequests.length, 0)
+  await button('Aplicar filtros').click()
   await page.getByText('Participación por producto',{exact:true}).waitFor()
+  assert.equal(dashboardRequests.length, 1)
+  assert.equal(await page.locator('[data-indicator][aria-expanded=true]').count(), 1)
+  assert.equal(await page.evaluate(()=>document.activeElement.dataset.indicator), 'accounting')
+  await page.waitForFunction(() => {
+    const top = document.querySelector('[data-indicator=accounting]').getBoundingClientRect().top
+    return top >= 60 && top < 160
+  })
+  await page.setViewportSize({width: 2100, height: 2350})
   const printed = page.waitForResponse(r => r.url().endsWith('/reports/result'))
   await button('Exportar PDF').first().click()
   assert.equal((await printed).status(),204)
@@ -95,6 +116,8 @@ try {
   const session = rows.find(e=>e.accion==='LOGIN' && e.resultado==='OK').id_sesion
   assert.ok(session)
   assert.equal(rows.filter(r=>r.id_sesion===session && r.accion==='ABRIR_VISTA' && r.vista==='dashboard/general').length, 1)
+  const openings = rows.filter(r=>r.id_sesion===session && r.accion==='DESPLEGAR_INDICADORES')
+  assert.deepEqual(openings.map(r=>r.modulo), ['STOCK','CONTABILIDAD'])
   const searches = rows.filter(r=>r.id_sesion===session && r.accion==='FILTRAR_LISTADO' && JSON.parse(r.detalle).busqueda)
   assert.equal(searches.length,1)
   assert.ok(!searches[0].detalle.includes('admin'))

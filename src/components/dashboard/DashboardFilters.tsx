@@ -46,42 +46,42 @@ export function DashboardProvider({
   return <Filters.Provider value={{ selection, set, access }}>{children}</Filters.Provider>
 }
 
-export function useDashboardFilters(area: DashboardArea) {
+export function useDashboardFilters(area: DashboardArea, onCommit: (apply: boolean) => void) {
   const context = useContext(Filters)
   if (!context) throw new Error('Falta el contexto de filtros del panel.')
-  const { selection, set, access } = context
+  const { selection: applied, set, access } = context
+  const general = area === 'general'
+  const [pending, setPending] = useState(applied)
+  const selection = general ? pending : applied
   const scope = dashboardScope(area, access)
   const allowed = scope.filters
   const { item, customer, operation, batchState, movement, kind, status } = selection
   const intent = useRef<'apply' | 'clear' | undefined>(undefined)
   const patch = (partial: Partial<Selection>) => {
-    intent.current = 'apply'
-    set(current => ({ ...current, ...partial }))
+    if (!general) intent.current = 'apply'
+    const update = general ? setPending : set
+    update(current => ({ ...current, ...partial }))
   }
   function consumeIntent() {
     const next = intent.current
     intent.current = undefined
     return next
   }
-  const productOnly = !allowed.kind || kind === 'PRODUCTO_TERMINADO'
-  const selectedItem = productOnly && item?.kind === 'MATERIA_PRIMA' ? undefined : item
-  const criteria: DashboardCriteria = {}
-  const active: string[] = []
-  function add(key: keyof DashboardCriteria, value: string | undefined, label: string) {
-    if (allowed[key] && value) {
-      criteria[key] = value
-      active.push(label)
-    }
+  const result = describe(applied, scope)
+  const { productOnly, selectedItem, material, compatibleOperation, active, note, productionNote } =
+    selection === applied ? result : describe(selection, scope)
+  function apply() {
+    intent.current = 'apply'
+    set(selection)
+    onCommit(true)
   }
-  add('kind', kind, kinds[kind ?? ''])
-  const material = allowed.kind && (kind === 'MATERIA_PRIMA' || selectedItem?.kind === 'MATERIA_PRIMA')
-  const compatibleOperation = material && operation !== 'COMPRA' ? undefined : operation
-  add('itemId', selectedItem?.id.toString(), selectedItem?.name + ' · ' + selectedItem?.code)
-  add('batchState', batchState, 'Lotes · ' + batchStateLabels[batchState ?? ''])
-  add('movement', movement, 'Stock · ' + movementNames[movement ?? ''])
-  add('operation', compatibleOperation, operations[compatibleOperation ?? ''])
-  add('status', status, 'Operaciones · ' + states[status ?? ''])
-  if (!material) add('customerId', customer?.id.toString(), 'Cliente · ' + customer?.name)
+  function clear() {
+    intent.current = 'clear'
+    const next = initialSelection()
+    setPending(next)
+    set(next)
+    onCommit(false)
+  }
   const choice = (
     label: string,
     options: Record<string, string>,
@@ -104,12 +104,6 @@ export function useDashboardFilters(area: DashboardArea) {
       </select>
     </label>
   )
-  const wholeTicket = scope.trade && (criteria.itemId || criteria.kind)
-  const note = wholeTicket
-    ? 'Contabilidad incluye los comprobantes completos que contienen los artículos seleccionados.'
-    : ''
-  const productionNote =
-    material && scope.production ? 'Producción incluye lotes cuya receta contiene la materia prima.' : ''
   const controls = (
     <>
       <div className="grid w-full gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -165,7 +159,7 @@ export function useDashboardFilters(area: DashboardArea) {
       </div>
       <div className="flex w-full flex-wrap items-center gap-2 border-t border-slate-100 pt-3 text-xs">
         <span className="font-semibold text-slate-600">
-          {active.length ? 'Filtros activos' : 'Sin filtros adicionales'}
+          {selection !== applied ? 'Cambios pendientes' : active.length ? 'Filtros activos' : 'Sin filtros adicionales'}
         </span>
         {active.map((label, i) => (
           <span key={i} className="rounded-full bg-cyan-50 px-3 py-1 font-medium text-cyan-800">
@@ -175,10 +169,14 @@ export function useDashboardFilters(area: DashboardArea) {
         <button
           type="button"
           className="ml-auto rounded-md border border-slate-300 px-3 py-2 font-semibold text-slate-700 hover:bg-slate-50"
-          onClick={() => { intent.current = 'clear'; set(initialSelection()) }}
+          onClick={clear}
         >
           Limpiar filtros
         </button>
+        {general && <button type="submit" form="apply-dashboard"
+          className="rounded-md bg-cyan-700 px-4 py-2 font-semibold text-white hover:bg-cyan-800">
+          Aplicar filtros
+        </button>}
       </div>
       {(note || productionNote) && (
         <p className="text-xs text-slate-600">
@@ -189,11 +187,44 @@ export function useDashboardFilters(area: DashboardArea) {
   )
   return {
     selection,
-    criteria,
+    criteria: result.criteria,
+    applied,
+    apply,
     consumeIntent,
     patch,
     scope,
-    metadata: [...active, note, productionNote].filter(Boolean),
+    metadata: [...result.active, result.note, result.productionNote].filter(Boolean),
     controls,
   }
+}
+
+function describe(selection: Selection, scope: ReturnType<typeof dashboardScope>) {
+  const allowed = scope.filters
+  const { item, customer, operation, batchState, movement, kind, status } = selection
+  const productOnly = !allowed.kind || kind === 'PRODUCTO_TERMINADO'
+  const selectedItem = productOnly && item?.kind === 'MATERIA_PRIMA' ? undefined : item
+  const criteria: DashboardCriteria = {}
+  const active: string[] = []
+  function add(key: keyof DashboardCriteria, value: string | undefined, label: string) {
+    if (allowed[key] && value) {
+      criteria[key] = value
+      active.push(label)
+    }
+  }
+  add('kind', kind, kinds[kind ?? ''])
+  const material = allowed.kind && (kind === 'MATERIA_PRIMA' || selectedItem?.kind === 'MATERIA_PRIMA')
+  const compatibleOperation = material && operation !== 'COMPRA' ? undefined : operation
+  add('itemId', selectedItem?.id.toString(), selectedItem?.name + ' · ' + selectedItem?.code)
+  add('batchState', batchState, 'Lotes · ' + batchStateLabels[batchState ?? ''])
+  add('movement', movement, 'Stock · ' + movementNames[movement ?? ''])
+  add('operation', compatibleOperation, operations[compatibleOperation ?? ''])
+  add('status', status, 'Operaciones · ' + states[status ?? ''])
+  if (!material) add('customerId', customer?.id.toString(), 'Cliente · ' + customer?.name)
+  const wholeTicket = scope.trade && (criteria.itemId || criteria.kind)
+  const note = wholeTicket
+    ? 'Contabilidad incluye los comprobantes completos que contienen los artículos seleccionados.'
+    : ''
+  const productionNote =
+    material && scope.production ? 'Producción incluye lotes cuya receta contiene la materia prima.' : ''
+  return { criteria, active, productOnly, selectedItem, material, compatibleOperation, note, productionNote }
 }

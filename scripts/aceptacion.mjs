@@ -151,6 +151,7 @@ try {
   await button(/^Panel de gestión/)
     .first()
     .click()
+  await page.locator('[data-indicator=accounting]').click()
   await page.getByText('Participación por producto').waitFor()
   await page.getByLabel('Ventas por producto').selectOption('kg')
   await page.waitForTimeout(300)

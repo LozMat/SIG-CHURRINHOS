@@ -1,6 +1,6 @@
 import { PdfReport } from './ui/PdfReport'
 import ViewBoundary from './ViewBoundary'
-import { lazy, Suspense, useState, type FormEvent } from 'react'
+import { lazy, Suspense, useRef, useState, type FormEvent } from 'react'
 import { displayAccountingDate } from '../application/accountingApi'
 import { loadDashboard } from '../application/dashboardApi'
 import { useDashboardFilters } from './dashboard/DashboardFilters'
@@ -38,7 +38,11 @@ interface DashboardProps {
 }
 
 export default function Dashboard({ area = 'general', revision = 0, onNavigate }: DashboardProps) {
+  const [attempt, setAttempt] = useState(0)
+  const [expanded, setExpanded] = useState<string[]>([])
+  const reveal = useRef(false)
   const {
+    applied, apply,
     selection: { preset, range },
     patch,
     criteria,
@@ -46,22 +50,29 @@ export default function Dashboard({ area = 'general', revision = 0, onNavigate }
     scope,
     controls,
     metadata,
-  } = useDashboardFilters(area)
-  const [draft, setDraft] = useState(range)
-  const [attempt, setAttempt] = useState(0)
-
+  } = useDashboardFilters(area, applying => {
+    reveal.current = applying
+    setAttempt(current => current + 1)
+  })
+  const [localRange, setLocalRange] = useState(range)
+  const draft = area === 'general' ? range : localRange
+  function setDraft(next: DateRange) {
+    if (area === 'general') patch({ range: next })
+    else setLocalRange(next)
+  }
   function selectPreset(next: Preset) {
     patch({ preset: next })
     if (next === 'custom') {
-      setDraft(range)
+      setLocalRange(range)
     } else if (next !== 'history') {
       patch({ range: presetDateRange(next) })
     }
   }
 
-  function applyCustomRange(event: FormEvent<HTMLFormElement>) {
+  function submitFilters(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    patch({ range: draft })
+    if (area === 'general') apply()
+    else patch({ range: draft })
   }
 
   return (
@@ -69,6 +80,7 @@ export default function Dashboard({ area = 'general', revision = 0, onNavigate }
       {area === 'general' && <h1 className="text-2xl font-black text-slate-950">Panel de gestión</h1>}
       {scope.filters.itemId || scope.dated ? (
         <div className="flex flex-wrap items-end justify-between gap-4 rounded-lg border border-slate-200 bg-white p-4">
+          {area === 'general' && preset !== 'custom' && <form id="apply-dashboard" hidden onSubmit={submitFilters} />}
           {scope.dated && (
             <>
               <div className="flex flex-wrap items-end gap-3">
@@ -87,7 +99,7 @@ export default function Dashboard({ area = 'general', revision = 0, onNavigate }
                   </select>
                 </label>
                 {preset === 'custom' && (
-                  <form className="flex flex-wrap items-end gap-3" onSubmit={applyCustomRange}>
+                  <form id="apply-dashboard" className="flex flex-wrap items-end gap-3" onSubmit={submitFilters}>
                     <label className="grid gap-1.5 text-xs font-semibold text-slate-700">
                       Desde
                       <DateInput
@@ -110,12 +122,12 @@ export default function Dashboard({ area = 'general', revision = 0, onNavigate }
                         onChange={(event) => setDraft({ ...draft, to: event.target.value })}
                       />
                     </label>
-                    <button
+                    {area !== 'general' && <button
                       className="rounded-md bg-cyan-700 px-3 py-2 text-sm font-semibold text-white hover:bg-cyan-800"
                       type="submit"
                     >
                       Aplicar
-                    </button>
+                    </button>}
                   </form>
                 )}
               </div>
@@ -129,12 +141,13 @@ export default function Dashboard({ area = 'general', revision = 0, onNavigate }
         </div>
       ) : null}
       <DashboardResult
+        disclosure={{ expanded, setExpanded, reveal }}
         consumeIntent={consumeIntent}
         criteria={criteria}
         metadata={metadata}
         area={area}
-        range={preset === 'history' ? null : range}
-        key={`${JSON.stringify(criteria)}-${area}-${preset === 'history'}-${range.from}-${range.to}-${revision}-${attempt}`}
+        range={applied.preset === 'history' ? null : applied.range}
+        key={`${JSON.stringify(criteria)}-${area}-${applied.preset === 'history'}-${applied.range.from}-${applied.range.to}-${revision}-${attempt}`}
         onNavigate={onNavigate}
         retry={() => setAttempt((current) => current + 1)}
       />
@@ -143,6 +156,7 @@ export default function Dashboard({ area = 'general', revision = 0, onNavigate }
 }
 
 function DashboardResult({
+  disclosure,
   consumeIntent,
   area,
   range,
@@ -151,6 +165,7 @@ function DashboardResult({
   onNavigate,
   retry,
 }: DashboardProps & {
+  disclosure: import('./dashboard/DashboardSections').Disclosure
   consumeIntent: () => string | undefined
   criteria: DashboardCriteria
   metadata: string[]
@@ -193,7 +208,7 @@ function DashboardResult({
           ...metadata,
         ]}
       >
-        <Sections area={area} data={data} onNavigate={onNavigate} />
+        <Sections disclosure={disclosure} criteria={criteria} area={area} data={data} onNavigate={onNavigate} />
       </PdfReport>
     </Suspense>
     </ViewBoundary>

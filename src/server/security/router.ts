@@ -1,3 +1,4 @@
+import { dashboardAccess } from '../../domain/dashboard'
 import { activityViews, type ActivityModule } from '../../domain/activity'
 import { moduleCatalog } from '../../config/modules'
 import { reportPermissions, type ReportKind } from '../../domain/reports'
@@ -64,6 +65,10 @@ export function createSecurityRouter(service: PrismaSecurityService, appUrl: str
   router.post('/activity', async (req, res) => {
     const input = z.discriminatedUnion('action', [
       z.strictObject({
+        action: z.literal('indicator'), section: z.enum(['stock', 'production', 'accounting']),
+        source: z.enum(['manual', 'filters']),
+      }),
+      z.strictObject({
         action: z.literal('detail'), entity: z.enum(['Receta', 'Produccion', 'Inventario', 'OperacionContable']),
         id: z.number().int().positive().safe(),
       }),
@@ -84,6 +89,14 @@ export function createSecurityRouter(service: PrismaSecurityService, appUrl: str
       const permissions = moduleCatalog.find(row => row.id === input.module)?.permissions ?? []
       const actor = await service.requireActor(req, ...permissions)
       await readAudit(service.db, actor, input.module === 'dashboard' ? 'PANEL' : input.module.toUpperCase(), 'Vista', 'ABRIR_VISTA', undefined, input.view)
+    } else if (input.action === 'indicator') {
+      const actor = await service.requireActor(req)
+      const access = dashboardAccess(code => actor.user.effectivePermissions.includes(code))
+      const allowed = input.section === 'stock' ? access.inventory : access[input.section]
+      if (!allowed) throw new HttpError(403, 'Sin acceso a estos indicadores.')
+      const module = { accounting: 'CONTABILIDAD', production: 'PRODUCCION', stock: 'STOCK' }[input.section]
+      await readAudit(service.db, actor, module, 'Panel', 'DESPLEGAR_INDICADORES', undefined,
+        input.source === 'manual' ? 'Apertura manual' : 'Apertura al aplicar filtros')
     } else if (input.action === 'detail') {
       const module = { Receta: 'produccion', Produccion: 'produccion', Inventario: 'stock', OperacionContable: 'contabilidad' }[input.entity]
       const permissions = moduleCatalog.find(row => row.id === module)?.permissions ?? []

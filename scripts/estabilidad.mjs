@@ -78,10 +78,16 @@ async function login(user) {
   await page.locator('aside').waitFor()
 }
 const dashboard = '**/api/dashboard?*'
-const loaded = () => page.getByText(/^Participación por (producto|materia prima)$/).waitFor()
+const loaded = async () => {
+  const accounting = root.locator('[data-indicator=accounting]')
+  await accounting.waitFor()
+  if (await accounting.getAttribute('aria-expanded') === 'false') await accounting.click()
+  await page.getByText(/^Participación por (producto|materia prima)$/).waitFor()
+}
 async function changePeriod() {
   const period = page.getByRole('combobox', { name: 'Período', exact: true })
   await period.selectOption((await period.inputValue()) === 'year' ? 'current' : 'year')
+  await button('Aplicar filtros').click()
 }
 async function failOnce(response, message) {
   await page.route(dashboard, (r) => r.fulfill(response))
@@ -104,6 +110,7 @@ try {
     return url.pathname === '/api/dashboard' && url.searchParams.get('history') === '1'
   })
   await period.selectOption({ label: 'Histórico' })
+  await button('Aplicar filtros').click()
   const historical = await historyResponse
   assert.equal(historical.status(), 200)
   const parameters = new URL(historical.url()).searchParams
@@ -118,11 +125,13 @@ try {
   await loaded()
   console.log('Histórico coincide con PostgreSQL', totals.rows[0])
   await period.selectOption('current')
+  await button('Aplicar filtros').click()
   await loaded()
   await check('Panel general')
   queries.length = 0
   const ingredients = page.waitForResponse((r) => r.url().includes('kind=MATERIA_PRIMA') && r.ok())
   await page.getByLabel('Tipo de artículo').selectOption('MATERIA_PRIMA')
+  await button('Aplicar filtros').click()
   const materialData = await (await ingredients).json()
   const trade = materialData.accounting.trade
   assert.equal(trade.purchasesByMaterial, true)
@@ -183,6 +192,7 @@ try {
       (r) => r.url().includes('/api/dashboard?') && r.url().includes('operation=' + type) && r.ok(),
     )
     await page.getByLabel('Operación contable').selectOption(type)
+    await button('Aplicar filtros').click()
     const response = await req
     const query = new URL(response.url()).searchParams
     const result = await db.query(
@@ -220,7 +230,10 @@ try {
     if (name === 'Stock') assert.deepEqual(queries, ['/api/stock'])
     for (const tab of tabs) {
       await button(tab).first().click()
-      if (tab === 'Indicadores') await root.locator('canvas').first().waitFor()
+      if (tab === 'Indicadores') {
+        await root.locator('[data-indicator][aria-expanded=false]').click()
+        await root.locator('canvas').first().waitFor()
+      }
       await check(name + ' · ' + tab)
       if (tab === 'Indicadores') assert.ok(await root.locator('canvas').count())
       if (name === 'Producción' && tab === 'Indicadores') {
@@ -284,7 +297,7 @@ try {
   const dates = root.locator('input[type=date]')
   await dates.nth(0).fill('1900-01-01')
   await dates.nth(1).fill('1900-01-02')
-  await button('Aplicar').click()
+  await button('Aplicar filtros').click()
   await page.getByText(/Sin operaciones ni movimientos/).waitFor()
   await button('Limpiar filtros').click()
   await loaded()

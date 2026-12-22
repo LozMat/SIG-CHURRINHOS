@@ -24,6 +24,10 @@ export function snapshotReport(source: HTMLElement) {
       }
     }
   }
+  for (const section of content.querySelectorAll('[data-indicator-content]')) {
+    section.removeAttribute('inert')
+    section.removeAttribute('class')
+  }
   const originals = source.querySelectorAll('canvas')
   content.querySelectorAll('canvas').forEach((canvas, index) => {
     const label = canvas.getAttribute('aria-label')
