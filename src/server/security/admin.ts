@@ -1,3 +1,4 @@
+import { historicalItemDetails } from './auditItems'
 import type { Prisma } from '@prisma/client'
 import { z } from 'zod'
 import type { PermissionCode, RoleComposite } from '../../domain/security'
@@ -110,12 +111,13 @@ export async function listAuditEvents(service: PrismaSecurityService, skip = 0, 
     where, include: { usuario: { select: { nombre: true, nombreUsuario: true } } },
     orderBy: [{ fechaHora: 'desc' }, { idEvento: 'desc' }], skip, take: take ?? undefined,
   })
+  const details = await historicalItemDetails(service.db, rows)
   return rows.map((row) => ({
     view: row.vista, sessionId: row.idSesion?.toString() ?? null, correlationId: row.correlacion, id: Number(row.idEvento), userId: row.idUsuario == null ? null : Number(row.idUsuario), occurredAt: row.fechaHora,
     userName: row.usuario?.nombre, userUsername: row.usuario?.nombreUsuario,
     action: row.accion, module: row.modulo, affectedEntity: row.entidadAfectada,
     affectedEntityId: row.idEntidadAfectada == null ? null : Number(row.idEntidadAfectada),
-    result: row.resultado, detail: row.detalle ?? '', ipAddress: row.ipOrigen,
+    result: row.resultado, detail: details.get(row.idEvento) ?? row.detalle ?? '', ipAddress: row.ipOrigen,
   }))
 }
 

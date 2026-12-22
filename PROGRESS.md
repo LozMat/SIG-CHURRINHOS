@@ -110,3 +110,9 @@ Cada apertura registra DESPLEGAR_INDICADORES con módulo, sesión, vista y orige
 ## Lectura retroactiva de detalles de auditoría
 
 El formateador compartido por la tabla y el PDF interpreta conteos, filtros contables y balances históricos. La tabla conserva las etiquetas aunque falte el subtítulo. Se mantuvo el contenido original de la bitácora. En Chromium, los eventos #1584 y #1572 mostraron 268 y 335 registros. De 307 detalles estructurados consultados en PostgreSQL, ninguno devolvió un objeto JSON como título. Pasaron typecheck, build y 58 pruebas. Se omitieron 45 de integración.
+
+## Identificación de artículos en filtros de auditoría
+
+La selección y la consulta del panel registran el nombre y el código del catálogo. Para eventos anteriores que solo contienen ID, la API consulta los artículos de la página en bloque y presenta su denominación actual. Si el detalle supera el límite de 500 caracteres conserva los filtros por ID. Los registros originales se mantienen intactos.
+
+En Chromium se comprobaron la selección #1605, el filtro histórico #1606 y la nueva aplicación #1636. PostgreSQL confirmó el tipo PRODUCTO_TERMINADO, el ID 52 y la etiqueta Churrinho chocolate · PT-DEMO en el evento nuevo. Pasaron typecheck, build y 59 pruebas. Se omitieron 45 de integración.

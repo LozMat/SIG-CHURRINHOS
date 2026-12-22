@@ -1,3 +1,4 @@
+import { selectionDetail } from './auditItems'
 import { dashboardAccess } from '../../domain/dashboard'
 import { activityViews, type ActivityModule } from '../../domain/activity'
 import { moduleCatalog } from '../../config/modules'
@@ -111,7 +112,8 @@ export function createSecurityRouter(service: PrismaSecurityService, appUrl: str
         JSON.stringify({...input.filters, busqueda:input.searched}))
     } else {
       const actor = await service.requireActor(req)
-      await readAudit(service.db, actor, 'BUSQUEDAS', input.entity, input.id === undefined ? 'BUSCAR' : 'SELECCIONAR_RESULTADO', input.id)
+      await readAudit(service.db, actor, 'BUSQUEDAS', input.entity, input.id === undefined ? 'BUSCAR' : 'SELECCIONAR_RESULTADO', input.id,
+        await selectionDetail(service.db, input.entity, input.id))
     }
     res.status(204).end()
   })

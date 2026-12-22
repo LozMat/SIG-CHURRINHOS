@@ -1,3 +1,4 @@
+import { itemSelection, panelDetail } from '../security/auditItems'
 import { EstadoProduccion, TipoItem, TipoMovimientoStock, TipoOperacionContable, type Prisma, type PrismaClient } from '@prisma/client'
 import Decimal from 'decimal.js'
 import { Router } from 'express'
@@ -258,16 +259,17 @@ async function accountingDashboard(tx: Tx, range: Filters, access: Access, polic
 }
 
 async function readDashboard(tx: Tx, range: z.infer<typeof filters>, access: Access) {
-  if (range.itemId && !range.kind) {
-    const item = await tx.itemInventariable.findUnique({ where: { idItem: range.itemId }, select: { tipoItem: true } })
-    if (item?.tipoItem === 'MATERIA_PRIMA' && range.area !== 'production') range = { ...range, kind: item.tipoItem }
-  }
+  const item = range.itemId
+    ? await tx.itemInventariable.findUnique({ where: { idItem: range.itemId }, select: itemSelection })
+    : null
+  if (!range.kind && item?.tipoItem === 'MATERIA_PRIMA' && range.area !== 'production')
+    range = { ...range, kind: item.tipoItem }
   const scope = dashboardScope(range.area, access)
   const { policy } = await readPolicy(tx)
   const stock = scope.stock ? await stockDashboard(tx, range, access, policy) : null
   const production = scope.production ? await productionDashboard(tx, range, policy) : null
   const accounting = scope.accounting ? await accountingDashboard(tx, range, access, policy) : null
-  return { data: { stock, production, accounting }, effectiveFilters: range }
+  return { data: { stock, production, accounting }, detail: panelDetail(range, item) }
 }
 
 export type DashboardData = Awaited<ReturnType<typeof readDashboard>>['data']
@@ -285,10 +287,10 @@ export function createDashboardRouter(db: PrismaClient, security: PrismaSecurity
       if (!allowed && input[key as keyof Filters] !== undefined)
         throw new HttpError(403, 'Filtro no disponible para este panel o perfil.', 'PERMISO_DENEGADO')
     }
-    const { data, effectiveFilters } = await db.$transaction((tx) => readDashboard(tx, input, access), { isolationLevel: 'RepeatableRead' })
+    const { data, detail } = await db.$transaction((tx) => readDashboard(tx, input, access), { isolationLevel: 'RepeatableRead' })
     const intent = req.get('X-Dashboard-Action')
     const action = intent === 'clear' ? 'LIMPIAR_FILTROS' : intent === 'apply' ? 'APLICAR_FILTROS' : 'CONSULTAR_INDICADORES'
-    await readAudit(db, actor, scope.accounting ? 'CONTABILIDAD' : scope.production ? 'PRODUCCION' : 'STOCK', 'Panel', action, undefined, JSON.stringify(effectiveFilters))
+    await readAudit(db, actor, scope.accounting ? 'CONTABILIDAD' : scope.production ? 'PRODUCCION' : 'STOCK', 'Panel', action, undefined, detail)
     res.json(data)
   })
   return router

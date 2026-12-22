@@ -99,7 +99,7 @@ export function auditDetail(raw: string) {
   } catch {
     return plain
   }
-  const { area, from, to, history, ...filters } = data
+  const { area, from, to, history, itemLabel, ...filters } = data
   if (
     typeof area === "string" &&
     (history === "1" || (typeof from === "string" && typeof to === "string"))
@@ -110,7 +110,9 @@ export function auditDetail(raw: string) {
         ? (from === to ? date(from) : date(from) + " al " + date(to))
         : "Histórico · Todas las fechas",
       tags: Object.entries(filters).map(([key, value]) =>
-        filter(key, String(value)),
+        key === "itemId" && typeof itemLabel === "string"
+          ? itemLabel + " · #" + value
+          : filter(key, String(value)),
       ),
     }
   }

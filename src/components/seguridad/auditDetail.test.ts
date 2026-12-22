@@ -54,3 +54,10 @@ it("interpreta balances y otros detalles estructurados", () => {
   expect(auditDetail('{"from":"2026-12"}').tags).toEqual(["Desde · 12/2026"])
   expect(auditDetail('{"otro":12}').tags).toEqual(["Otro · 12"])
 })
+
+it("identifica el producto filtrado por nombre, código, tipo e ID", () => {
+  const filters = { area: "general", history: "1", itemId: 52, kind: "PRODUCTO_TERMINADO" }
+  expect(auditDetail(JSON.stringify(filters)).tags).toContain("Artículo #52")
+  const detail = auditDetail(JSON.stringify({ ...filters, itemLabel: "Churrinho chocolate · PT-DEMO" }))
+  expect(detail.tags).toEqual(["Churrinho chocolate · PT-DEMO · #52", "Producto terminado"])
+})

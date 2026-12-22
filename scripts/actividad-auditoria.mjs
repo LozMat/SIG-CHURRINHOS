@@ -130,6 +130,9 @@ try {
   }
   const filter=rows.find(r=>r.id_sesion===session && r.accion==='APLICAR_FILTROS' && JSON.parse(r.detalle).itemId)
   assert.ok(filter && JSON.parse(filter.detalle).from && JSON.parse(filter.detalle).operation==='VENTA')
+  const applied = JSON.parse(filter.detalle)
+  assert.equal(applied.kind, 'PRODUCTO_TERMINADO')
+  assert.match(applied.itemLabel, /chocolate/i)
   const rejected=rows.find(r=>r.accion==='LOGIN' && r.resultado==='RECHAZADO')
   assert.ok(rejected?.id_usuario && rejected.id_sesion===null)
   await page.getByRole('cell',{name:'#'+rejected.id_evento,exact:true}).waitFor()
@@ -144,6 +147,7 @@ try {
     await writeFile(process.env.SIG_SCREEN_DIR+'/eventos.json', JSON.stringify(records,null,2)+'\n')
   }
   const row=page.getByRole('row').filter({has:page.getByRole('cell',{name:'#'+filter.id_evento,exact:true})})
+  await row.getByText(applied.itemLabel + ' · #' + applied.itemId, { exact: true }).waitFor()
   await row.getByRole('button',{name:'Cambios vinculados'}).click()
   await page.getByText('Sin cambios de datos vinculados.').waitFor()
   await page.getByText(new RegExp('Evento #'+filter.id_evento+' .*Sesión #'+session)).waitFor()
