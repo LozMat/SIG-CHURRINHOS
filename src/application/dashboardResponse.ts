@@ -36,7 +36,17 @@ export const dashboardResponse = z.object({
       completedCount: count,
       monthlyCounts: series,
       states: series,
-      recent: z.array(z.object({ code: text, product: text, date: z.iso.date(), state: text })),
+      recent: z.array(
+        z.object({
+          target: amount,
+          obtained: amount.nullable(),
+          unit: text,
+          code: text,
+          product: text,
+          date: z.iso.date(),
+          state: text,
+        }),
+      ),
       output: z.array(
         z.object({
           unit: text,
@@ -61,6 +71,7 @@ export const dashboardResponse = z.object({
           sales: totals,
           purchases: totals,
           receiptsByMethod: series,
+          purchasesByMaterial: z.boolean(),
           distribution: z.array(z.object({ unit: text, slices: series, top: series, total: amount })).min(1),
           monthly: z.array(z.object({ month: text, sales: amount, purchases: amount })),
         })

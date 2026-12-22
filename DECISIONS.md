@@ -78,9 +78,19 @@ Registro inicial del 10 de diciembre de 2026. **Vigente** describe una decisión
 
 El evento de negocio da contexto y los disparadores guardan los cambios de la solicitud dentro de la transacción. Se seleccionan campos por tabla para limitar la captura de datos personales y excluir secretos. La [guía de registro de OWASP](https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html) orienta esta decisión. Cada tabla nueva que requiera historial necesita una revisión de sus columnas.
 
-El calendario operativo de Rosario se centraliza en [operatingCalendar](src/domain/operatingCalendar.ts). Los filtros contables seleccionan comprobantes enteros para conservar el importe y la relación con la caja. Los artículos se clasifican por tipo y presentación.
+El calendario operativo de Rosario se centraliza en [operatingCalendar](src/domain/operatingCalendar.ts). Los filtros contables seleccionan comprobantes enteros para conservar el importe y la relación con la caja. Los artículos se filtran por tipo y código. La presentación anterior queda como dato histórico.
 
 Para desarrollo se eligió [Adminer](https://www.adminer.org/) por la posibilidad de reutilizar los usuarios PostgreSQL en un contenedor independiente. [Mailpit](https://mailpit.axllent.org/docs/install/docker/) usa dos puertos publicados en loopback. La gestión de estos servicios queda fuera del inicio productivo.
+
+## D10 · Kilogramos, insumos y accesos al panel
+
+**Unidad de operación.** Los productos terminados usan precios por kg y cantidades con tres decimales para el control de stock, la receta, el objetivo y el cierre. Los importes monetarios se guardan con dos decimales. Las materias primas conservan su unidad base. La entrada opcional en piezas requiere un entero positivo y el peso unitario del catálogo. La API vuelve a calcular el peso y rechaza un objetivo incompatible. Un cambio en el peso solo afecta conversiones futuras.
+
+La migración `20261222000100_productos_kg` convierte las cantidades de productos antes registrados en unidades, divide el precio y el costo unitarios por el factor en kg y conserva los subtotales e importes acordados. Una cantidad que perdería precisión hace fallar la transacción. Cada producto convertido recibe una correlación de auditoría. Se conservan los códigos de lote, las versiones de receta y los documentos de revisiones anteriores. El campo histórico de presentación sigue disponible por compatibilidad.
+
+**Indicadores.** El desglose de materia prima usa los comprobantes completos de compras vigentes, incluidos los adicionales. Los conceptos sin artículo se agrupan por separado. Para un insumo se seleccionan lotes según la receta de cada lote. El gráfico de producción individual se limita a los cierres vigentes más recientes según el límite configurado. El listado detallado permite ver el resto del período.
+
+**Auditoría.** El cliente cancela las lecturas de efectos descartados antes de hacer la solicitud. Recuperar el foco revalida la sesión. Una apertura de vista, un cambio de filtro o una actualización deliberada siguen originando consultas auditables independientes.
 
 ## Decisiones abiertas
 

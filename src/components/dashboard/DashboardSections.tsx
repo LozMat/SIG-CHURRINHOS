@@ -76,11 +76,11 @@ function AccountingPanel({ data, detailed }: { data: AccountingData; detailed: b
       {data.cancelled && <Metric label="Comprobantes anulados" value={data.cancelled.count}
         detail={`Importe original · ${currency(data.cancelled.total)}. Excluido de las ventas y compras vigentes.`} />}
       {trade && !data.cancelled && <>
-        <Metric label="Ventas confirmadas" value={currency(trade.sales.total)} detail={`${numberFormatter.format(trade.sales.count)} operaciones`} />
-        <Metric label="Compras confirmadas" value={currency(trade.purchases.total)} detail={`${numberFormatter.format(trade.purchases.count)} operaciones`} />
+        <Metric label="Ventas confirmadas" value={currency(trade.sales.total)} detail={`${numberFormatter.format(trade.sales.count)} ${trade.sales.count === 1 ? 'operación' : 'operaciones'}`} />
+        <Metric label="Compras confirmadas" value={currency(trade.purchases.total)} detail={`${numberFormatter.format(trade.purchases.count)} ${trade.purchases.count === 1 ? 'operación' : 'operaciones'}`} />
       </>}
     </Metrics>
-    {trade&&!data.cancelled&&<Distribution groups={trade.distribution}/>}
+    {trade&&!data.cancelled&&<Distribution groups={trade.distribution} purchases={trade.purchasesByMaterial}/>}
     {detailed && <Metrics>
       <Metric label="Saldo de caja acumulado" value={currency(cash.accumulated)} detail="Desde el primer movimiento hasta el fin del período" />
       {trade && !data.cancelled && <>
@@ -150,7 +150,7 @@ function StockPanel({ data, detailed }: { data: StockData; detailed: boolean }) 
   </>
 }
 
-function Distribution({ groups }: { groups: NonNullable<AccountingData['trade']>['distribution'] }) {
+function Distribution({ groups, purchases }: { purchases: boolean; groups: NonNullable<AccountingData['trade']>['distribution'] }) {
   const [unit, setUnit] = useState('ARS')
   const selected = groups.find((g) => g.unit === unit) ?? groups[0]
   const format = (v: number) => (selected.unit === 'ARS' ? currency(v) : quantity(v, selected.unit))
@@ -158,7 +158,7 @@ function Distribution({ groups }: { groups: NonNullable<AccountingData['trade']>
     <div className="grid gap-3">
       <div className="flex flex-wrap gap-3 items-center">
         <label className="font-semibold">
-          Ventas por producto{' '}
+          {purchases ? 'Compras por materia prima' : 'Ventas por producto'}{' '}
           <select
             className="ml-2 rounded border bg-white p-2 text-sm"
             value={selected.unit}
@@ -166,7 +166,7 @@ function Distribution({ groups }: { groups: NonNullable<AccountingData['trade']>
           >
             {groups.map((g) => (
               <option key={g.unit} value={g.unit}>
-                {g.unit === 'ARS' ? 'Ingresos (ARS)' : 'Cantidad (' + g.unit + ')'}
+                {g.unit === 'ARS' ? (purchases ? 'Importe (ARS)' : 'Ingresos (ARS)') : 'Cantidad (' + g.unit + ')'}
               </option>
             ))}
           </select>
@@ -176,14 +176,14 @@ function Distribution({ groups }: { groups: NonNullable<AccountingData['trade']>
       <div className="grid gap-4 xl:grid-cols-2">
         <Doughnut
           pie
-          title="Participación por producto"
-          caption="Ventas vigentes, netas de descuentos y sin envío."
+          title={purchases ? 'Participación por materia prima' : 'Participación por producto'}
+          caption={purchases ? 'Compras vigentes por comprobante completo, incluidos adicionales.' : 'Ventas vigentes, netas de descuentos y sin envío.'}
           slices={selected.slices}
           format={format}
         />
         <Bars
           horizontal
-          title="Productos principales"
+          title={purchases ? 'Materias primas principales' : 'Productos principales'}
           labels={selected.top.map((t) => t.name)}
           format={format}
           series={[{ name: selected.unit, color: tones.cyan, values: selected.top.map((t) => t.value) }]}
@@ -367,6 +367,8 @@ function InventoryComparison({ items, limit }: { limit: number; items: NonNullab
 function ProductionPanel({ data, detailed }: { data: ProductionData; detailed: boolean }) {
   const [unit, setUnit] = useState(data.output[0]?.unit)
   const output = data.output.find((row) => row.unit === unit) ?? data.output[0]
+  const lots = data.recent.flatMap((batch) => batch.obtained !== null && batch.unit === output?.unit
+    ? [{ code: batch.code, target: batch.target, obtained: batch.obtained }] : []).slice(0, data.limit)
   const completed = 'Lotes finalizados o ajustados por fecha prevista.'
   return <>
     <Metrics>
@@ -376,6 +378,14 @@ function ProductionPanel({ data, detailed }: { data: ProductionData; detailed: b
     </Metrics>
     <div className="grid min-w-0 gap-4 xl:grid-cols-2">
       {detailed && <>
+        {output && <Bars title="Cantidad obtenida por lote"
+          caption={`Cierres vigentes más recientes por fecha prevista · ${output.unit}`}
+          labels={lots.map((batch) => batch.code)}
+          horizontal format={(value) => quantity(value, output.unit)}
+          series={[
+            {name:'Objetivo', color:tones.slate, values:lots.map((batch) => batch.target)},
+            {name:'Obtenida', color:tones.emerald, values:lots.map((batch) => batch.obtained)},
+          ]} />}
         <Bars title="Lotes por mes" caption="Cantidad de lotes por fecha prevista." labels={data.monthlyCounts.map(({ name }) => monthLabel(name))} empty={!data.count}
           series={[{ name: 'Lotes', color: tones.cyan, values: data.monthlyCounts.map(({ value }) => value) }]} />
         <Doughnut title="Lotes por estado" caption="Cada lote se cuenta según su estado actual." slices={data.states.map((row) => ({ ...row, name: words(row.name) }))} />
@@ -393,10 +403,14 @@ function ProductionPanel({ data, detailed }: { data: ProductionData; detailed: b
           labels={output?.products.slice(0, data.limit).map(({ name }) => name) ?? []} horizontal format={(value) => quantity(value, output?.unit ?? '')}
           series={[{ name: 'Obtenida', color: tones.emerald, values: output?.products.slice(0, data.limit).map(({ value }) => value) ?? [] }]} />
       </>}
-      <Panel title="Últimos lotes del período" caption="Ordenados por fecha prevista.">
-        {data.recent.length === 0 ? <Empty>No hay lotes para el período.</Empty> : <ul className="divide-y divide-slate-100 text-sm">
+      <Panel title={detailed ? 'Producción por lote' : 'Últimos lotes del período'} caption="Por fecha prevista. Solo se computan cierres vigentes.">
+        {data.recent.length === 0 ? <Empty>No hay lotes para el período.</Empty> : <ul className="max-h-96 overflow-auto divide-y divide-slate-100 text-sm">
           {data.recent.map((batch) => <li className="flex flex-wrap items-center justify-between gap-2 py-2" key={batch.code}>
             <div className="text-slate-900"><strong>{batch.product}</strong><p className="text-xs text-slate-500">{batch.code} · {displayAccountingDate(batch.date)}</p></div>
+            <div className="text-right tabular-nums">
+              <strong>{batch.obtained === null ? 'Sin cierre vigente' : 'Obtenida · ' + quantity(batch.obtained, batch.unit)}</strong>
+              <p className="text-xs text-slate-500">Objetivo · {quantity(batch.target, batch.unit)}</p>
+            </div>
             <Badge>{words(batch.state)}</Badge>
           </li>)}
         </ul>}

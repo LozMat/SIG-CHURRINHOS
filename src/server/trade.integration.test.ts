@@ -91,6 +91,12 @@ it.skipIf(!securityTestDatabaseUrl)(
         paid: 480,
         details: [{ price: 192 }],
       })
+      const range = new URLSearchParams({area:'general',from:today(),to:today(),itemId:String(material)})
+      const report = await call('/dashboard?'+range)
+      expect(report.accounting.trade).toMatchObject({
+        purchasesByMaterial:true, purchases:{count:1,total:480},
+        distribution:[{unit:'ARS',total:480},{unit:'kg',total:2.5}],
+      })
       const stock = async (id: number) =>
         Number((await db.existenciaStock.findUniqueOrThrow({ where: { idItem: BigInt(id) } })).stockActual)
       expect(await stock(product)).toBe(4)

@@ -32,6 +32,11 @@ page.on('response', (r) => {
     if (!fault && r.status() >= 400) errors.push(r.status())
   }
 })
+const queries = []
+page.on('request', (request) => {
+  const path = new URL(request.url()).pathname
+  if (['/api/dashboard', '/api/security', '/api/stock'].includes(path)) queries.push(path)
+})
 const button = (name) => page.getByRole('button', { name, exact: true })
 const nav = async (name) =>
   page
@@ -73,7 +78,7 @@ async function login(user) {
   await page.locator('aside').waitFor()
 }
 const dashboard = '**/api/dashboard?*'
-const loaded = () => page.getByText('Participación por producto', { exact: true }).waitFor()
+const loaded = () => page.getByText(/^Participación por (producto|materia prima)$/).waitFor()
 async function changePeriod() {
   const period = page.getByRole('combobox', { name: 'Período', exact: true })
   await period.selectOption((await period.inputValue()) === 'year' ? 'current' : 'year')
@@ -94,6 +99,31 @@ try {
   await nav('Panel de gestión')
   await loaded()
   await check('Panel general')
+  queries.length = 0
+  const ingredients = page.waitForResponse((r) => r.url().includes('kind=MATERIA_PRIMA') && r.ok())
+  await page.getByLabel('Tipo de artículo').selectOption('MATERIA_PRIMA')
+  const materialData = await (await ingredients).json()
+  const trade = materialData.accounting.trade
+  assert.equal(trade.purchasesByMaterial, true)
+  assert.ok(trade.purchases.total > 0)
+  assert.equal(trade.purchases.total, trade.distribution[0].total)
+  await root.locator('canvas[aria-label="Participación por materia prima"]').waitFor()
+  const session = page.waitForResponse((r) => r.url().endsWith('/api/auth/session'))
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await session
+  await check('Materias primas y foco')
+  assert.deepEqual(queries, ['/api/dashboard'])
+  if (process.env.SIG_SCREEN_DIR)
+    await root
+      .getByText('Participación por materia prima', { exact: true })
+      .locator('xpath=ancestor::section[1]')
+      .screenshot({
+        path: process.env.SIG_SCREEN_DIR + '/materias.png',
+        mask: [root.locator('ul')],
+        maskColor: '#475569',
+      })
+  await button('Limpiar filtros').click()
+  await page.getByText('Participación por producto', { exact: true }).waitFor()
   await capture('panel')
   if (process.env.SIG_SCREEN_DIR)
     await root
@@ -157,13 +187,33 @@ try {
     'Variables internas': [],
     Seguridad: ['Usuarios', 'Roles y permisos', 'Acceso por usuario', 'Sesiones y política', 'Auditoría'],
   })) {
+    // Al recargar, el administrador ya está en Seguridad. Probamos un ingreso real.
+    if (name === 'Seguridad') {
+      await nav('Panel de gestión')
+      await loaded()
+    }
+    queries.length = 0
     await nav(name)
     await check(name)
+    if (name === 'Seguridad') assert.deepEqual(queries, ['/api/security'])
+    if (name === 'Stock') assert.deepEqual(queries, ['/api/stock'])
     for (const tab of tabs) {
       await button(tab).first().click()
       if (tab === 'Indicadores') await root.locator('canvas').first().waitFor()
       await check(name + ' · ' + tab)
       if (tab === 'Indicadores') assert.ok(await root.locator('canvas').count())
+      if (name === 'Producción' && tab === 'Indicadores') {
+        const plot = root.locator('canvas[aria-label="Cantidad obtenida por lote"]')
+        await plot.waitFor()
+        await root
+          .getByText(/Obtenida · .*kg/)
+          .first()
+          .waitFor()
+        if (process.env.SIG_SCREEN_DIR)
+          await plot
+            .locator('xpath=ancestor::section[1]')
+            .screenshot({ path: process.env.SIG_SCREEN_DIR + '/lotes.png' })
+      }
       const search = root.locator('input[type=search]').first()
       if (await search.isVisible()) {
         await search.fill('zzzz-sin-coincidencia')

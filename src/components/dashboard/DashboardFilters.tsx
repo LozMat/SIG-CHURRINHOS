@@ -24,7 +24,6 @@ type Selection = {
   range: DateRange
   item?: Option
   customer?: Option
-  presentation?: Option
   kind?: string
   movement?: string
   batchState?: string
@@ -58,9 +57,9 @@ export function useDashboardFilters(area: DashboardArea) {
   const { selection, set, access } = context
   const scope = dashboardScope(area, access)
   const allowed = scope.filters
-  const { item, customer, presentation, operation, batchState, movement, kind, status } = selection
+  const { item, customer, operation, batchState, movement, kind, status } = selection
   const patch = (partial: Partial<Selection>) => set((current) => ({ ...current, ...partial }))
-  const productOnly = !allowed.kind || kind === 'PRODUCTO_TERMINADO' || !!presentation
+  const productOnly = !allowed.kind || kind === 'PRODUCTO_TERMINADO'
   const selectedItem = productOnly && item?.kind === 'MATERIA_PRIMA' ? undefined : item
   const criteria: DashboardCriteria = {}
   const active: string[] = []
@@ -71,13 +70,14 @@ export function useDashboardFilters(area: DashboardArea) {
     }
   }
   add('kind', kind, kinds[kind ?? ''])
-  add('presentation', presentation?.name, 'Presentación · ' + presentation?.name)
+  const material = allowed.kind && (kind === 'MATERIA_PRIMA' || selectedItem?.kind === 'MATERIA_PRIMA')
+  const compatibleOperation = material && operation !== 'COMPRA' ? undefined : operation
   add('itemId', selectedItem?.id.toString(), selectedItem?.name + ' · ' + selectedItem?.code)
   add('batchState', batchState, 'Lotes · ' + batchStateLabels[batchState ?? ''])
   add('movement', movement, 'Stock · ' + movementNames[movement ?? ''])
-  add('operation', operation, operations[operation ?? ''])
+  add('operation', compatibleOperation, operations[compatibleOperation ?? ''])
   add('status', status, 'Operaciones · ' + states[status ?? ''])
-  add('customerId', customer?.id.toString(), 'Cliente · ' + customer?.name)
+  if (!material) add('customerId', customer?.id.toString(), 'Cliente · ' + customer?.name)
   const choice = (
     label: string,
     options: Record<string, string>,
@@ -100,10 +100,12 @@ export function useDashboardFilters(area: DashboardArea) {
       </select>
     </label>
   )
-  const wholeTicket = scope.trade && (criteria.itemId || criteria.presentation || criteria.kind)
+  const wholeTicket = scope.trade && (criteria.itemId || criteria.kind)
   const note = wholeTicket
     ? 'Contabilidad incluye los comprobantes completos que contienen los artículos seleccionados.'
     : ''
+  const productionNote =
+    material && scope.production ? 'Producción incluye lotes cuya receta contiene la materia prima.' : ''
   const controls = (
     <>
       <div className="grid w-full gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -112,25 +114,27 @@ export function useDashboardFilters(area: DashboardArea) {
             patch({
               kind: next,
               item: next && next !== item?.kind ? undefined : item,
-              presentation: next === 'MATERIA_PRIMA' ? undefined : presentation,
+              ...(next === 'MATERIA_PRIMA' && {
+                customer: undefined,
+                operation: compatibleOperation === 'COMPRA' ? 'COMPRA' : undefined,
+              }),
             }),
           )}
-        {allowed.presentation && (!allowed.kind || kind !== 'MATERIA_PRIMA') && (
-          <Search
-            label="Presentación del producto"
-            placeholder="Todas las presentaciones"
-            value={presentation}
-            entity="panelPresentations"
-            onChange={(option) => patch({ presentation: option, item: option && item?.kind==='MATERIA_PRIMA' ? undefined : item })}
-          />
-        )}
         {allowed.itemId && (
           <Search
             label={productOnly ? 'Producto' : 'Artículo'}
             placeholder="Nombre o código"
             value={selectedItem}
             entity={productOnly ? 'panelProducts' : kind === 'MATERIA_PRIMA' ? 'panelMaterials' : 'panelItems'}
-            onChange={(item) => patch({ item })}
+            onChange={(item) =>
+              patch({
+                item,
+                ...(item?.kind === 'MATERIA_PRIMA' && {
+                  customer: undefined,
+                  operation: operation === 'COMPRA' ? 'COMPRA' : undefined,
+                }),
+              })
+            }
           />
         )}
         {allowed.movement &&
@@ -138,11 +142,14 @@ export function useDashboardFilters(area: DashboardArea) {
         {allowed.batchState &&
           choice('Estado del lote', batchStateLabels, batchState, (batchState) => patch({ batchState }))}
         {allowed.operation &&
-          choice('Operación contable', operations, operation, (next) =>
-            patch({ operation: next, customer: next && next !== 'VENTA' ? undefined : customer }),
+          choice(
+            'Operación contable',
+            material ? { COMPRA: 'Compras' } : operations,
+            compatibleOperation,
+            (next) => patch({ operation: next, customer: next && next !== 'VENTA' ? undefined : customer }),
           )}
         {allowed.status && choice('Estado de la operación', states, status, (status) => patch({ status }))}
-        {allowed.customerId && (!operation || operation === 'VENTA') && (
+        {allowed.customerId && !material && (!operation || operation === 'VENTA') && (
           <Search
             entity="panelCustomers"
             label="Cliente de la venta"
@@ -169,8 +176,19 @@ export function useDashboardFilters(area: DashboardArea) {
           Limpiar filtros
         </button>
       </div>
-      {note && <p className="text-xs text-slate-600">{note}</p>}
+      {(note || productionNote) && (
+        <p className="text-xs text-slate-600">
+          {note} {productionNote}
+        </p>
+      )}
     </>
   )
-  return { selection, criteria, patch, scope, metadata: [...active, note], controls }
+  return {
+    selection,
+    criteria,
+    patch,
+    scope,
+    metadata: [...active, note, productionNote].filter(Boolean),
+    controls,
+  }
 }

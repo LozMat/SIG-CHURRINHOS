@@ -121,6 +121,14 @@ it.skipIf(!securityTestDatabaseUrl)('agrega los movimientos completos por su fec
     const lots = (await get('production',admin,lotFilter)).production!
     expect(lots.count).toBe(await api.db.produccion.count({where:{fechaProduccion:filtered, estado:'FINALIZADO'}}))
     expect(lots.recent.every(row=>row.state==='FINALIZADO')).toBe(true)
+    const demo = await api.db.produccion.findUniqueOrThrow({ where:{codigoLote:'LOT-DEMO-094'} })
+    const planned = demo.fechaProduccion
+    const day = operatingDate(planned)
+    const byLot = (await get('production',admin,{from:day,to:day})).production!
+    expect(byLot.recent).toContainEqual(expect.objectContaining({code:'LOT-DEMO-094',unit:'kg',target:10,obtained:9.4}))
+    const material = await api.db.itemInventariable.findUniqueOrThrow({where:{codigo:'MP-DEMO'}})
+    const byIngredient = (await get('general',admin,{from:day,to:day,kind:'MATERIA_PRIMA',itemId:String(material.idItem)} as typeof range)).production!
+    expect(byIngredient.count).toBeGreaterThan(0)
     const inventory = (await get('stock', admin, selected)).stock!
     expect(inventory.items).toContainEqual(expect.objectContaining({ code: tester.toUpperCase(), current: 1, minimum: 1 }))
     expect(inventory.movementKinds?.reduce((sum, row) => sum + row.value, 0))

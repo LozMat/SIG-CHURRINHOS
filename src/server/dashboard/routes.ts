@@ -70,8 +70,12 @@ async function stockDashboard(tx: Tx, range: Filters, access: Access, policy: Po
 }
 
 async function productionDashboard(tx: Tx, range: Filters, policy: Policy) {
+  // Para insumos, buscar lotes cuya versión de receta incluye la materia prima.
+  const productFilter: Prisma.ProduccionWhereInput = range.kind === 'MATERIA_PRIMA'
+    ? { receta: { detalles: { some: { idMateriaPrima: range.itemId } } } }
+    : { producto: itemFilter(range) ? { item: itemFilter(range) } : undefined }
   const batches = await tx.produccion.findMany({
-    where: { fechaProduccion: operatingDateRange(range), estado:range.batchState, producto: itemFilter(range) ? {item:itemFilter(range)} : undefined }, orderBy: [{ fechaProduccion: 'desc' }, { idProduccion: 'desc' }],
+    where: { fechaProduccion: operatingDateRange(range), estado:range.batchState, ...productFilter }, orderBy: [{ fechaProduccion: 'desc' }, { idProduccion: 'desc' }],
     select: { estado: true, fechaProduccion: true, codigoLote: true, cantidadObjetivo: true, cantidadObtenida: true,
       mermaProducto: true, motivoMermaProducto: true, producto: { select: { item: { select: { codigo: true, nombre: true, unidadBase: { select: { codigo: true } } } } } } },
   })
@@ -108,7 +112,10 @@ async function productionDashboard(tx: Tx, range: Filters, policy: Policy) {
       products: amountRows(data.products), waste: amountRows(data.waste),
       obtained: [...data.monthly.values()].reduce((total, row) => total.plus(row.obtained), new Decimal(0)).toNumber(),
     })).sort((a, b) => a.unit.localeCompare(b.unit)),
-    recent: batches.slice(0, 5).map((batch) => ({ code: batch.codigoLote, product: batch.producto.item.nombre,
+    recent: (range.area === 'production' ? batches : batches.slice(0, 5)).map((batch) => ({
+      target: Number(batch.cantidadObjetivo), unit: batch.producto.item.unidadBase.codigo,
+      obtained: ['FINALIZADO', 'AJUSTADO'].includes(batch.estado) ? Number(batch.cantidadObtenida) : null,
+      code: batch.codigoLote, product: batch.producto.item.nombre,
       date: operatingDate(batch.fechaProduccion), state: batch.estado })),
   }
 }
@@ -167,21 +174,30 @@ async function accountingDashboard(tx: Tx, range: Filters, access: Access, polic
   const monthlyTrade = new Map(months.map((month) => [month, { purchases: money(), sales: money() }]))
   const purchases = { count: 0, total: money(), pending: money() }
   const sales = { count: 0, total: money(), pending: money() }
+  const purchasesByMaterial = range.kind === 'MATERIA_PRIMA' || range.operation === 'COMPRA'
   const revenue = new Map<string, Decimal>()
   const units = new Map<string, Map<string, Decimal>>()
   for (const row of trades ?? []) {
-    if (row.tipo === 'VENTA') {
+    if (row.tipo === (purchasesByMaterial ? 'COMPRA' : 'VENTA')) {
       const gross = money(row.subtotal.toString())
       const net = gross.minus(row.descuento?.importe.toString() ?? 0)
       let cumulative = money(),
         allocated = money()
       for (const line of row.detalles) {
-        if (!line.item) continue
+        // Los servicios sin artículo también forman parte del comprobante de compra.
+        if (!line.item) {
+          if (purchasesByMaterial) incrementAmount(revenue, 'Otros conceptos', line.subtotal.toString())
+          continue
+        }
         const name = line.item.nombre + ' · ' + line.item.codigo
         const unit = line.item.unidadBase.codigo
         const amounts = units.get(unit) ?? new Map<string, Decimal>()
         incrementAmount(amounts, name, line.cantidad.toString())
         units.set(unit, amounts)
+        if (purchasesByMaterial) {
+          incrementAmount(revenue, name, line.subtotal.toString())
+          continue
+        }
         // Asignar la diferencia entre acumulados para conservar el centavo residual.
         cumulative = cumulative.plus(line.subtotal.toString())
         const next = gross.isZero() ? money() : money(cumulative.times(net).div(gross))
@@ -200,6 +216,7 @@ async function accountingDashboard(tx: Tx, range: Filters, access: Access, polic
     month[type] = month[type].plus(value)
   }
   const trade = trades && {
+    purchasesByMaterial,
     distribution: [
       { unit: 'ARS', ...participation(revenue, policy.limit, policy.share) },
       ...[...units]
@@ -224,6 +241,10 @@ async function accountingDashboard(tx: Tx, range: Filters, access: Access, polic
 }
 
 async function readDashboard(tx: Tx, range: z.infer<typeof filters>, access: Access) {
+  if (range.itemId && !range.kind) {
+    const item = await tx.itemInventariable.findUnique({ where: { idItem: range.itemId }, select: { tipoItem: true } })
+    if (item?.tipoItem === 'MATERIA_PRIMA' && range.area !== 'production') range = { ...range, kind: item.tipoItem }
+  }
   const scope = dashboardScope(range.area, access)
   const { policy } = await readPolicy(tx)
   const stock = scope.stock ? await stockDashboard(tx, range, access, policy) : null

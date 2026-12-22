@@ -1,0 +1,109 @@
+22/12/2026 · Regresión en bases temporales separadas
+ Test Files  33 passed (33)
+      Tests  95 passed (95)
+
+Chromium · Operaciones en base de prueba
+venta OK
+corrección OK · venta #34
+compra OK
+lote OK
+panel OK
+variables OK
+3 acciones a 390 px, 50 unidades a 5 kg, cierre de 5,3 kg
+merma, reposición y consulta por costo OK
+
+Chromium · Recorrido de lectura sobre desarrollo y fallos inducidos
+Navegación /
+dashboard 200 general
+OK Panel general canvas 6
+dashboard 200 general
+OK Materias primas y foco canvas 6
+dashboard 200 general
+Reporte preparado con gráfico OK
+dashboard 200 general
+OK VENTA y SQL canvas 6
+dashboard 200 general
+OK COMPRA y SQL canvas 6
+dashboard 200 general
+OK Stock canvas 0
+OK Stock · Planillas mensuales canvas 0
+OK Stock · Productos canvas 0
+OK Filtro vacío · Productos canvas 0
+OK Stock · Materias primas canvas 0
+OK Filtro vacío · Materias primas canvas 0
+OK Stock · Movimientos canvas 0
+OK Filtro vacío · Movimientos canvas 0
+dashboard 200 stock
+OK Stock · Indicadores canvas 2
+Navegación /
+OK Recarga tras Stock canvas 0
+OK Producción canvas 0
+OK Producción · Lotes canvas 0
+OK Filtro vacío · Lotes canvas 0
+OK Producción · Recetas canvas 0
+OK Filtro vacío · Recetas canvas 0
+dashboard 200 production
+OK Producción · Indicadores canvas 6
+Navegación /
+OK Recarga tras Producción canvas 0
+OK Contabilidad canvas 0
+OK Contabilidad · Operaciones canvas 0
+OK Detalle de Venta canvas 0
+OK Detalle de Compra canvas 0
+OK Contabilidad · Movimientos canvas 0
+OK Contabilidad · Balances canvas 0
+OK Contabilidad · Balance general canvas 0
+dashboard 200 accounting
+OK Contabilidad · Indicadores canvas 8
+Navegación /
+OK Recarga tras Contabilidad canvas 0
+OK Clientes canvas 0
+Navegación /
+OK Recarga tras Clientes canvas 0
+OK Variables internas canvas 0
+Navegación /
+OK Recarga tras Variables internas canvas 0
+dashboard 200 general
+OK Seguridad canvas 0
+OK Seguridad · Usuarios canvas 0
+OK Filtro vacío · Usuarios canvas 0
+OK Seguridad · Roles y permisos canvas 0
+OK Seguridad · Acceso por usuario canvas 0
+OK Filtro vacío · Acceso por usuario canvas 0
+OK Seguridad · Sesiones y política canvas 0
+OK Seguridad · Auditoría canvas 0
+Navegación /
+OK Recarga tras Seguridad canvas 0
+OK Arquitectura canvas 0
+OK Mi cuenta canvas 0
+dashboard 200 general
+dashboard 200 general
+dashboard 200 general
+Consulta vacía y limpieza OK
+dashboard 503 general
+dashboard 200 general
+Recuperación /503/
+dashboard 403 general
+dashboard 200 general
+Recuperación /permiso/
+dashboard 200 general
+dashboard 200 general
+Recuperación /incompleta/
+dashboard 200 general
+dashboard 200 general
+Recuperación /incompleta/
+Corte de conexión comunicado
+dashboard 200 general
+dashboard 200 general
+Fallo de gráfico aislado OK
+Navegación /
+dashboard 200 general
+Módulo fallido aislado
+Navegación /
+dashboard 200 general
+dashboard 401 general
+401 vuelve al login
+Navegación /
+dashboard 200 general
+OK Vendedor canvas 1
+Peticiones API 78 excepciones sin controlar 0
