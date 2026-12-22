@@ -1,3 +1,4 @@
+import Search from '../ui/Search'
 import { PdfReport } from '../ui/PdfReport'
 import {matches} from '../../lib/search'
 import { useState, type FormEvent } from 'react'
@@ -20,10 +21,10 @@ interface UsersTableProps {
   onResetPassword: (userId: number) => Promise<void>
 }
 
-type UserAction = { kind: 'invite' } | { kind: 'password' | 'edit' | 'deactivate' | 'activate' | 'unlock'; userId: number }
+type UserAction = { kind: 'invite' } | { kind: 'password'; userId?: number } | { kind: 'edit' | 'deactivate' | 'activate' | 'unlock'; userId: number }
 
 const actionText = {
-  password: { title: 'Restablecer contraseña de', submit: 'Confirmar restablecimiento', success: 'Contraseña temporal asignada. Se cerraron las sesiones anteriores.' },
+  password: { title: 'Cambiar contraseña manualmente', submit: 'Confirmar restablecimiento', success: 'Contraseña temporal asignada. Se cerraron las sesiones anteriores.' },
   invite: { title: 'Invitar usuario', submit: 'Enviar invitación', success: 'Invitación enviada. La persona podrá configurar su contraseña desde el correo.' },
   edit: { title: 'Editar a', submit: 'Guardar cambios', success: 'Usuario actualizado.' },
   deactivate: { title: 'Inactivar a', submit: 'Inactivar cuenta', success: 'Cuenta inactivada y sesiones cerradas.' },
@@ -38,7 +39,14 @@ export default function UsersTable({ users, currentUserId, canManage, onInviteUs
   const account = action && action.kind !== 'invite' ? users.find((user) => user.id === action.userId) : undefined
   const [query,setQuery]=useState('')
   const visibleUsers=users.filter(u=>(!status||u.status===status)&&matches(query,u.name,u.email,u.username))
-  const dialogOpen = canManage && action && (action.kind === 'invite' || account)
+  const canChangePassword = (user: SecurityUser) =>
+    Boolean(onSetTemporaryPassword && user.id !== currentUserId && user.status !== 'INACTIVO' && user.emailVerifiedAt)
+  const targets = action?.kind === 'password'
+    ? users.filter(canChangePassword).map(user => ({
+        id: user.id, name: user.name, code: '@' + user.username, description: user.email,
+      }))
+    : []
+  const dialogOpen = canManage && action && (action.kind === 'password' ? !!onSetTemporaryPassword : action.kind === 'invite' || account)
 
   function openAction(nextAction: UserAction | null) {
     clear()
@@ -59,9 +67,11 @@ export default function UsersTable({ users, currentUserId, canManage, onInviteUs
     }
     if (action.kind === 'invite') {
       submitAction(() => onInviteUser(readIdentity(form)))
+    } else if (action.kind === 'password') {
+      if (onSetTemporaryPassword && account && canChangePassword(account))
+        submitAction(() => onSetTemporaryPassword(account.id, readPassword(form)))
     } else if (account) {
-      if (action.kind === 'password' && onSetTemporaryPassword) submitAction(() => onSetTemporaryPassword(account.id, readPassword(form)))
-      else if (action.kind === 'edit') submitAction(() => onEditUser(account.id, readIdentity(form)))
+      if (action.kind === 'edit') submitAction(() => onEditUser(account.id, readIdentity(form)))
       else if (action.kind === 'deactivate') {
         submitAction(() => {
           const reason = String(form.get('reason') ?? '').trim()
@@ -76,14 +86,31 @@ export default function UsersTable({ users, currentUserId, canManage, onInviteUs
     <div className="space-y-4">
       {!dialogOpen && message && <div className="sticky top-0 z-10"><FormNotice message={message} error={error} /></div>}
       {dialogOpen && (
-        <AccountDialog title={[actionText[action.kind].title, account?.name].filter(Boolean).join(' ')} busy={busy} onCancel={() => openAction(null)}>
+        <AccountDialog title={[actionText[action.kind].title, action.kind !== 'password' && account?.name].filter(Boolean).join(' ')} busy={busy} onCancel={() => openAction(null)}>
           <form className="space-y-4" onSubmit={submit} aria-busy={busy}>
             <FormNotice message={message} error={error} />
             <fieldset className="space-y-4" disabled={busy}>
               {(action.kind === 'invite' || action.kind === 'edit') && <AccountIdentityFields account={account} />}
               {action.kind === 'password' && <>
-                <p>Se cerrarán las sesiones y se invalidarán los enlaces de {account?.username}. Deberá cambiar esta contraseña al ingresar.</p>
-                <PasswordFields />
+                <Search
+                  entity="local"
+                  label="Usuario"
+                  placeholder="Buscar por nombre, usuario o correo"
+                  options={targets}
+                  value={targets.find(user => user.id === account?.id)}
+                  onChange={user => openAction({ kind: 'password', userId: user?.id })}
+                  inline
+                  clearOnTyping
+                  required
+                />
+                {account && canChangePassword(account) ? (
+                  <div key={account.id} className="space-y-4">
+                    <p className="text-sm text-slate-600">Asigná una contraseña temporal a <strong>@{account.username}</strong> sin enviar un correo. Se cerrarán sus sesiones y se invalidarán los enlaces anteriores. Deberá cambiarla al ingresar.</p>
+                    <PasswordFields />
+                  </div>
+                ) : (
+                  <p className="text-sm text-slate-600">{!targets.length && 'No hay cuentas disponibles. '}Solo podés cambiar la contraseña de otras cuentas verificadas que no estén inactivas.</p>
+                )}
               </>}
               {action.kind === 'deactivate' && <>
                 <p className="text-sm text-slate-600">Las sesiones abiertas de esta cuenta se cerrarán cuando confirmes.</p>
@@ -92,7 +119,7 @@ export default function UsersTable({ users, currentUserId, canManage, onInviteUs
               {action.kind === 'activate' && <p className="text-sm text-slate-600">La cuenta podrá iniciar sesión de nuevo una vez que tenga su correo verificado.</p>}
               {action.kind === 'unlock' && <p className="text-sm text-slate-600">Se restablecerán los intentos fallidos de inicio de sesión.</p>}
               <div className="flex flex-wrap gap-3">
-                <button className={accountButton} type="submit">{busy ? 'Guardando…' : actionText[action.kind].submit}</button>
+                <button className={accountButton} disabled={action.kind === 'password' && (!account || !canChangePassword(account))} type="submit">{busy ? 'Guardando…' : actionText[action.kind].submit}</button>
                 <button className={secondaryButton} onClick={() => openAction(null)} type="button">Cancelar</button>
               </div>
             </fieldset>
@@ -117,6 +144,11 @@ export default function UsersTable({ users, currentUserId, canManage, onInviteUs
                 <option value="BLOQUEADO">Bloqueados</option>
               </select>
             </label>
+            {onSetTemporaryPassword && (
+              <button className={secondaryButton} onClick={() => openAction({ kind: 'password' })} disabled={busy} type="button">
+                Cambiar contraseña manualmente
+              </button>
+            )}
             {canManage && <button className={accountButton} onClick={() => openAction({ kind: 'invite' })} disabled={busy} type="button">Invitar usuario</button>}
           </div>
         </div>
@@ -150,7 +182,7 @@ export default function UsersTable({ users, currentUserId, canManage, onInviteUs
                     <td className="px-4 py-3 text-slate-600">{formatDate(user.lastAccessAt)}</td>
                     {canManage && (
                       <td data-pdf-omit className="px-4 py-3">
-                        <div className="flex justify-end gap-2">
+                        <div className="flex flex-wrap justify-end gap-2">
                           <button className={secondaryButton} disabled={busy} onClick={() => openAction({ kind: 'edit', userId: user.id })}
                             aria-label={`Editar a @${user.username}`} type="button">Editar</button>
                           {user.id !== currentUserId && (
@@ -163,9 +195,9 @@ export default function UsersTable({ users, currentUserId, canManage, onInviteUs
                               {user.status === 'BLOQUEADO' ? 'Desbloquear' : user.status === 'INACTIVO' ? 'Reactivar' : 'Inactivar'}
                             </button>
                           )}
-                          {onSetTemporaryPassword && user.id !== currentUserId && user.status !== 'INACTIVO' && user.emailVerifiedAt && (
+                          {canChangePassword(user) && (
                             <button className={secondaryButton} disabled={busy} type="button"
-                              onClick={() => openAction({ kind: 'password', userId: user.id })}>Restablecer contraseña</button>
+                              onClick={() => openAction({ kind: 'password', userId: user.id })}>Cambiar contraseña</button>
                           )}
                           {(onSetTemporaryPassword || !user.emailVerifiedAt) && user.id !== currentUserId && user.status !== 'INACTIVO' && (
                             <button className={secondaryButton} disabled={busy} type="button" onClick={() => {

@@ -43,6 +43,8 @@ type Props = {
   placeholder?: string
   allowNegative?: boolean
   required?: boolean
+  inline?: boolean
+  clearOnTyping?: boolean
 }
 export default function Search({
   entity,
@@ -55,6 +57,8 @@ export default function Search({
   placeholder,
   allowNegative,
   required,
+  inline,
+  clearOnTyping,
 }: Props) {
   const [q, setQuery] = useState('')
   const [page, setPage] = useState(0)
@@ -138,6 +142,7 @@ export default function Search({
           onFocus={() => setOpen(true)}
           onClick={() => setOpen(true)}
           onChange={(e) => {
+            if (clearOnTyping && value) onChange()
             setQuery(e.target.value)
             setPage(0)
             setOpen(true)
@@ -191,7 +196,7 @@ export default function Search({
       </div>
       {open && (
         <div
-          className="absolute left-0 z-30 mt-1 max-h-72 w-96 max-w-[80vw] overflow-auto rounded-lg border border-slate-200 bg-white p-1 shadow-lg"
+          className={`mt-1 max-h-72 overflow-auto rounded-lg border border-slate-200 bg-white p-1 shadow-lg ${inline ? 'w-full' : 'absolute left-0 z-30 w-96 max-w-[80vw]'}`}
           onMouseDown={(e) => e.preventDefault()}
         >
           <div role="status" className="px-2 text-xs">
