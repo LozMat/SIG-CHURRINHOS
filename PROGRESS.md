@@ -84,3 +84,11 @@ El selector compartido admite consultas sin límites de fecha. Chromium verific�
 ## Adminer por Remote Tunnels
 
 La CLI 1.151 informó agente Connected con enlace de editor. El workspace solicita reenvío HTTP de 58080 por detección de salida. El estado de la CLI no enumera los puertos efectivos. Los logs de Adminer incluyen GET 200 sin identificación del cliente remoto y los logs de remoteagent disponibles no contienen coincidencias de 58080. Con las cuatro direcciones privadas efectivas suministradas por el operador, las cuatro devolvieron HTTP 302 desde este anfitrión. El primer byte de 58080 llegó en 195 ms y la redirección apuntó al ingreso de GitHub del servicio de túneles. Queda pendiente observar el salto posterior en el navegador remoto autenticado y verificar SQL. El diagnóstico de arranque consulta el agente y, con ADMINER_TUNNEL_URL, la respuesta HTTPS externa.
+
+### Prueba remota de retorno HTTP/2
+
+El 22/12 a las 16:36:57 de Rosario, la petición identificada por `sig_probe=diagnostico22` llegó al contenedor y obtuvo 200 mientras el navegador remoto seguía esperando con `ERR_HTTP2_PROTOCOL_ERROR`. El operador confirmó que el formulario cargó en el mismo túnel privado con gzip desactivado y longitud explícita. La comparación aísla el problema al transporte de la respuesta. Ambos ajustes se probaron juntos.
+
+El arranque configura la raíz de Adminer con `infra/adminer/transporte.ini` y `respuesta.php`. Podman aplicó la configuración y dos arranques consecutivos conservaron el proceso. Se retiró la página temporal de diagnóstico. El control de salud verifica el tamaño en bytes del formulario. Los cuerpos mayores de 2 MiB siguen por bloques. Quedan sin verificar las descargas grandes y Docker Compose. Los logs registraron GET de Comando SQL con 200, que por sí solos no certifican el resultado de una consulta.
+
+El operador confirmó en la computadora remota el ingreso por la URL habitual de 58080, la apertura de una tabla y el resultado de `SELECT 1`. La sesión privada y el resultado visual fueron comprobados por el operador. El diagnóstico automático alcanza la redirección de autenticación.
