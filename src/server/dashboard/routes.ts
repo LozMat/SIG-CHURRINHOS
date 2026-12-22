@@ -286,7 +286,9 @@ export function createDashboardRouter(db: PrismaClient, security: PrismaSecurity
         throw new HttpError(403, 'Filtro no disponible para este panel o perfil.', 'PERMISO_DENEGADO')
     }
     const result = await db.$transaction((tx) => readDashboard(tx, input, access), { isolationLevel: 'RepeatableRead' })
-    if (scope.accounting) await readAudit(db, actor, 'CONTABILIDAD', 'Panel', 'CONSULTAR_INDICADORES', undefined, JSON.stringify(input))
+    const intent = req.get('X-Dashboard-Action')
+    const action = intent === 'clear' ? 'LIMPIAR_FILTROS' : intent === 'apply' ? 'APLICAR_FILTROS' : 'CONSULTAR_INDICADORES'
+    await readAudit(db, actor, scope.accounting ? 'CONTABILIDAD' : scope.production ? 'PRODUCCION' : 'STOCK', 'Panel', action, undefined, JSON.stringify(input))
     res.json(result)
   })
   return router

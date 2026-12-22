@@ -1,3 +1,4 @@
+import { useListActivity } from '../../application/activity'
 import { usePanelNavigation } from '../ui/usePanelNavigation'
 import { PdfReport } from '../ui/PdfReport'
 import { matches } from '../../lib/search'
@@ -21,6 +22,7 @@ export default function RolesView({ roles, permissions, canManage, onSaveRole, o
   const [editing, setEditing] = useState<number | 'new' | null>(null)
   const { busy, message, error, perform } = useActionFeedback()
   const panel = usePanelNavigation<HTMLFormElement>(editing)
+  const listActivity = useListActivity('Roles', filter, {})
   const activeRole = roles.find((role) => role.id === editing)
   const grouped = new Map<string, Permission[]>()
   for (const permission of permissions) {
@@ -53,7 +55,7 @@ export default function RolesView({ roles, permissions, canManage, onSaveRole, o
               <AccountField label="Nombre" name="name" required maxLength={120} defaultValue={activeRole?.name} />
               <AccountField label="Descripción" name="description" maxLength={250} defaultValue={activeRole?.description} />
             </div>
-            <input type="search" className="w-full rounded border p-2" aria-label="Buscar rol o permiso" placeholder="Buscar rol o permiso" value={filter} onChange={e=>setFilter(e.target.value)}/>
+            <input {...listActivity} type="search" className="w-full rounded border p-2" aria-label="Buscar rol o permiso" placeholder="Buscar rol o permiso" value={filter} onChange={e=>setFilter(e.target.value)}/>
             {roles.some((role) => role.id !== activeRole?.id) && (
               <fieldset className="rounded-md border border-slate-200 p-3">
                 <legend className="px-1 text-sm font-bold text-slate-700">Roles que integra</legend>

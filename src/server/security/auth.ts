@@ -82,14 +82,28 @@ export class PrismaSecurityService {
   async getActor(req: Request): Promise<Actor | null> {
     const token = sessionToken(req)
     if (!token) return null
-    return actorFromSession(this.db, { tokenHash: hashToken(token) }, getRequestIp(req))
+    const where = { tokenHash: hashToken(token) }
+    const ip = getRequestIp(req)
+    const actor = await actorFromSession(this.db, where, ip)
+    if (actor) return actor
+    const expired = await this.db.sesion.findFirst({
+      where: { ...where, activa: true, fechaExpiracion: { lte: new Date() } },
+      select: { idSesion: true, idUsuario: true, fechaExpiracion: true },
+    })
+    if (expired) await transact(this.db, async tx => {
+      const closed = await tx.sesion.updateMany({ where: { idSesion: expired.idSesion, activa: true },
+        data: { activa: false, fechaCierre: expired.fechaExpiracion } })
+      if (closed.count) await writeAudit(tx, { actorId: expired.idUsuario, sessionId: expired.idSesion, ip,
+        module: 'SEGURIDAD', entity: 'Sesion', entityId: expired.idSesion, action: 'SESION_EXPIRADA' })
+    })
+    return null
   }
 
   async requireActor(req: Request, ...codes: PermissionCode[]): Promise<Actor> {
     const actor = await this.getActor(req)
     if (!actor) throw new HttpError(401, 'Iniciá sesión para continuar.', 'SESION_REQUERIDA')
     const context = auditContext.getStore()
-    if (context) context.actorId = actor.id
+    if (context) { context.actorId = actor.id; context.sessionId = actor.sessionId }
     if (actor.user.mustChangePassword && !['/auth/check-password','/auth/change-password'].includes(req.path)) {
       throw new HttpError(403, 'Reemplazá la contraseña temporal antes de continuar.', 'CAMBIO_REQUERIDO')
     }
@@ -115,7 +129,7 @@ export class PrismaSecurityService {
       const row = candidate && await tx.usuario.findUnique({ where: { idUsuario: candidate.idUsuario }, include: userRelations })
       const audit = (result: 'OK' | 'RECHAZADO', detail: string, idSession?: bigint) => writeAudit(tx, {
         actorId: row?.idUsuario, module: 'SEGURIDAD', action: 'LOGIN', entity: idSession ? 'Sesion' : 'Usuario',
-        entityId: idSession ?? row?.idUsuario, result, detail, ip,
+        sessionId: idSession, entityId: idSession ?? row?.idUsuario, result, detail, ip,
       })
       if (!row || row.passwordHash !== candidate?.passwordHash || (row.email !== identifier && row.nombreUsuario !== identifier)) {
         await audit('RECHAZADO', 'Credenciales inválidas.')
@@ -156,7 +170,7 @@ export class PrismaSecurityService {
       const row = await tx.sesion.findUnique({ where: { tokenHash: hashToken(token) } })
       if (!row?.activa) return
       await tx.sesion.update({ where: { idSesion: row.idSesion }, data: { activa: false, fechaCierre: new Date() } })
-      await writeAudit(tx, { actorId: row.idUsuario, module: 'SEGURIDAD', action: 'LOGOUT', entity: 'Sesion', entityId: row.idSesion, ip: getRequestIp(req), detail: 'Cierre de sesión.' })
+      await writeAudit(tx, { actorId: row.idUsuario, module: 'SEGURIDAD', action: 'LOGOUT', sessionId: row.idSesion, entity: 'Sesion', entityId: row.idSesion, ip: getRequestIp(req), detail: 'Cierre de sesión.' })
     })
   }
 

@@ -1,3 +1,4 @@
+import { useListActivity } from '../../application/activity'
 import { usePanelNavigation } from '../ui/usePanelNavigation'
 import { matches } from '../../lib/search'
 import { PdfReport } from '../ui/PdfReport'
@@ -37,6 +38,7 @@ export default function InventoryCatalog({ kind, items, units, editable, onSave,
   const [filter, setFilter] = useState('')
   const [state, setState] = useState('active')
   const [alertsOnly, setAlertsOnly] = useState(false)
+  const listActivity = useListActivity('Catalogo', filter, { estado: state, alertas: alertsOnly })
   const [editing, setEditing] = useState<InventoryItem | 'new' | null>(null)
   const panel = usePanelNavigation(editing === 'new' ? editing : editing?.id)
   const operation = useOperation(onDataChange)
@@ -84,7 +86,7 @@ export default function InventoryCatalog({ kind, items, units, editable, onSave,
           {editable && <button className={primaryClass} onClick={event => { panel.open(event.currentTarget); setEditing('new') }} type="button">Nuevo artículo</button>}
         </div>}
       >
-        <div className="grid items-end gap-3 px-4 py-3 sm:grid-cols-[minmax(12rem,1fr)_minmax(8rem,12rem)_auto]">
+        <div {...listActivity} className="grid items-end gap-3 px-4 py-3 sm:grid-cols-[minmax(12rem,1fr)_minmax(8rem,12rem)_auto]">
           <Field label="Buscar artículo">
             <input className={fieldClass} onChange={(event) => setFilter(event.target.value)} placeholder="Nombre, código o proveedor" type="search" value={filter} />
           </Field>

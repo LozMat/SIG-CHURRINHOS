@@ -42,6 +42,7 @@ export default function Dashboard({ area = 'general', revision = 0, onNavigate }
     selection: { preset, range },
     patch,
     criteria,
+    consumeIntent,
     scope,
     controls,
     metadata,
@@ -128,6 +129,7 @@ export default function Dashboard({ area = 'general', revision = 0, onNavigate }
         </div>
       ) : null}
       <DashboardResult
+        consumeIntent={consumeIntent}
         criteria={criteria}
         metadata={metadata}
         area={area}
@@ -141,6 +143,7 @@ export default function Dashboard({ area = 'general', revision = 0, onNavigate }
 }
 
 function DashboardResult({
+  consumeIntent,
   area,
   range,
   criteria,
@@ -148,6 +151,7 @@ function DashboardResult({
   onNavigate,
   retry,
 }: DashboardProps & {
+  consumeIntent: () => string | undefined
   criteria: DashboardCriteria
   metadata: string[]
   area: DashboardArea
@@ -156,7 +160,11 @@ function DashboardResult({
 }) {
   // La clave del componente fija una consulta completa y desmonta las solicitudes anteriores.
   const [Sections] = useState(createSections)
-  const [load] = useState(() => (signal: AbortSignal) => loadDashboard(area, range, criteria, signal))
+  const [load] = useState(() => async (signal: AbortSignal) => {
+    await Promise.resolve()
+    signal.throwIfAborted()
+    return loadDashboard(area, range, criteria, signal, consumeIntent())
+  })
   const { data, error } = useAccountingQuery(load, 0)
   const loading = (
     <p role="status" className="rounded-md bg-white p-4 text-sm text-slate-600">

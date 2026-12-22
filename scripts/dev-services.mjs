@@ -1,4 +1,6 @@
-import { pathToFileURL } from 'node:url'
+import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { spawnSync } from 'node:child_process'
 import { database, ports, managed, report } from './dev-config.mjs'
 
@@ -35,6 +37,26 @@ function podman(service, mappings, args, env) {
     if (run('podman', ['run', '-d', '--name', name, ...publish, ...args], env).status === 0) return
   }
   throw new Error('No se pudo iniciar ' + name + '. Revisá Podman y los puertos configurados.')
+}
+
+// Actualiza también un contenedor Podman creado antes de la corrección.
+function configureAdminerTransport() {
+  const name = 'sig-churrinhos-adminer'
+  let changed = false
+  for (const [file, target] of [
+    ['respuesta.php', '/usr/local/etc/php/sig-adminer-respuesta.php'],
+    ['transporte.ini', '/usr/local/etc/php/conf.d/zz-sig-transporte.ini'],
+  ]) {
+    const source = fileURLToPath(new URL('../infra/adminer/' + file, import.meta.url))
+    const hash = createHash('sha256').update(readFileSync(source)).digest('hex')
+    const existing = run('podman', ['exec', name, 'sha256sum', target], process.env, true)
+    if (existing.status === 0 && existing.stdout.split(/\s/)[0] === hash) continue
+    if (run('podman', ['cp', source, name + ':' + target]).status !== 0)
+      throw new Error('No se pudo configurar el transporte de Adminer.')
+    changed = true
+  }
+  if (changed && run('podman', ['restart', name]).status !== 0)
+    throw new Error('No se pudo reiniciar Adminer con la configuración del túnel.')
 }
 
 export async function startServices() {
@@ -88,6 +110,7 @@ export async function startServices() {
         'docker.io/library/adminer:5-standalone',
       ],
     )
+    configureAdminerTransport()
   }
 }
 

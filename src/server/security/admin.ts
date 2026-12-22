@@ -111,7 +111,7 @@ export async function listAuditEvents(service: PrismaSecurityService, skip = 0, 
     orderBy: [{ fechaHora: 'desc' }, { idEvento: 'desc' }], skip, take: take ?? undefined,
   })
   return rows.map((row) => ({
-    correlationId: row.correlacion, id: Number(row.idEvento), userId: row.idUsuario == null ? null : Number(row.idUsuario), occurredAt: row.fechaHora,
+    view: row.vista, sessionId: row.idSesion?.toString() ?? null, correlationId: row.correlacion, id: Number(row.idEvento), userId: row.idUsuario == null ? null : Number(row.idUsuario), occurredAt: row.fechaHora,
     userName: row.usuario?.nombre, userUsername: row.usuario?.nombreUsuario,
     action: row.accion, module: row.modulo, affectedEntity: row.entidadAfectada,
     affectedEntityId: row.idEntidadAfectada == null ? null : Number(row.idEntidadAfectada),

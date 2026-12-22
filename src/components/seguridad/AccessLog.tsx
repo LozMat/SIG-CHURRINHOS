@@ -83,6 +83,7 @@ export default function AccessLog({ suggestions, users, revision }: AccessLogPro
       result: value('result'),
       entity: value('entity'),
       entityId: value('entityId'),
+      sessionId: value('sessionId'),
       from: dateBoundary(value('from'), false),
       until: dateBoundary(value('until'), true),
     })
@@ -177,7 +178,7 @@ export default function AccessLog({ suggestions, users, revision }: AccessLogPro
               'CONTABILIDAD',
               'PANEL',
               'INFORMES',
-              'SISTEMA',
+              'SISTEMA', 'BUSQUEDAS', 'ARQUITECTURA', 'CUENTA',
             ].map((item) => (
               <option key={item} value={item}>
                 {item}
@@ -206,6 +207,7 @@ export default function AccessLog({ suggestions, users, revision }: AccessLogPro
               <option key={item} value={item} />
             ))}
           </datalist>
+          <AccountField label="ID de sesión" name="sessionId" type="number" min={1} step={1} />
           <AccountField label="ID del registro afectado" name="entityId" type="number" min={1} step={1} />
           <AccountField label="ID del evento" name="eventId" type="number" min={1} />
           <AccountField label="Correlación" name="correlationId" maxLength={36} />
@@ -298,6 +300,7 @@ export default function AccessLog({ suggestions, users, revision }: AccessLogPro
                 {expanded === event.id && (
                   <tr data-pdf-omit>
                     <td className="bg-slate-50 px-4 py-2" colSpan={10}>
+                      <p className="mb-2">Evento #{event.id} · {event.view ?? event.affectedEntity} · {operatingTime.format(event.occurredAt)} · Sesión {event.sessionId ? '#' + event.sessionId : 'sin identificar'}</p>
                       <EventChanges id={event.id} />
                     </td>
                   </tr>

@@ -1,3 +1,4 @@
+import { useListActivity } from '../../application/activity'
 import Search from '../ui/Search'
 import { PdfReport } from '../ui/PdfReport'
 import {matches} from '../../lib/search'
@@ -38,6 +39,7 @@ export default function UsersTable({ users, currentUserId, canManage, onInviteUs
   const { busy, message, error, perform, clear } = useActionFeedback()
   const account = action && action.kind !== 'invite' ? users.find((user) => user.id === action.userId) : undefined
   const [query,setQuery]=useState('')
+  const listActivity = useListActivity('Usuarios', query, { estado: status })
   const visibleUsers=users.filter(u=>(!status||u.status===status)&&matches(query,u.name,u.email,u.username))
   const canChangePassword = (user: SecurityUser) =>
     Boolean(onSetTemporaryPassword && user.id !== currentUserId && user.status !== 'INACTIVO' && user.emailVerifiedAt)
@@ -132,7 +134,7 @@ export default function UsersTable({ users, currentUserId, canManage, onInviteUs
             <h2 className="text-sm font-black uppercase tracking-wide text-slate-900">Usuarios</h2>
             <p className="mt-1 text-xs text-slate-500">{visibleUsers.length} de {users.length} cuentas</p>
           </div>
-          <div className="flex flex-wrap items-end gap-3">
+          <div {...listActivity} className="flex flex-wrap items-end gap-3">
             <input type="search" className="rounded border p-2" placeholder="Buscar usuario" aria-label="Buscar usuario" value={query} onChange={e=>setQuery(e.target.value)}/>
             <label className="block space-y-1 text-xs font-semibold text-slate-700">
               Estado

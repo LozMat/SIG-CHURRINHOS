@@ -1,3 +1,4 @@
+import { useAuditView } from '../../application/activity'
 import { useState } from 'react'
 import { stockApi, type StockSnapshot } from '../../application/stockApi'
 import type { User } from '../../domain/security'
@@ -28,6 +29,7 @@ export default function ProduccionModule({ currentUser, snapshot, revision, onDa
   if (mayManageRecipes || mayManageBatches) tabs.push({ id: 'recetas', label: 'Recetas' })
   if (dashboardAccess((code) => currentUser.hasPermission(code)).production) tabs.push({ id: 'dashboard', label: 'Indicadores' })
   const active = tabs.some((tab) => tab.id === view) ? view : tabs[0]?.id
+  useAuditView('produccion', active)
 
   return (
     <div className="grid grid-cols-1 gap-5">

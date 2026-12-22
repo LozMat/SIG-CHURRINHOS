@@ -1,3 +1,4 @@
+import { useListActivity } from '../../application/activity'
 import { usePanelNavigation } from '../ui/usePanelNavigation'
 import Search from '../ui/Search'
 import {matches} from '../../lib/search'
@@ -61,6 +62,7 @@ export default function InventoryMovements({
   const [kind, setKind] = useState('')
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
+  const listActivity = useListActivity('MovimientosStock', search, { movimiento: kind, desde: from, hasta: to })
   const [showForm, setShowForm] = useState(false)
   const [selected, setSelected] = useState<InventoryMovement | null>(null)
   const panel = usePanelNavigation(showForm ? selected?.id ?? 'new' : null)
@@ -93,7 +95,7 @@ export default function InventoryMovements({
   }
 
   return (
-    <div {...history.target} role="region" aria-label="Historial de stock" className="grid grid-cols-1 gap-4">
+    <div {...listActivity} {...history.target} role="region" aria-label="Historial de stock" className="grid grid-cols-1 gap-4">
       <Notice notice={operation.notice} />
       {showForm && availableKinds.length > 0 && (
         <div {...panel.target} role="region" aria-label="Movimiento de stock"><MovementForm

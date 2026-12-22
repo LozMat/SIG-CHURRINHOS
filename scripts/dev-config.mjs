@@ -64,7 +64,7 @@ export async function checkAppPorts() {
 
 const web = (endpoint, check) => async () => {
   const response = await fetch(endpoint, { signal: AbortSignal.timeout(1500), redirect: 'error' })
-  return response.ok && check(await response.text())
+  return response.ok && check(await response.text(), response.headers)
 }
 const checks = [
   ['Frontend', url(ports.web), web(url(ports.web), (body) => body.includes('id="root"') && body.includes('/src/main.tsx'))],
@@ -91,7 +91,9 @@ const checks = [
       }
     },
   ],
-  ['Adminer', url(ports.adminer), web(url(ports.adminer), (body) => body.includes('auth[driver]') && body.includes('pgsql'))],
+  ['Adminer', url(ports.adminer), web(url(ports.adminer), (body, headers) =>
+    body.includes('auth[driver]') && body.includes('pgsql') && !headers.has('content-encoding') &&
+    Number(headers.get('content-length')) === Buffer.byteLength(body))],
   ['Mailpit Web', url(ports.mailpit), web(url(ports.mailpit) + '/api/v1/info', (body) => !!JSON.parse(body))],
   [
     'SMTP',

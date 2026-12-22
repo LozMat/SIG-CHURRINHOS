@@ -1,3 +1,4 @@
+import { useAuditView } from '../../application/activity'
 import { useCallback, useEffect, useState } from 'react'
 import { securityApi, type SecurityAction, type SecurityOverview } from '../../application/securityApi'
 import { moduleCatalog } from '../../config/modules'
@@ -35,6 +36,7 @@ export default function SeguridadModule({ currentUser, onDataChange, revision = 
   const [error, setError] = useState('')
   const [refresh, setRefresh] = useState(0)
   const tab = visibleTabs.some(({ id }) => id === selected) ? selected : visibleTabs[0].id
+  useAuditView('seguridad', tab)
   const canReadSecurity = visibleTabs.length > 0
 
   useEffect(() => {

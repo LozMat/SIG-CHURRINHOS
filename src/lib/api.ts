@@ -3,6 +3,8 @@ export const invalidResponse = 'La respuesta del servidor es inválida o está i
 /** Las consultas comparten origen y sesión. Nunca se repiten escrituras automáticamente. */
 export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const headers = new Headers(init?.headers)
+  const view = document.documentElement.dataset.auditView
+  if (view) headers.set('X-SIG-View', view)
   if (init?.body) headers.set('Content-Type', 'application/json')
   const reading = !init?.method || init.method === 'GET'
   // React puede desmontar el efecto antes de enviar la lectura (StrictMode).

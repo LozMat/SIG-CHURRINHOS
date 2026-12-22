@@ -1,3 +1,4 @@
+import { auditActivity } from '../../application/activity'
 import { useEffect, useState, useId, useRef } from 'react'
 import { numberFormatter } from '../../lib/format'
 import { accountingMoney } from '../../application/accountingApi'
@@ -96,7 +97,11 @@ export default function Search({
   }, [active, id])
   const data = options && open ? localPage(options, q, page) : result
   const empty = (o: Option) => (entity === 'products' || consume) && Number(o.stock) <= 0
+  function finishSearch() {
+    if (open && q.trim()) void auditActivity({ action: 'search', entity })
+  }
   function choose(row: Option) {
+    void auditActivity({ action: 'search', entity, id: row.id })
     onChange(row)
     setOpen(false)
     setQuery('')
@@ -115,6 +120,7 @@ export default function Search({
       className="relative min-w-0 text-sm"
       onBlur={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget)) {
+          finishSearch()
           setOpen(false)
           setActive(-1)
           setQuery('')
@@ -151,6 +157,7 @@ export default function Search({
           }}
           onKeyDown={(e) => {
             if (e.key === 'Escape' || e.key === 'Tab') {
+              finishSearch()
               setQuery('')
               setActive(-1)
               setPage(0)

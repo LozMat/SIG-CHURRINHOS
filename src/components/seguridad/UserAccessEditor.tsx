@@ -1,3 +1,4 @@
+import { useListActivity } from '../../application/activity'
 import { matches } from '../../lib/search'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import type { UpdateUserAccessInput } from '../../application/securityApi'
@@ -29,6 +30,7 @@ export default function UserAccessEditor({ user, roles, permissions, actorPermis
   const [review, setReview] = useState(false)
   const reviewTitle = useRef<HTMLHeadingElement>(null)
   const { busy, error, message, perform, clear } = useActionFeedback()
+  const listActivity = useListActivity('Permisos', filter, {})
   const change = describeUserAccessChange(user, { roleIds, permissionCodes }, roles)
   const permissionName = (code: PermissionCode) => permissions.find((permission) => permission.code === code)?.name ?? code
   const permissionLabel = (code: PermissionCode) => `${permissionName(code)} (${code})`
@@ -75,7 +77,7 @@ export default function UserAccessEditor({ user, roles, permissions, actorPermis
           </section>
         ) : (
           <div className="grid items-start gap-4 md:grid-cols-2">
-            <input type="search" className="md:col-span-2 rounded border p-2" aria-label="Buscar rol o permiso" placeholder="Buscar rol o permiso" value={filter} onChange={e=>setFilter(e.target.value)}/>
+            <input {...listActivity} type="search" className="md:col-span-2 rounded border p-2" aria-label="Buscar rol o permiso" placeholder="Buscar rol o permiso" value={filter} onChange={e=>setFilter(e.target.value)}/>
             <fieldset className="min-w-0 rounded-md border border-slate-200 px-3 pb-3">
               <legend className="px-1 text-sm font-bold">Roles</legend>
               <p className="mb-2 text-xs text-slate-600">Los roles seleccionados aportan sus permisos al usuario.</p>

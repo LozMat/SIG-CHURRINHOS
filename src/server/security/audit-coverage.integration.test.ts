@@ -251,3 +251,21 @@ it.skipIf(!securityTestDatabaseUrl)(
   },
   20000,
 )
+
+it.skipIf(!securityTestDatabaseUrl)('La sesión expirada genera un solo evento ante dos consultas simultáneas', async () => {
+  const { db, login, request, finish } = await startSecurityIntegration()
+  try {
+    const cookie = await login('auditor')
+    const { hashToken } = await import('./credentials')
+    const session = await db.sesion.update({
+      where: { tokenHash: hashToken(cookie.split('=')[1]) },
+      data: { fechaInicio: new Date(Date.now() - 60000), fechaExpiracion: new Date(Date.now() - 1000) },
+    })
+    const attempts = await Promise.all([request('/auth/session', { cookie }), request('/auth/session', { cookie })])
+    for (const res of attempts) expect(await res.json()).toEqual({ user: null })
+    const events = await db.eventoAuditoria.findMany({ where: { idSesion: session.idSesion, accion: 'SESION_EXPIRADA' } })
+    expect(events).toEqual([expect.objectContaining({ idUsuario: session.idUsuario, resultado: 'OK' })])
+  } finally {
+    await finish()
+  }
+})

@@ -1,3 +1,4 @@
+import { useListActivity } from '../../application/activity'
 import { usePanelNavigation } from '../ui/usePanelNavigation'
 import { PdfReport } from '../ui/PdfReport'
 import { useState, type FormEvent } from 'react'
@@ -30,6 +31,7 @@ export default function OperationsPanel({ operations, catalog, writableTypes, se
   const [type, setType] = useState('')
   const [startDate, setStartDate] = useState('')
   const [endDate, setEndDate] = useState('')
+  const listActivity = useListActivity('Operaciones', '', { operacion: type, numero: operationId, desde: startDate, hasta: endDate })
   const [notice, setNotice] = useState('')
   const today = currentAccountingDate()
   const selected = operations.find(({ id }) => id === selectedOperation)
@@ -69,7 +71,7 @@ export default function OperationsPanel({ operations, catalog, writableTypes, se
       )}
       <section className="space-y-3" aria-labelledby="operation-history">
         <h2 id="operation-history" className="text-lg font-bold text-slate-950">Historial de operaciones</h2>
-        <div className={`${card} grid gap-3 sm:grid-cols-3`}>
+        <div {...listActivity} className={`${card} grid gap-3 sm:grid-cols-3`}>
           <Field label="N.º de operación" type="number" min="1" value={operationId} onChange={e=>setOperationId(e.target.value)} />
           <Select label="Operación" value={type} onChange={(event) => setType(event.target.value)}><option value="">Todas</option>{Object.entries(operationLabels).map(([value, name]) => <option key={value} value={value}>{name}</option>)}</Select>
           <Field label="Desde" type="date" value={startDate} max={endDate || undefined} onChange={(event) => setStartDate(event.target.value)} />

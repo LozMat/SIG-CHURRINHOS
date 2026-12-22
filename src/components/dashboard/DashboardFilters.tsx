@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, type ReactNode, type Dispatch, type SetStateAction } from 'react'
+import { createContext, useContext, useRef, useState, type ReactNode, type Dispatch, type SetStateAction } from 'react'
 import type { PermissionCode } from '../../domain/security'
 import {
   dashboardAccess,
@@ -53,7 +53,16 @@ export function useDashboardFilters(area: DashboardArea) {
   const scope = dashboardScope(area, access)
   const allowed = scope.filters
   const { item, customer, operation, batchState, movement, kind, status } = selection
-  const patch = (partial: Partial<Selection>) => set((current) => ({ ...current, ...partial }))
+  const intent = useRef<'apply' | 'clear' | undefined>(undefined)
+  const patch = (partial: Partial<Selection>) => {
+    intent.current = 'apply'
+    set(current => ({ ...current, ...partial }))
+  }
+  function consumeIntent() {
+    const next = intent.current
+    intent.current = undefined
+    return next
+  }
   const productOnly = !allowed.kind || kind === 'PRODUCTO_TERMINADO'
   const selectedItem = productOnly && item?.kind === 'MATERIA_PRIMA' ? undefined : item
   const criteria: DashboardCriteria = {}
@@ -166,7 +175,7 @@ export function useDashboardFilters(area: DashboardArea) {
         <button
           type="button"
           className="ml-auto rounded-md border border-slate-300 px-3 py-2 font-semibold text-slate-700 hover:bg-slate-50"
-          onClick={() => set(initialSelection())}
+          onClick={() => { intent.current = 'clear'; set(initialSelection()) }}
         >
           Limpiar filtros
         </button>
@@ -181,6 +190,7 @@ export function useDashboardFilters(area: DashboardArea) {
   return {
     selection,
     criteria,
+    consumeIntent,
     patch,
     scope,
     metadata: [...active, note, productionNote].filter(Boolean),

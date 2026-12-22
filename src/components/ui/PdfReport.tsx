@@ -30,16 +30,23 @@ export function PdfButton({ source, disabled, loadRows, empty = 'Sin registros p
     active.current = request
     setBusy(true)
     setError('')
+    let preparationId: string | undefined
     try {
+      const receipt = await sendJson<{ preparationId: string }>('/api/reports/prepare', { kind: report.kind, format: 'PDF', receipt: true })
+      preparationId = receipt.preparationId
       const content = snapshotReport(source.current)
       if (loadRows) {
         const rows = await loadRows(request.signal)
         replaceReportRows(content, rows, empty)
       }
       if (request.signal.aborted) return
-      await sendJson('/api/reports/prepare', { kind: report.kind, format: 'PDF' })
-      if (!request.signal.aborted) await printReport(content, report)
+      if (!request.signal.aborted) {
+        await printReport(content, report)
+        preparationId = undefined
+        await sendJson('/api/reports/result', { kind: report.kind, format: 'PDF', preparationId: receipt.preparationId, result: 'OK' })
+      }
     } catch (caught) {
+      if (preparationId) await sendJson('/api/reports/result', { kind: report.kind, format: 'PDF', preparationId, result: 'ERROR' }).catch(() => window.dispatchEvent(new Event('sig:audit-error')))
       if (!request.signal.aborted) setError(caught instanceof Error ? caught.message : 'No se pudo preparar el PDF.')
     } finally {
       active.current = null

@@ -5,6 +5,7 @@ import type { AuditResult } from '../../domain/security'
 
 export type AuditInput = {
   actorId?: bigint | null
+  sessionId?: bigint
   module: string
   action: string
   entity: string
@@ -22,6 +23,8 @@ export function writeAudit(
   return db.eventoAuditoria.create({
     data: {
       correlacion: auditContext.getStore()?.correlationId,
+      vista: auditContext.getStore()?.view,
+      idSesion: event.sessionId ?? auditContext.getStore()?.sessionId,
       idUsuario: event.actorId,
       accion: event.action,
       modulo: event.module,

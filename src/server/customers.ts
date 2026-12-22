@@ -199,11 +199,12 @@ export function customerRouter(db: PrismaClient, security: PrismaSecurityService
     res.sendStatus(204)
   })
   router.get('/assignments', async (req, res) => {
-    await security.requireActor(req, 'CLI_VER')
+    const actor = await security.requireActor(req, 'CLI_VER')
     const rows = await db.reasignacion.findMany({
       where: { aprobada: null },
       include: { cliente: true, operacion: { select: { contraparte: true } } },
     })
+    await readAudit(db, actor, 'CLIENTES', 'Reasignacion', 'CONSULTAR_REASIGNACIONES', undefined, rows.length+' pendientes')
     res.json(
       rows.map((r) => ({
         id: r.id,

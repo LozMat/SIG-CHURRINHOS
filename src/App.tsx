@@ -1,3 +1,4 @@
+import { useAuditView } from './application/activity'
 import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react'
 import { getVisibleModulesForUser, resolveDefaultModuleForUser } from './application/navigation'
 import { getAuthLink, securityApi, toDomainUser, type SecurityUser } from './application/securityApi'
@@ -101,6 +102,15 @@ function Workspace({ account, revision, onRefresh, onLogout, sessionError }: {
   const stock = stockState?.permissions === stockPermissions ? stockState.data : undefined
   const visibleModules = getVisibleModulesForUser(currentUser, moduleCatalog)
   const descriptor = visibleModules.find((module) => module.id === activeModule) ?? visibleModules[0]
+  const module = showAccount ? 'cuenta' : descriptor.id
+  useAuditView(module, module === 'dashboard' ? 'general' :
+    ['cuenta', 'clientes', 'variables', 'arquitectura'].includes(module) ? 'principal' : undefined)
+  const [auditError, setAuditError] = useState(false)
+  useEffect(() => {
+    const failed = () => setAuditError(true)
+    window.addEventListener('sig:audit-error', failed)
+    return () => window.removeEventListener('sig:audit-error', failed)
+  }, [])
   const needsStock = !showAccount && (descriptor.id === 'stock' || descriptor.id === 'produccion')
   const canPurchase = currentUser.hasPermission('CON_COMPRAS_REGISTRAR')
 
@@ -171,6 +181,7 @@ function Workspace({ account, revision, onRefresh, onLogout, sessionError }: {
           </select>
         </nav>
         <main className="min-h-0 flex-1 overflow-auto p-3 sm:p-6">
+          {auditError && <p role="alert">Una interacción no pudo registrarse en auditoría. <button onClick={() => setAuditError(false)}>Cerrar aviso</button></p>}
           {(sessionError || logoutError || (needsStock && stockError)) &&
             <p className="mb-4 rounded-md border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700" role="alert">
               {sessionError || logoutError || stockError} <button className="ml-2 underline" onClick={onRefresh} type="button">Actualizar datos</button>

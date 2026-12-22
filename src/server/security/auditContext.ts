@@ -1,15 +1,19 @@
+import { activityViews, type ActivityModule } from '../../domain/activity'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { randomUUID } from 'node:crypto'
 import type { PrismaClient } from '@prisma/client'
 import type { RequestHandler } from 'express'
 
-type Context = { db: PrismaClient; correlationId: string; actorId?: bigint }
+type Context = { db: PrismaClient; correlationId: string; actorId?: bigint; sessionId?: bigint; view?: string }
 export const auditContext = new AsyncLocalStorage<Context>()
 
 export function correlate(db: PrismaClient): RequestHandler {
-  return (_req, res, next) => {
+  return (req, res, next) => {
     const correlationId = randomUUID()
     res.set('X-Correlation-ID', correlationId)
-    auditContext.run({ db, correlationId }, next)
+    const parts = req.get('X-SIG-View')?.split('/')
+    const valid = parts?.length === 2 && Object.prototype.hasOwnProperty.call(activityViews, parts[0]) &&
+      (activityViews[parts[0] as ActivityModule] as readonly string[]).includes(parts[1])
+    auditContext.run({ db, correlationId, view: valid ? parts.join('/') : undefined }, next)
   }
 }

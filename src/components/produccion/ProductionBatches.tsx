@@ -1,3 +1,4 @@
+import { useListActivity } from '../../application/activity'
 import { usePanelNavigation } from '../ui/usePanelNavigation'
 import { batchStateLabels } from '../../domain/dashboard'
 import Search from '../ui/Search'
@@ -82,6 +83,7 @@ export default function ProductionBatches({
   const [lossAmount, setLossAmount] = useState('')
   const hasLossCost = batches.some((batch) => batch.lossCost != null)
   const [state, setState] = useState('')
+  const listActivity = useListActivity('Lotes', search, { estado: state, desde: from, hasta: to, merma: lossOnly, cantidad: lossQuantity, unidad: lossUnit, importe: lossAmount })
   const [creating, setCreating] = useState(false)
   const [selectedId, setSelectedId] = useState<number | null>(null)
   const [action, setAction] = useState<BatchAction>(null)
@@ -232,7 +234,7 @@ export default function ProductionBatches({
         actions={editable && <button className={primaryClass} onClick={event => { panel.open(event.currentTarget); setCreating(true); setSelectedId(null); setAction(null) }} type="button">Nuevo lote</button>}
         title="Lotes de producción"
       >
-        <div className="grid gap-3 px-4 py-3 sm:grid-cols-[minmax(12rem,22rem)_minmax(8rem,12rem)]">
+        <div {...listActivity} className="grid gap-3 px-4 py-3 sm:grid-cols-[minmax(12rem,22rem)_minmax(8rem,12rem)]">
           <Field label="Buscar lote o producto, responsable, insumo o motivo"><input className={fieldClass} onChange={(event) => setSearch(event.target.value)} type="search" value={search} /></Field>
           <Field label="Desde"><input className={fieldClass} type="date" value={from} onChange={e=>setFrom(e.target.value)}/></Field>
           <Field label="Hasta"><input className={fieldClass} type="date" value={to} onChange={e=>setTo(e.target.value)}/></Field>

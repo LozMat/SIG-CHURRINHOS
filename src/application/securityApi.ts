@@ -16,8 +16,8 @@ export type SecurityUser = UserListItem & { mustChangePassword?: boolean; emailV
 export type SecurityRole = RoleSummary & { childRoleIds?: number[]; directPermissionCodes?: PermissionCode[] }
 export type AuditIdentity = Pick<UserListItem, 'id' | 'name' | 'username'>
 export type SecuritySession = SessionRow & { closedAt?: Date | null }
-export type SecurityAuditEvent = Omit<AuditEvent, 'clone'> & { correlationId: string; userName?: string | null }
-export type AuditQuery = Partial<Record<'upperId' | 'text' | 'correlationId' | 'eventId' | 'userId' | 'module' | 'action' | 'entity' | 'entityId' | 'result' | 'from' | 'until', string>>
+export type SecurityAuditEvent = Omit<AuditEvent, 'clone'> & { view?: string | null; sessionId?: string | null; correlationId: string; userName?: string | null }
+export type AuditQuery = Partial<Record<'upperId' | 'sessionId' | 'text' | 'correlationId' | 'eventId' | 'userId' | 'module' | 'action' | 'entity' | 'entityId' | 'result' | 'from' | 'until', string>>
 const authLinkModes = ['verify-email', 'accept-invitation', 'reset-password', 'reset-admin-password'] as const
 export type AuthLink = { mode: (typeof authLinkModes)[number]; token: string }
 

@@ -21,6 +21,9 @@ services:
       - "127.0.0.1:${MAILPIT_WEB_PORT:-58025}:8025"
   adminer:
     image: adminer:5-standalone
+    volumes:
+      - ./infra/adminer/respuesta.php:/usr/local/etc/php/sig-adminer-respuesta.php:ro,z
+      - ./infra/adminer/transporte.ini:/usr/local/etc/php/conf.d/zz-sig-transporte.ini:ro,z
     environment:
       ADMINER_DEFAULT_SERVER: postgres
     ports:

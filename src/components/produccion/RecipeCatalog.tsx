@@ -1,3 +1,4 @@
+import { useListActivity } from '../../application/activity'
 import { usePanelNavigation } from '../ui/usePanelNavigation'
 import Search from '../ui/Search'
 import {matches} from '../../lib/search'
@@ -26,6 +27,7 @@ interface Props {
 export default function RecipeCatalog({ inventory, units, recipes, editable, onSave, onDataChange }: Props) {
   const [search, setSearch] = useState('')
   const [showHistory, setShowHistory] = useState(false)
+  const listActivity = useListActivity('Recetas', search, { versionesAnteriores: showHistory })
   const [form, setForm] = useState<RecipeVersionRow | 'new' | null>(null)
   const [openRecipe, setOpenRecipe] = useState<number | null>(null)
   const panel = usePanelNavigation(form === 'new' ? form : form?.id)
@@ -55,7 +57,7 @@ export default function RecipeCatalog({ inventory, units, recipes, editable, onS
         actions={editable && <button className={primaryClass} onClick={event => { panel.open(event.currentTarget); setForm('new') }} type="button">Nueva receta</button>}
         title="Recetas versionadas"
       >
-        <div className="grid items-end gap-3 px-4 py-3 sm:grid-cols-[minmax(14rem,22rem)_auto]">
+        <div {...listActivity} className="grid items-end gap-3 px-4 py-3 sm:grid-cols-[minmax(14rem,22rem)_auto]">
           <Field label="Buscar producto">
             <input className={fieldClass} onChange={(event) => setSearch(event.target.value)} type="search" value={search} />
           </Field>

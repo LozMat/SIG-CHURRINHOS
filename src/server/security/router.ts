@@ -1,3 +1,5 @@
+import { activityViews, type ActivityModule } from '../../domain/activity'
+import { moduleCatalog } from '../../config/modules'
 import { reportPermissions, type ReportKind } from '../../domain/reports'
 import { operatingTime } from '../../domain/operatingCalendar'
 import { Router, type RequestHandler } from 'express'
@@ -20,6 +22,7 @@ const auditFilters = z.object({
   upperId: z.coerce.number().int().nonnegative().optional(),
   correlationId: z.uuid().optional(),
   text: z.string().trim().min(1).max(150).optional(),
+  sessionId: z.coerce.number().int().positive().optional(),
   userId: z.coerce.number().int().nonnegative().optional(),
   module: z.string().trim().min(1).max(50).optional(),
   action: z.string().trim().min(1).max(100).optional(),
@@ -36,6 +39,7 @@ function auditWhere(query: z.infer<typeof auditFilters>) {
   if (from && until && from >= until) throw new HttpError(400, 'La fecha inicial debe ser anterior a la final.')
   return {
     idEvento: { equals: query.eventId, lte: query.upperId },
+    idSesion: query.sessionId,
     correlacion: query.correlationId,
     detalle: query.text ? { contains: query.text, mode: 'insensitive' as const } : undefined,
     idUsuario: query.userId === undefined ? undefined : query.userId === 0 ? null : BigInt(query.userId),
@@ -52,13 +56,63 @@ export function createSecurityRouter(service: PrismaSecurityService, appUrl: str
   const emailLimit = rateLimit(12, 15 * 60_000)
   const passwordLimit = rateLimit(20, 15 * 60_000)
 
+  router.post('/activity', async (req, res) => {
+    const input = z.discriminatedUnion('action', [
+      z.strictObject({ action: z.literal('view'), module: z.enum(Object.keys(activityViews) as ActivityModule[]), view: z.string().max(40) }),
+      z.strictObject({ action: z.literal('list'), entity: z.enum(['Catalogo','MovimientosStock','Recetas','Lotes','Accesos','Roles','Permisos','Usuarios','Operaciones']),
+        searched: z.boolean(), filters: z.strictObject({
+          estado: z.string().regex(/^[A-Za-z_]{0,24}$/).optional(), movimiento: z.string().regex(/^[A-Z_]{0,30}$/).optional(),
+          operacion: z.enum(['','VENTA','COMPRA','INGRESO','EGRESO']).optional(),
+          desde: z.union([z.literal(''), z.iso.date()]).optional(), hasta: z.union([z.literal(''), z.iso.date()]).optional(),
+          alertas: z.boolean().optional(), merma: z.boolean().optional(), versionesAnteriores: z.boolean().optional(),
+          unidad: z.string().max(10).optional(), importe: z.string().regex(/^[0-9.]{0,20}$/).optional(),
+          cantidad: z.string().regex(/^[0-9.]{0,20}$/).optional(), numero: z.string().regex(/^\d{0,16}$/).optional(),
+        }) }),
+      z.strictObject({ action: z.literal('search'), entity: z.enum(['clients', 'products', 'materials', 'local', 'panelItems', 'panelProducts', 'panelMaterials', 'panelCustomers', 'panelPresentations']), id: z.number().int().nonnegative().safe().optional() }),
+    ]).parse(req.body)
+    if (input.action === 'view') {
+      if (!(activityViews[input.module] as readonly string[]).includes(input.view)) throw new HttpError(400, 'Vista desconocida.')
+      const permissions = moduleCatalog.find(row => row.id === input.module)?.permissions ?? []
+      const actor = await service.requireActor(req, ...permissions)
+      await readAudit(service.db, actor, input.module === 'dashboard' ? 'PANEL' : input.module.toUpperCase(), 'Vista', 'ABRIR_VISTA', undefined, input.view)
+    } else if (input.action === 'list') {
+      const actor = await service.requireActor(req)
+      const module = {Catalogo:'STOCK', MovimientosStock:'STOCK', Lotes:'PRODUCCION', Recetas:'PRODUCCION', Operaciones:'CONTABILIDAD',
+        Accesos:'SEGURIDAD',Roles:'SEGURIDAD',Permisos:'SEGURIDAD',Usuarios:'SEGURIDAD'}[input.entity]
+      await readAudit(service.db, actor, module, input.entity, 'FILTRAR_LISTADO', undefined,
+        JSON.stringify({...input.filters, busqueda:input.searched}))
+    } else {
+      const actor = await service.requireActor(req)
+      await readAudit(service.db, actor, 'BUSQUEDAS', input.entity, input.id === undefined ? 'BUSCAR' : 'SELECCIONAR_RESULTADO', input.id)
+    }
+    res.status(204).end()
+  })
+
   router.post('/reports/prepare', async (req, res) => {
-    const { kind, format } = z.strictObject({
+    const { kind, format, receipt } = z.strictObject({
+      receipt: z.boolean().optional(),
       kind: z.enum(Object.keys(reportPermissions) as ReportKind[]),
       format: z.enum(['CSV', 'PDF']),
     }).parse(req.body)
     const actor = await service.requireActor(req, ...reportPermissions[kind])
-    await readAudit(service.db, actor, 'INFORMES', kind, 'PREPARAR_' + format)
+    const preparation = await readAudit(service.db, actor, 'INFORMES', kind, 'PREPARAR_' + format)
+    if (receipt) { res.json({ preparationId: preparation.idEvento.toString() }); return }
+    res.status(204).end()
+  })
+
+  router.post('/reports/result', async (req, res) => {
+    const { kind, format, result, preparationId } = z.strictObject({ preparationId: z.string().regex(/^[1-9]\d{0,17}$/), kind: z.enum(Object.keys(reportPermissions) as ReportKind[]),
+      format: z.enum(['PDF', 'CSV']), result: z.enum(['OK', 'ERROR']) }).parse(req.body)
+    const actor = await service.requireActor(req, ...reportPermissions[kind])
+    const prepared = await service.db.eventoAuditoria.findFirst({
+      where: { idEvento: BigInt(preparationId), idSesion: actor.sessionId, idUsuario: actor.id,
+        accion: 'PREPARAR_' + format, entidadAfectada: kind, modulo: 'INFORMES' },
+      select: { idEvento: true },
+    })
+    if (!prepared) throw new HttpError(409, 'La preparación del informe no corresponde a esta sesión.')
+    await writeAudit(service.db, { module: 'INFORMES', entityId: prepared.idEvento, actorId: actor.id, ip: actor.ip, entity: kind,
+      action: 'EXPORTAR_' + format, result, detail: result === 'ERROR' ? 'Error de generación informado por el navegador.' :
+        format === 'PDF' ? 'Reporte entregado al diálogo de impresión.' : 'Descarga solicitada por el navegador.' })
     res.status(204).end()
   })
 
@@ -171,7 +225,7 @@ export function createSecurityRouter(service: PrismaSecurityService, appUrl: str
     // La lectura también deja un evento. El tope fija el universo durante la paginación.
     const upperId = query.upperId ?? Number((await service.db.eventoAuditoria.aggregate({_max:{idEvento:true}}))._max.idEvento ?? 0)
     const events = await listAuditEvents(service, (page - 1) * size, size + 1, auditWhere({...query,upperId}))
-    await readAudit(service.db, actor, 'SEGURIDAD', 'EventoAuditoria', 'CONSULTAR_AUDITORIA', query.eventId, 'Página '+page+' · hasta #'+upperId)
+    await readAudit(service.db, actor, 'SEGURIDAD', 'EventoAuditoria', 'CONSULTAR_AUDITORIA', query.eventId, JSON.stringify({ page, upperId, usuario:query.userId, sesion:query.sessionId, desde:query.from, hasta:query.until, resultado:query.result, entidadId:query.entityId, busqueda:!!query.text }))
     res.json({ page, size, upperId, more:events.length>size, auditEvents:events.slice(0,size) })
   })
   router.get('/security/audit/:eventId/changes', async (req,res)=>{
@@ -190,10 +244,10 @@ export function createSecurityRouter(service: PrismaSecurityService, appUrl: str
     const lines = [
       csvRow(['Exportado · Hora de Rosario', operatingTime.format(new Date())]),
       csvRow(['Filtros', JSON.stringify(filters)]),
-      csvRow(['ID', 'Correlación', 'Fecha · Rosario', 'Usuario', 'Módulo', 'Acción', 'Entidad', 'Registro afectado', 'Resultado', 'Detalle', 'IP']),
+      csvRow(['ID', 'Correlación', 'Fecha · Rosario', 'Usuario', 'Módulo', 'Acción', 'Entidad', 'Registro afectado', 'Resultado', 'Detalle', 'IP', 'Sesión', 'Vista']),
       ...events.map((event) => csvRow([
         event.id, event.correlationId, operatingTime.format(event.occurredAt), event.userUsername, event.module, event.action, event.affectedEntity,
-        event.affectedEntityId, event.result, event.detail, event.ipAddress,
+        event.affectedEntityId, event.result, event.detail, event.ipAddress, event.sessionId, event.view,
       ])),
     ]
     await readAudit(service.db, actor,'SEGURIDAD','EventoAuditoria','EXPORTAR_AUDITORIA',undefined,events.length+' registros')

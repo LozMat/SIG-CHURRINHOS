@@ -86,6 +86,15 @@ export function auditDetail(raw: string) {
       ),
     }
   }
+  if (typeof data.busqueda === "boolean") {
+    return {
+      title: data.busqueda ? "Búsqueda en el listado" : "Filtros del listado",
+      subtitle: "",
+      tags: Object.entries(data)
+        .filter(([key, value]) => key !== "busqueda" && value !== "" && value !== false)
+        .map(([key, value]) => key + " · " + policyValue(value)),
+    }
+  }
   const { key, before, after, critical } = data
   if (typeof key === "string" && "before" in data && "after" in data) {
     return {

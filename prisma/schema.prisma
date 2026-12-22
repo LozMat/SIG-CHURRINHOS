@@ -196,6 +196,9 @@ model PoliticaSeguridad {
 }
 
 model EventoAuditoria {
+  vista              String? @db.VarChar(80)
+  idSesion           BigInt? @map("id_sesion")
+  @@index([idSesion, fechaHora])
   correlacion       String   @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   idEvento          BigInt   @id @default(autoincrement()) @map("id_evento")
   idUsuario         BigInt?  @map("id_usuario")

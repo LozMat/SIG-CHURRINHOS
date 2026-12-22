@@ -65,7 +65,7 @@ export function createAccountingRouter(db: PrismaClient, security: PrismaSecurit
       ] },
       include: operationInclude, orderBy: [{ fecha: 'desc' }, { id: 'desc' }],
     })
-    await readAudit(db,actor,'CONTABILIDAD','OperacionContable','CONSULTAR_OPERACIONES',filters.operationId,operations.length+' registros')
+    await readAudit(db,actor,'CONTABILIDAD','OperacionContable','CONSULTAR_OPERACIONES',filters.operationId,JSON.stringify({ ...filters, registros: operations.length }))
     res.json(operations.map(operationRow))
   })
 
@@ -119,8 +119,9 @@ export function createAccountingRouter(db: PrismaClient, security: PrismaSecurit
 
   async function movements(req: Request) {
     const actor=await security.requireActor(req, 'CON_MOVIMIENTOS_VER')
-    const data=await queryMovements(db, movementFilters.parse(req.query))
-    await readAudit(db,actor,'CONTABILIDAD','MovimientoEconomico',req.path.endsWith('/export')?'EXPORTAR_CAJA':'CONSULTAR_CAJA',undefined,data.rows.length+' registros')
+    const { reference, ...filters } = movementFilters.parse(req.query)
+    const data = await queryMovements(db, { ...filters, reference })
+    await readAudit(db,actor,'CONTABILIDAD','MovimientoEconomico',req.path.endsWith('/export')?'EXPORTAR_CAJA':'CONSULTAR_CAJA',undefined,JSON.stringify({ ...filters, referenciaFiltrada: Boolean(reference), registros: data.rows.length }))
     return data
   }
 
@@ -142,8 +143,9 @@ export function createAccountingRouter(db: PrismaClient, security: PrismaSecurit
 
   router.get('/balances', async (req, res) => {
     const actor = await security.requireActor(req, ...readBalance)
-    const data=await listBalances(db,periodFilters.parse(req.query))
-    await readAudit(db,actor,'CONTABILIDAD','BalanceMensual','CONSULTAR_BALANCES')
+    const filters = periodFilters.parse(req.query)
+    const data = await listBalances(db, filters)
+    await readAudit(db,actor,'CONTABILIDAD','BalanceMensual','CONSULTAR_BALANCES', undefined, JSON.stringify(filters))
     res.json(data)
   })
   router.post('/balances', async (req, res) => {
@@ -162,8 +164,9 @@ export function createAccountingRouter(db: PrismaClient, security: PrismaSecurit
   })
   router.get('/general', async (req, res) => {
     const actor = await security.requireActor(req, ...readBalance)
-    const data=await generalBalance(db,periodFilters.parse(req.query))
-    await readAudit(db,actor,'CONTABILIDAD','BalanceMensual','CONSULTAR_BALANCE_GENERAL')
+    const filters = periodFilters.parse(req.query)
+    const data = await generalBalance(db, filters)
+    await readAudit(db,actor,'CONTABILIDAD','BalanceMensual','CONSULTAR_BALANCE_GENERAL', undefined, JSON.stringify(filters))
     res.json(data)
   })
   router.get('/summary', async (req, res) => {

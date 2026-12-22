@@ -1,3 +1,4 @@
+import { useAuditView } from '../../application/activity'
 import { useCallback, useState } from 'react'
 import { accountingApi, type Operation, type OperationType } from '../../application/accountingApi'
 import type { User } from '../../domain/security'
@@ -40,6 +41,7 @@ export default function ContabilidadModule({ currentUser, onDataChange, revision
   const [createType, setCreateType] = useState<OperationType | null>(initialView === 'purchase' ? 'COMPRA' : null)
   const [refresh, setRefresh] = useState(0)
   const activeTab = tabs.find(({ id }) => id === tab)?.id ?? tabs[0]?.id
+  useAuditView('contabilidad', activeTab)
   const currentRevision = refresh + revision
   const loadOperations = useCallback((signal: AbortSignal) => accountingApi.operations({}, signal), [])
   const operations = useAccountingQuery(activeTab === 'operations' ? loadOperations : null, currentRevision)

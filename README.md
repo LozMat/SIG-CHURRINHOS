@@ -83,6 +83,10 @@ Para comprobar la conexión desde **Comando SQL** en Adminer, ejecutá `SELECT c
 2. Si falta una dirección, ejecutá `npm run dev:ports` en la terminal integrada. Si el cliente sigue sin detectarla, usá **Reenviar un puerto** con el puerto del anfitrión. Conservá HTTP como protocolo de destino aunque el navegador use HTTPS.
 3. Si la dirección reenviada de la aplicación usa HTTPS, copiá su origen completo en `APP_URL` dentro de `.env` y reiniciá `npm run dev`. Vite admitirá ese host y la API usará ese origen para la sesión y los enlaces de correo.
 
+Para diagnosticar Adminer mediante Remote Tunnels, copiá la dirección HTTPS privada de 58080 desde **Puertos** a `ADMINER_TUNNEL_URL` en `.env`. Los comandos de desarrollo consultan el estado del agente y prueban esa URL desde el anfitrión con autenticación anónima y redirecciones desactivadas. El destino interno del reenvío usa HTTP. Para comprobar la sesión privada, abrí la dirección externa en una pestaña del navegador remoto, iniciá sesión en VS Code y luego en Adminer. Consultá una tabla y ejecutá `SELECT current_database(), current_user;`. [Reenvío de puertos en VS Code](https://code.visualstudio.com/docs/debugtest/port-forwarding).
+
+Si el navegador muestra `ERR_HTTP2_PROTOCOL_ERROR` aunque Adminer registre HTTP 200, ejecutá `npm run dev:services` para aplicar la configuración de transporte incluida. El arranque comprueba el tamaño del formulario en bytes. Podman actualiza el contenedor existente y lo reinicia cuando cambia esta configuración.
+
 ### Servicios propios y diagnóstico
 
 Para usar PostgreSQL y SMTP propios, configurá `SIG_EXTERNAL_SERVICES=1`, `DATABASE_URL`, `SMTP_URL` y `MAIL_FROM`. Con hosts externos tampoco se gestionan contenedores. Producción usa `npm start` y prescinde de la infraestructura de desarrollo.
@@ -195,5 +199,3 @@ npm start
 `npm start` sirve el frontend compilado y la API en el mismo puerto. El entorno conserva la configuración de PostgreSQL y SMTP de `.env`. La documentación de capas, patrones y persistencia está en [docs/architecture.md](docs/architecture.md).
 
 Las pruebas con PostgreSQL y Mailpit se habilitan con variables que apuntan a servicios aislados. [Comandos de integración y casos manuales](testing.md#pruebas-automatizadas)
-
-Para diagnosticar Adminer mediante Remote Tunnels, copiá la dirección HTTPS privada de 58080 desde **Puertos** a `ADMINER_TUNNEL_URL` en `.env`. Los comandos de desarrollo consultan el estado del agente y prueban esa URL desde el anfitrión con autenticación anónima y redirecciones desactivadas. El destino interno del reenvío usa HTTP. Para comprobar la sesión privada, abrí la dirección externa en una pestaña del navegador remoto, iniciá sesión en VS Code y luego en Adminer. Consultá una tabla y ejecutá `SELECT current_database(), current_user;`. [Reenvío de puertos en VS Code](https://code.visualstudio.com/docs/debugtest/port-forwarding).
