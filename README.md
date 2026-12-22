@@ -195,3 +195,5 @@ npm start
 `npm start` sirve el frontend compilado y la API en el mismo puerto. El entorno conserva la configuración de PostgreSQL y SMTP de `.env`. La documentación de capas, patrones y persistencia está en [docs/architecture.md](docs/architecture.md).
 
 Las pruebas con PostgreSQL y Mailpit se habilitan con variables que apuntan a servicios aislados. [Comandos de integración y casos manuales](testing.md#pruebas-automatizadas)
+
+Para diagnosticar Adminer mediante Remote Tunnels, copiá la dirección HTTPS privada de 58080 desde **Puertos** a `ADMINER_TUNNEL_URL` en `.env`. Los comandos de desarrollo consultan el estado del agente y prueban esa URL desde el anfitrión con autenticación anónima y redirecciones desactivadas. El destino interno del reenvío usa HTTP. Para comprobar la sesión privada, abrí la dirección externa en una pestaña del navegador remoto, iniciá sesión en VS Code y luego en Adminer. Consultá una tabla y ejecutá `SELECT current_database(), current_user;`. [Reenvío de puertos en VS Code](https://code.visualstudio.com/docs/debugtest/port-forwarding).

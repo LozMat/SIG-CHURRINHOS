@@ -80,3 +80,7 @@ Pasaron typecheck y build. Vitest pasó 53 pruebas sin base adicional. En un Pos
 ## Histórico en indicadores y balances
 
 El selector compartido admite consultas sin límites de fecha. Chromium verificó la selección en el panel general, Contabilidad, Producción y Stock. En la demo coincidieron con SQL los totales de 113 lotes y 134 ventas vigentes. La regresión de estabilidad completó 80 solicitudes API sin excepciones sin controlar. En la primera corrida una recarga interrumpió la espera de un gráfico. Pasaron typecheck, build y 56 pruebas Vitest. Se omitieron 43 pruebas que requieren bases adicionales.
+
+## Adminer por Remote Tunnels
+
+La CLI 1.151 informó agente Connected con enlace de editor. El workspace solicita reenvío HTTP de 58080 por detección de salida. El estado de la CLI no enumera los puertos efectivos. Los logs de Adminer incluyen GET 200 sin identificación del cliente remoto y los logs de remoteagent disponibles no contienen coincidencias de 58080. Con las cuatro direcciones privadas efectivas suministradas por el operador, las cuatro devolvieron HTTP 302 desde este anfitrión. El primer byte de 58080 llegó en 195 ms y la redirección apuntó al ingreso de GitHub del servicio de túneles. Queda pendiente observar el salto posterior en el navegador remoto autenticado y verificar SQL. El diagnóstico de arranque consulta el agente y, con ADMINER_TUNNEL_URL, la respuesta HTTPS externa.

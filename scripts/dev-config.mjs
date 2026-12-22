@@ -1,3 +1,4 @@
+import { reportAdminerTunnel } from './adminer-tunnel.mjs'
 import 'dotenv/config'
 import { readFileSync } from 'node:fs'
 import { parseEnv } from 'node:util'
@@ -146,6 +147,7 @@ export async function report(includeApp, waitMs = 0) {
     const state = healthy ? 'iniciado' : 'inicio sin confirmar'
     console.log(name.padEnd(13), state, '| TCP', reachable ? 'accesible' : 'sin verificar', '| salud', healthy ? 'correcta' : status, '|', address)
   }
+  if (managed) await reportAdminerTunnel(ports.adminer)
   console.log('VS Code · Reenvío y acceso remoto sin verificar desde el servidor.')
   if (includeApp) {
     const proxy = await web(url(ports.web) + '/api/health', body => JSON.parse(body).status === 'ok')().catch(() => false)
