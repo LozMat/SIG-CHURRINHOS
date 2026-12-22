@@ -18,7 +18,7 @@ const reportTitles: Record<DashboardArea, string> = {
 
 const createSections = () => lazy(() => import('./dashboard/DashboardSections'))
 
-type Preset = RangePreset | 'custom'
+type Preset = RangePreset | 'custom' | 'history'
 const presets: { id: Preset; label: string }[] = [
   { id: 'today', label: 'Hoy' },
   { id: 'week', label: 'Esta semana' },
@@ -26,6 +26,7 @@ const presets: { id: Preset; label: string }[] = [
   { id: 'previous', label: 'Mes anterior' },
   { id: 'complete', label: 'Últimos tres meses completos' },
   { id: 'year', label: 'Año actual' },
+  { id: 'history', label: 'Histórico' },
   { id: 'custom', label: 'Rango personalizado' },
 ]
 const field = 'rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-950'
@@ -52,7 +53,7 @@ export default function Dashboard({ area = 'general', revision = 0, onNavigate }
     patch({ preset: next })
     if (next === 'custom') {
       setDraft(range)
-    } else {
+    } else if (next !== 'history') {
       patch({ range: presetDateRange(next) })
     }
   }
@@ -118,7 +119,7 @@ export default function Dashboard({ area = 'general', revision = 0, onNavigate }
                 )}
               </div>
               <p aria-live="polite" className="text-sm font-semibold tabular-nums text-slate-700">
-                {displayAccountingDate(range.from)} al {displayAccountingDate(range.to)}
+                {preset === 'history' ? 'Todas las fechas' : `${displayAccountingDate(range.from)} al ${displayAccountingDate(range.to)}`}
                 <span className="block text-xs font-normal text-slate-500">Hora de Rosario</span>
               </p>
             </>
@@ -130,8 +131,8 @@ export default function Dashboard({ area = 'general', revision = 0, onNavigate }
         criteria={criteria}
         metadata={metadata}
         area={area}
-        range={range}
-        key={`${JSON.stringify(criteria)}-${area}-${range.from}-${range.to}-${revision}-${attempt}`}
+        range={preset === 'history' ? null : range}
+        key={`${JSON.stringify(criteria)}-${area}-${preset === 'history'}-${range.from}-${range.to}-${revision}-${attempt}`}
         onNavigate={onNavigate}
         retry={() => setAttempt((current) => current + 1)}
       />
@@ -150,7 +151,7 @@ function DashboardResult({
   criteria: DashboardCriteria
   metadata: string[]
   area: DashboardArea
-  range: DateRange
+  range: DateRange | null
   retry: () => void
 }) {
   // La clave del componente fija una consulta completa y desmonta las solicitudes anteriores.
@@ -180,7 +181,7 @@ function DashboardResult({
         dashboard
         disabled={!data.stock && !data.production && !data.accounting}
         metadata={[
-          `Período del ${displayAccountingDate(range.from)} al ${displayAccountingDate(range.to)}`,
+          range ? `Período del ${displayAccountingDate(range.from)} al ${displayAccountingDate(range.to)}` : 'Histórico · Todas las fechas',
           ...metadata,
         ]}
       >

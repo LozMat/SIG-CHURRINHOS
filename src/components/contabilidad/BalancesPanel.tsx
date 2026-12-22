@@ -83,7 +83,7 @@ export default function BalancesPanel({ revision, canGenerate, canSetEquity, onC
           <Field label="Desde" type="month" name="from" />
           <Field label="Hasta" type="month" name="to" />
           <button className={primary} type="submit">Consultar</button>
-          <button className={secondary} type="reset" onClick={() => { setFilters({}); setSelectedId(null) }}>Todos los períodos</button>
+          <button className={secondary} type="reset" onClick={() => { setFilters({}); setSelectedId(null) }}>Histórico</button>
         </form>
         {view === 'history' && canGenerate && (
           <form className={`${card} flex flex-wrap items-end gap-3`} onSubmit={generate}>

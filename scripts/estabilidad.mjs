@@ -98,6 +98,27 @@ try {
   await login('admin')
   await nav('Panel de gestión')
   await loaded()
+  const period = page.getByRole('combobox', { name: 'Período', exact: true })
+  const historyResponse = page.waitForResponse(response => {
+    const url = new URL(response.url())
+    return url.pathname === '/api/dashboard' && url.searchParams.get('history') === '1'
+  })
+  await period.selectOption({ label: 'Histórico' })
+  const historical = await historyResponse
+  assert.equal(historical.status(), 200)
+  const parameters = new URL(historical.url()).searchParams
+  assert.ok(!parameters.has('from') && !parameters.has('to'))
+  const all = await historical.json()
+  const totals = await db.query(`SELECT
+    (SELECT count(*)::int FROM produccion) AS lotes,
+    (SELECT count(*)::int FROM operacion_contable WHERE tipo='VENTA' AND "anuladaEn" IS NULL) AS ventas`)
+  assert.equal(all.production.count, totals.rows[0].lotes)
+  assert.equal(all.accounting.trade.sales.count, totals.rows[0].ventas)
+  await root.getByText('Todas las fechas', { exact: false }).first().waitFor()
+  await loaded()
+  console.log('Histórico coincide con PostgreSQL', totals.rows[0])
+  await period.selectOption('current')
+  await loaded()
   await check('Panel general')
   queries.length = 0
   const ingredients = page.waitForResponse((r) => r.url().includes('kind=MATERIA_PRIMA') && r.ok())

@@ -71,15 +71,16 @@ export function auditDetail(raw: string) {
   } catch {
     return plain
   }
-  const { area, from, to, ...filters } = data
+  const { area, from, to, history, ...filters } = data
   if (
     typeof area === "string" &&
-    typeof from === "string" &&
-    typeof to === "string"
+    (history === "1" || (typeof from === "string" && typeof to === "string"))
   ) {
     return {
       title: label(areas, area),
-      subtitle: from === to ? date(from) : date(from) + " al " + date(to),
+      subtitle: typeof from === "string" && typeof to === "string"
+        ? (from === to ? date(from) : date(from) + " al " + date(to))
+        : "Histórico · Todas las fechas",
       tags: Object.entries(filters).map(([key, value]) =>
         filter(key, String(value)),
       ),

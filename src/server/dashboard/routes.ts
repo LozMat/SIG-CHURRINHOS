@@ -21,15 +21,29 @@ type Access = ReturnType<typeof dashboardAccess>
 const dashboardDay = z.iso.date().refine((day) => day >= '1900-01-01' && day <= '2099-12-31', 'Ingresá una fecha entre 1900 y 2099.')
 const positiveId = z.coerce.number().int().positive().safe().optional()
 const filters = z.strictObject({
-  area: z.enum(['general', 'stock', 'production', 'accounting']), from: dashboardDay, to: dashboardDay,
+  area: z.enum(['general', 'stock', 'production', 'accounting']), history: z.literal('1').optional(), from: dashboardDay.optional(), to: dashboardDay.optional(),
   itemId: positiveId, kind: z.enum(TipoItem).optional(), presentation: z.string().trim().min(1).max(120).optional(),
   movement: z.enum(TipoMovimientoStock).optional(), batchState: z.enum(EstadoProduccion).optional(),
   operation: z.enum(TipoOperacionContable).optional(), customerId: positiveId,
   status: z.enum(['VIGENTE','ANULADA']).optional(),
 })
-  .refine(({ from, to }) => from <= to, { path: ['to'], message: 'La fecha final debe ser posterior o igual a la inicial.' })
+  .refine(({ history, from, to }) => history ? from === undefined && to === undefined : !!from && !!to && from <= to, { path: ['to'], message: 'Elegí Histórico sin fechas o indicá un rango de fechas válido.' })
 
 type Filters = z.infer<typeof filters>
+
+function bounds(range: Filters) {
+  return range.from && range.to ? { from: range.from, to: range.to } : undefined
+}
+
+function businessDates(range: Filters) {
+  const dates = bounds(range)
+  return dates && operatingDateRange(dates)
+}
+
+function chartMonths(range: Filters, months: () => string[]) {
+  const dates = bounds(range)
+  return dates ? rangeMonths(dates) : [...new Set(months())].sort()
+}
 
 function itemFilter(input: Filters): Prisma.ItemInventariableWhereInput | undefined {
   const {itemId, kind, presentation} = input
@@ -56,7 +70,7 @@ async function stockDashboard(tx: Tx, range: Filters, access: Access, policy: Po
     select: { tipoItem:true,codigo: true, nombre: true, stockMinimo: true, unidadBase: { select: { codigo: true } }, existencia: { select: { stockActual: true } } },
   }) : null
   const movements = access.stockMovements ? await tx.movimientoStock.groupBy({ by: ['tipoMovimiento'], _count: true,
-    where: { fechaHora: operatingDateRange(range), item: itemFilter(range), tipoMovimiento:range.movement } }) : null
+    where: { fechaHora: businessDates(range), item: itemFilter(range), tipoMovimiento:range.movement } }) : null
   return {
     limit:policy.limit,
     items: items?.map((item) => {
@@ -75,11 +89,11 @@ async function productionDashboard(tx: Tx, range: Filters, policy: Policy) {
     ? { receta: { detalles: { some: { idMateriaPrima: range.itemId } } } }
     : { producto: itemFilter(range) ? { item: itemFilter(range) } : undefined }
   const batches = await tx.produccion.findMany({
-    where: { fechaProduccion: operatingDateRange(range), estado:range.batchState, ...productFilter }, orderBy: [{ fechaProduccion: 'desc' }, { idProduccion: 'desc' }],
+    where: { fechaProduccion: businessDates(range), estado:range.batchState, ...productFilter }, orderBy: [{ fechaProduccion: 'desc' }, { idProduccion: 'desc' }],
     select: { estado: true, fechaProduccion: true, codigoLote: true, cantidadObjetivo: true, cantidadObtenida: true,
       mermaProducto: true, motivoMermaProducto: true, producto: { select: { item: { select: { codigo: true, nombre: true, unidadBase: { select: { codigo: true } } } } } } },
   })
-  const months = rangeMonths(range)
+  const months = chartMonths(range, () => batches.map(batch => operatingDate(batch.fechaProduccion).slice(0, 7)))
   const monthlyCounts = new Map<string, number>(months.map((month) => [month, 0]))
   const countsByState = new Map<string, number>()
   const output = new Map<string, {
@@ -121,7 +135,7 @@ async function productionDashboard(tx: Tx, range: Filters, policy: Policy) {
 }
 
 async function accountingDashboard(tx: Tx, range: Filters, access: Access, policy: Policy) {
-  const fecha = dateFilter(range.from, range.to)
+  const fecha = range.history ? undefined : dateFilter(range.from, range.to)
   // Se seleccionan comprobantes completos. El filtro de fecha corresponde a cada hecho
   // (comprobante o movimiento), incluso cuando el cobro es de otro mes.
   const item = access.trade ? itemFilter(range) : undefined
@@ -135,7 +149,7 @@ async function accountingDashboard(tx: Tx, range: Filters, access: Access, polic
     fecha: true, tipo: true, importe: true, medio: true, compensacionDeId: true, categoria: { select: { nombre: true, codigo: true } },
     operacion: { select: { tipo: true } },
   } })
-  const earlier = await tx.movimientoEconomico.groupBy({ by: ['tipo'], where: { operacion, fecha: { lt: new Date(range.from) } }, _sum: { importe: true } })
+  const earlier = range.from ? await tx.movimientoEconomico.groupBy({ by: ['tipo'], where: { operacion, fecha: { lt: new Date(range.from) } }, _sum: { importe: true } }) : []
   const cancelled = range.status === 'ANULADA' ? await tx.operacionContable.aggregate({
     where: { ...matching, fecha }, _count: true, _sum: { total:true },
   }) : null
@@ -146,7 +160,10 @@ async function accountingDashboard(tx: Tx, range: Filters, access: Access, polic
       detalles:{orderBy:{id:'asc'},select:{cantidad:true,subtotal:true,item:{select:{nombre:true,codigo:true,unidadBase:{select:{codigo:true}}}}}},
       movimientos: { select: { importe: true, categoria: true } } },
   })
-  const months = rangeMonths(range)
+  const months = chartMonths(range, () => [
+    ...ledger.map(row => isoDate(row.fecha).slice(0, 7)),
+    ...(trades ?? []).map(row => isoDate(row.fecha).slice(0, 7)),
+  ])
   const balances = new Map(months.map((month) => [month, new EconomicBalance()]))
   const balance = new EconomicBalance()
   const opening = new EconomicBalance()

@@ -15,7 +15,7 @@ import { presetDateRange, type RangePreset, type DateRange } from '../../domain/
 import Search, { type Option } from '../ui/Search'
 
 type Selection = {
-  preset: RangePreset | 'custom'
+  preset: RangePreset | 'custom' | 'history'
   range: DateRange
   item?: Option
   customer?: Option
