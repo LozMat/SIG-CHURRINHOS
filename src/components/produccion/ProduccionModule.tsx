@@ -30,7 +30,7 @@ export default function ProduccionModule({ currentUser, snapshot, revision, onDa
   const active = tabs.some((tab) => tab.id === view) ? view : tabs[0]?.id
 
   return (
-    <div className="grid gap-5">
+    <div className="grid grid-cols-1 gap-5">
       <h1 className="text-2xl font-black text-slate-950">Producción</h1>
       <Tabs active={active ?? 'lotes'} onSelect={setView} options={tabs} />
       {active === 'dashboard' && <Dashboard area="production" revision={revision} />}

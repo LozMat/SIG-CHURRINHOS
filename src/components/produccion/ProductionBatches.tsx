@@ -1,3 +1,4 @@
+import { usePanelNavigation } from '../ui/usePanelNavigation'
 import { batchStateLabels } from '../../domain/dashboard'
 import Search from '../ui/Search'
 import {matches} from '../../lib/search'
@@ -86,6 +87,7 @@ export default function ProductionBatches({
   const [action, setAction] = useState<BatchAction>(null)
   const operation = useOperation(onDataChange)
   const selected = batches.find((batch) => batch.id === selectedId)
+  const panel = usePanelNavigation(creating ? 'new' : selected?.id)
   const selectedRecipe = recipes.find((recipe) => recipe.id === selected?.recipeId)
   const filtered = batches.filter(
     (batch) =>
@@ -114,10 +116,10 @@ export default function ProductionBatches({
   }
 
   return (
-    <div className="grid gap-4">
+    <div className="grid grid-cols-1 gap-4">
       <Notice notice={operation.notice} />
-      {creating && <PlanForm batches={batches} approval={approval}
-        onClose={() => setCreating(false)}
+      {creating && <div {...panel.target} role="region" aria-label="Nuevo lote"><PlanForm batches={batches} approval={approval}
+        onClose={() => { panel.back(); setCreating(false) }}
         onSave={async (input) => {
           await operation.run(
             async () => {
@@ -131,9 +133,9 @@ export default function ProductionBatches({
         pending={operation.pending}
         preview={preview}
         recipes={currentRecipes}
-      />}
-      {selected && <Section
-        actions={<button className={secondaryClass} onClick={() => { setSelectedId(null); setAction(null) }} type="button">Cerrar detalle</button>}
+      /></div>}
+      {selected && <div {...panel.target} role="region" aria-label={`Detalle del lote ${selected.code}`}><Section
+        actions={<button className={secondaryClass} onClick={() => { panel.back(); setSelectedId(null); setAction(null) }} type="button">Cerrar detalle</button>}
         title={`${selected.code} · ${selected.productName}`}
       >
         <div className="grid gap-4 px-4 py-4">
@@ -225,9 +227,9 @@ export default function ProductionBatches({
           <PlanningEstimate batch={selected} preview={preview} />
         )}
         <BatchTrace batch={selected} movements={selectedMovements} />
-      </Section>}
+      </Section></div>}
       <Section
-        actions={editable && <button className={primaryClass} onClick={() => { setCreating(true); setSelectedId(null); setAction(null) }} type="button">Nuevo lote</button>}
+        actions={editable && <button className={primaryClass} onClick={event => { panel.open(event.currentTarget); setCreating(true); setSelectedId(null); setAction(null) }} type="button">Nuevo lote</button>}
         title="Lotes de producción"
       >
         <div className="grid gap-3 px-4 py-3 sm:grid-cols-[minmax(12rem,22rem)_minmax(8rem,12rem)]">
@@ -269,7 +271,7 @@ export default function ProductionBatches({
             headings={['Lote', 'Producto', 'Fecha prevista', 'Estado', 'Objetivo', 'Obtenido', ...(lossOnly ? ['Merma'] : []), 'Responsable', 'Cierre', 'Acciones']}
           >
             {filtered.map((batch) => (
-              <tr className="hover:bg-slate-50" key={batch.id}>
+              <tr className={selectedId === batch.id ? 'bg-cyan-50' : 'hover:bg-slate-50'} key={batch.id}>
                 <td className={`${cellClass} whitespace-nowrap font-mono text-xs`}>{batch.code}</td>
                 <td className={`${cellClass} font-semibold text-slate-900`}>{batch.productName}</td>
                 <td className={`${cellClass} whitespace-nowrap`}>{dateLabel(batch.productionDate)}</td>
@@ -284,7 +286,7 @@ export default function ProductionBatches({
                 </td>}
                 <td className={cellClass}>{batch.responsible}</td>
                 <td className={`${cellClass} whitespace-nowrap`}>{dateLabel(batch.finishedAt)}</td>
-                <td data-pdf-omit className={cellClass}><button className={secondaryClass} onClick={() => chooseBatch(batch.id)} type="button">Ver lote</button></td>
+                <td data-pdf-omit className={cellClass}><button aria-expanded={selectedId === batch.id} className={secondaryClass} onClick={event => { panel.open(event.currentTarget); chooseBatch(batch.id) }} type="button">Ver lote</button></td>
               </tr>
             ))}
           </Table>
@@ -571,7 +573,7 @@ function BatchTrace({ batch, movements }: { batch: BatchDetail; movements: Inven
   return (
     <PdfReport kind="Lotes" className="px-4 py-2" title={`Trazabilidad del lote ${batch.code}`}
       metadata={[batch.productName, `Receta v${batch.recipeVersion}`, `Fecha prevista ${dateLabel(batch.productionDate ?? batch.createdAt)}`]}>
-      <div className="grid gap-3 border-t border-slate-200">
+      <div className="grid grid-cols-1 gap-3 border-t border-slate-200">
         {batch.lossCost!==undefined&&<p className="px-3 pt-3">Costo de la merma · ARS {numberFormatter.format(batch.lossCost)}</p>}
         {batch.estimate!==undefined&&<p className="p-3">Estimación · {batch.estimate} {batch.unit} · Real {batch.obtainedUnits} {batch.unit} · Desvío {numberFormatter.format(batch.obtainedUnits-batch.estimate)} {batch.unit} {batch.cost!==undefined&&' · Costo de referencia $'+batch.cost+'/'+batch.unit} {batch.extraordinary&&' · Merma extraordinaria'}</p>}
         {consumptions.length > 0 && <>

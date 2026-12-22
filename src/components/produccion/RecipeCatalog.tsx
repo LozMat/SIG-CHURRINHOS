@@ -1,3 +1,4 @@
+import { usePanelNavigation } from '../ui/usePanelNavigation'
 import Search from '../ui/Search'
 import {matches} from '../../lib/search'
 import { PdfReport } from '../ui/PdfReport'
@@ -27,6 +28,7 @@ export default function RecipeCatalog({ inventory, units, recipes, editable, onS
   const [showHistory, setShowHistory] = useState(false)
   const [form, setForm] = useState<RecipeVersionRow | 'new' | null>(null)
   const [openRecipe, setOpenRecipe] = useState<number | null>(null)
+  const panel = usePanelNavigation(form === 'new' ? form : form?.id)
   const operation = useOperation(onDataChange)
   const filtered = recipes
     .filter((recipe) => (showHistory || recipe.active) && matches(search,recipe.productName,recipe.productCode,recipe.version))
@@ -34,13 +36,13 @@ export default function RecipeCatalog({ inventory, units, recipes, editable, onS
   const itemById = new Map(inventory.map((item) => [item.id, item]))
 
   return (
-    <div className="grid gap-4">
+    <div className="grid grid-cols-1 gap-4">
       <Notice notice={operation.notice} />
-      {form && <RecipeForm
+      {form && <div {...panel.target} role="region" aria-label="Formulario de receta"><RecipeForm
         base={form === 'new' ? undefined : form}
         inventory={inventory}
         key={form === 'new' ? 'new' : form.id}
-        onClose={() => setForm(null)}
+        onClose={() => { panel.back(); setForm(null) }}
         onSave={async (input) => {
           if (await operation.run(() => onSave(input), 'La nueva versión quedó vigente. Las versiones anteriores conservan su fórmula.')) {
             setForm(null)
@@ -48,9 +50,9 @@ export default function RecipeCatalog({ inventory, units, recipes, editable, onS
         }}
         pending={operation.pending}
         units={units}
-      />}
+      /></div>}
       <Section
-        actions={editable && <button className={primaryClass} onClick={() => setForm('new')} type="button">Nueva receta</button>}
+        actions={editable && <button className={primaryClass} onClick={event => { panel.open(event.currentTarget); setForm('new') }} type="button">Nueva receta</button>}
         title="Recetas versionadas"
       >
         <div className="grid items-end gap-3 px-4 py-3 sm:grid-cols-[minmax(14rem,22rem)_auto]">
@@ -75,7 +77,7 @@ export default function RecipeCatalog({ inventory, units, recipes, editable, onS
                 expanded={openRecipe === recipe.id}
                 itemById={itemById}
                 key={recipe.id}
-                onNewVersion={() => setForm(recipe)}
+                onNewVersion={button => { panel.open(button); setForm(recipe) }}
                 onToggle={() => setOpenRecipe((current) => current === recipe.id ? null : recipe.id)}
                 recipe={recipe}
               />
@@ -95,7 +97,7 @@ function RecipeTableRows({
   expanded: boolean
   editable: boolean
   onToggle: () => void
-  onNewVersion: () => void
+  onNewVersion: (button: HTMLButtonElement) => void
 }) {
   return <>
     <tr className="hover:bg-slate-50">
@@ -111,7 +113,7 @@ function RecipeTableRows({
       <td data-pdf-omit className={cellClass}>
         <div className="flex flex-wrap gap-2">
           <button aria-expanded={expanded} className={secondaryClass} onClick={onToggle} type="button">{expanded ? 'Ocultar insumos' : 'Ver insumos'}</button>
-          {editable && <button className={secondaryClass} onClick={onNewVersion} type="button">Crear nueva versión</button>}
+          {editable && <button className={secondaryClass} onClick={event => onNewVersion(event.currentTarget)} type="button">Crear nueva versión</button>}
         </div>
       </td>
     </tr>
