@@ -253,3 +253,13 @@ Anotá el commit probado, fecha, navegador, cuenta, identificador de corrida y r
 | Caso | Resultado observado | Estado | Evidencia o incidencia |
 | --- | --- | --- | --- |
 | STK-03 | | Aprobado / Falló / Bloqueado / Pendiente | |
+
+### Navegación entre listados y detalles
+
+Con la demo local poblada, el administrador de prueba y las dependencias temporales de Playwright indicadas arriba, ejecutá el recorrido sin guardar formularios.
+
+```bash
+NODE_PATH="$qa_dir/node_modules" SIG_PORTABLE_CHROMIUM=1 SIG_BROWSER_URL=http://127.0.0.1:8443 node_modules/.bin/tsx scripts/navegacion-paneles.mjs
+```
+
+El recorrido necesita lotes, recetas, artículos, operaciones, movimientos, balances, roles editables y ventas del primer cliente. Comprueba el foco al abrir y volver. En lotes comprueba además la selección repetida y el ancho de pantalla a 390 y 1440 px. Para guardar capturas de la demo, indicá un directorio en `SIG_SCREEN_DIR`.
